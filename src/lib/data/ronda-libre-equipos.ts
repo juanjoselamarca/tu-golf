@@ -82,8 +82,11 @@ export async function handicapsDeEquipoDeRondaNueva(
   }
 
   const equipoEn = async (miembros: readonly MiembroDeEquipoNuevo[], hoyos: number): Promise<number | null> => {
+    // Sin el índice de alguno no hay hándicap de equipo: no se inventa un 0. (En neto la creación ya lo exige.)
+    const indices = miembros.flatMap(m => (m.indice == null ? [] : [{ indice: m.indice, tee: m.tee }]))
+    if (indices.length < miembros.length) return null
     const ch = await Promise.all(
-      miembros.map(async (m) => resolverCourseHandicapSinRedondear(m.indice ?? 0, await courseData(m.tee, hoyos), hoyos)),
+      indices.map(async (m) => resolverCourseHandicapSinRedondear(m.indice, await courseData(m.tee, hoyos), hoyos)),
     )
     return handicapDeEquipo(ronda.formato, ch, { modo: 'oficial' })
   }

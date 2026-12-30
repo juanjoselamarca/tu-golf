@@ -43,12 +43,14 @@ interface Props {
   rearmable: boolean
   /** Con llave, reincorporar a un retirado cambia la lista de inscritos: el panel la relee. */
   onInscritosCambiaron: () => void | Promise<void>
+  /** «Falta índice» en un match: ir a escribirlo. null = el torneo ya no admite cambios. */
+  onFaltaIndice: ((playerId: string) => void) | null
 }
 
 /** La pestaña «Grupos»: armar matches/grupos, horarios, anotadores, puntaje y capitanes de la copa, Hoja de salida. */
 export function PestanaGrupos({
   tournament, tournamentStatus, players, grupos, aprobados, anotador, armado, handicapDeParejas, parejasActivas, hcpDeJuego,
-  ladosDeCopa, teamFormat, teamSize, capacidadDelGrupo, trioDelGrupo, rearmable, onInscritosCambiaron,
+  ladosDeCopa, teamFormat, teamSize, capacidadDelGrupo, trioDelGrupo, rearmable, onInscritosCambiaron, onFaltaIndice,
 }: Props) {
   const { groups, notaGruposFijos, handleAssignPlayer } = grupos
   const formato = resolveFormatoJuego(tournament)
@@ -116,6 +118,7 @@ export function PestanaGrupos({
         trioDelGrupo={trioDelGrupo}
         copa={ladosDeCopa ? { lados: ladosDeCopa, ladoDe: (id) => ladoDeLaCategoria(inscritoPorId.get(id)?.category_id, ladosDeCopa) } : null}
         hcpDeJuego={hcpDeJuego}
+        onFaltaIndice={onFaltaIndice}
         handicapDeParejas={isSharedBallFormat(formato) ? { ...handicapDeParejas, editable: parejasActivas } : null}
         armado={atajosDelArmado}
         organizerId={tournament.organizer_id ?? null}

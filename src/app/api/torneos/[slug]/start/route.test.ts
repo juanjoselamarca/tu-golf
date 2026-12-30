@@ -680,10 +680,16 @@ const conBody = (body: unknown) =>
   POST({ json: async () => body } as unknown as NextRequest, { params: Promise.resolve({ slug: 'mi-torneo' }) })
 const consultar = () => GET({} as NextRequest, { params: Promise.resolve({ slug: 'mi-torneo' }) })
 
-/** Beto pasa a ser un invitado sin índice en ninguna parte. */
-function betoSinIndice() {
+/** Beto pasa a ser un invitado sin índice en ninguna parte, en un torneo neto (en gross no se exige). */
+function betoSinIndice(formato = 'stroke_play', modo_juego = 'neto') {
+  const cambio = { modo_juego, format: formato, formato_juego: formato }
+  tables.tournaments = { ...tables.tournaments, data: { ...(tables.tournaments.data as object), ...cambio } }
+  statusAlReleer = { data: { status: 'open', course_id: 'c1', ...cambio }, error: null }
   const ps = tables.players.data as Array<Record<string, unknown>>
   ps[1] = { id: 'p2', user_id: null, player_name: 'Beto', handicap_at_registration: null, status: 'approved', profiles: null }
+  if (formato !== 'match_play') return
+  tables.tournament_groups = { data: [{ id: 'g1', name: 'Match 1', ronda_libre_id: null, tournament_group_players: [{ id: 'a', player_id: 'p1' }, { id: 'b', player_id: 'p2' }] }], error: null }
+  mockRelectura.mockResolvedValue({ groups: [{ id: 'g1', name: 'Match 1', ronda_libre_id: 'rl-g1', players: [{ id: 'a', player_id: 'p1', jugador_ronda_id: 'j1' }, { id: 'b', player_id: 'p2', jugador_ronda_id: 'j2' }] }], error: null })
 }
 
 describe('GET /api/torneos/[slug]/start', () => {
@@ -773,6 +779,20 @@ describe('POST /api/torneos/[slug]/start — confirmación de sin índice', () =
   })
 
   it('sin nadie sin índice, el POST sin body inicia como siempre', async () => {
+    expect((await call()).status).toBe(200)
+  })
+
+  it('match play neto: no se confirma, no se inicia; dice de quién falta y no escribe nada', async () => {
+    betoSinIndice('match_play')
+    const res = await conBody({ sinIndiceVistos: ['p2'] })
+    expect(res.status).toBe(400)
+    expect((await res.json()).error).toContain('Falta el índice de Beto')
+    expect(mockMaterialize).not.toHaveBeenCalled()
+    expect(statusUpdates).toEqual([])
+  })
+
+  it('match play gross: inicia sin pedir nada', async () => {
+    betoSinIndice('match_play', 'gross')
     expect((await call()).status).toBe(200)
   })
 

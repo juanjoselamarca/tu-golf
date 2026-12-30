@@ -22,13 +22,12 @@ import type { SpectatorPlayer } from '@/golf/notifications/spectator'
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { anotadoresDeEquipos, equiposQueAnota } from '@/golf/ronda-libre/anotador-de-equipo'
 import type { HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
-import { netoEnVivoDeLaTarjeta } from '@/golf/leaderboard/neto-en-vivo'
 import { hoyosCerradosDeLaRonda } from '@/golf/ronda-libre/hoyos-cerrados-del-grupo'
 import { retirosDeLaTarjetaDeTorneo, type RetirosDeLaTarjeta } from '@/golf/ronda-libre/retiros-de-torneo'
 import { retirosDesdeLaBase, type FilaRetiro } from '@/golf/ronda-libre/juego-de-la-ronda'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
 import type { Equipo } from '@/lib/ronda/team-ranking'
-import { fetchTorneoDeLaTarjeta, type TorneoDeLaTarjetaEnElScorer } from '@/lib/data/tournaments/tarjetas-que-anoto'
+import { fetchTorneoDeLaTarjeta } from '@/lib/data/tournaments/tarjetas-que-anoto'
 import { captureError } from '@/lib/error-tracking'
 import type { Audience } from './watchers'
 
@@ -155,29 +154,29 @@ function teamsScoredBy(ronda: RondaRow, equipos: readonly Equipo[], userId: stri
 const SIN_RETIROS: RetirosDeLaTarjeta = { jugadores: {}, equipos: {} }
 
 /**
- * El torneo de la tarjeta (sus WD y el neto en vivo de la copa) y quién ya no juega, para que un retirado no frene el resumen por hoyo: el retiro de la Timba o el Skins y el WD/DQ
+ * Quién ya no juega, para que un retirado no frene el resumen por hoyo: el retiro de la Timba o el Skins y el WD/DQ
  * de un torneo (en todo formato: un WD nunca frena el aviso). Si la lectura falla, el aviso sale igual y el retirado
  * frena el resumen hasta el resultado final.
  */
-async function torneoYRetirosDeLaRonda(
+async function retirosDeLaRonda(
   admin: SupabaseClient,
   rondaId: string,
   formato: string,
   tarjetas: Omit<Parameters<typeof retirosDeLaTarjetaDeTorneo>[0], 'fuera'>,
-): Promise<{ torneo: TorneoDeLaTarjetaEnElScorer | null; retiros: RetirosDeLaTarjeta }> {
+): Promise<RetirosDeLaTarjeta> {
   try {
     if (esJuegoConPlata(formato)) {
       const { data, error } = await admin.from('ronda_libre_retiros').select('jugador_id, desde_hoyo').eq('ronda_id', rondaId)
       if (error) throw error
       const ids = new Set(tarjetas.jugadores.map(j => j.id))
-      return { torneo: null, retiros: { jugadores: retirosDesdeLaBase((data ?? []) as FilaRetiro[], ids), equipos: {} } }
+      return { jugadores: retirosDesdeLaBase((data ?? []) as FilaRetiro[], ids), equipos: {} }
     }
     const torneo = await fetchTorneoDeLaTarjeta(admin, rondaId)
     const fuera = new Set((torneo?.inscritos ?? []).filter(i => i.fuera != null).map(i => i.jugadorRondaId))
-    return { torneo, retiros: retirosDeLaTarjetaDeTorneo({ fuera, ...tarjetas }) }
+    return retirosDeLaTarjetaDeTorneo({ fuera, ...tarjetas })
   } catch (err) {
     void captureError(err, { context: 'push.round-snapshot.retiros', level: 'warning', meta: { rondaId } })
-    return { torneo: null, retiros: SIN_RETIROS }
+    return SIN_RETIROS
   }
 }
 
@@ -223,13 +222,13 @@ export async function loadRoundForPush(admin: SupabaseClient, codigo: string, sc
   for (const j of jugadoresRaw) scores[j.id] = j.scores ?? {}
   const equipos: Equipo[] = bolaCompartida ? (await fetchEquiposDeRondas(admin, [ronda.id])).get(ronda.id) ?? [] : []
   const players: SpectatorPlayer[] = bolaCompartida ? [] : buildRoundUpdatePlayers({ jugadores, scores, parMap, totalHoles: holes, hoyos })
-  const { torneo, retiros } = await torneoYRetirosDeLaRonda(admin, ronda.id, formato, { ordenHoyos: hoyos, jugadores, scores, equipos })
+  const retiros = await retirosDeLaRonda(admin, ronda.id, formato, { ordenHoyos: hoyos, jugadores, scores, equipos })
   const hoyosCerrados = hoyosCerradosDeLaRonda({
     formato, hoyoInicio: ronda.hoyo_inicio, holes, jugadores: jugadoresRaw, equipos, retiros: retiros.jugadores, equiposRetirados: retiros.equipos,
   })
 
   const teamRows = (modo: ModoJuego) =>
-    buildTeamRows({ equipos, holes: teamHoles, formato, modo, netoEnVivoConHcpCompleto: netoEnVivoDeLaTarjeta(torneo, modo) })
+    buildTeamRows({ equipos, holes: teamHoles, formato, modo })
   // A follower without an account reads the same as one with it: the page of the round shows them the net too
   // (`datosRondaLibrePublicos`, decision of 28-dec). Its course without holes (no SI) is the one net the page cannot
   // build (`netoPublicoSinLeer: 'hoyos'`): everybody reads the gross table, and the push says so.

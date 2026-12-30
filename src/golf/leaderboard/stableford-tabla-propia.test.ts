@@ -19,7 +19,7 @@ const PROPIA_TOTAL = 5 + 2 + 0 - 1
 
 const hcp: LegacyHcpContext = { mode: null, tees: null, course: null, courseTees: [], hcpPct: 100 }
 const ctx = (tabla?: TablaStableford): TournamentLeaderboardContext => ({
-  parTotal: 16, totalHoyos: 4, modoJuego: 'gross', formatoJuego: 'stableford', courseHoles: HOYOS, hcp,
+  desempate: 'ultimos_hoyos', parTotal: 16, totalHoyos: 4, modoJuego: 'gross', formatoJuego: 'stableford', courseHoles: HOYOS, hcp,
   ...(tabla ? { tablaStableford: tabla } : {}),
 })
 

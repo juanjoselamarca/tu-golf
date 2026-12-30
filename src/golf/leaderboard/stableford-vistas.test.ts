@@ -24,7 +24,7 @@ const CASTIGO: TablaStableford = { albatross_or_better: 4, eagle: 3, birdie: 3, 
 
 const hcp: LegacyHcpContext = { mode: null, tees: null, course: null, courseTees: [], hcpPct: 100 }
 const ctx = (tabla?: TablaStableford): TournamentLeaderboardContext => ({
-  parTotal: 12, totalHoyos: 3, modoJuego: 'gross', formatoJuego: 'stableford', courseHoles: HOYOS, hcp,
+  desempate: 'ultimos_hoyos', parTotal: 12, totalHoyos: 3, modoJuego: 'gross', formatoJuego: 'stableford', courseHoles: HOYOS, hcp,
   ...(tabla ? { tablaStableford: tabla } : {}),
 })
 

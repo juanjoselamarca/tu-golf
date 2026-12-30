@@ -20,28 +20,28 @@ describe('computeScrambleStandings', () => {
       team('a', 'Águilas', 5, { '1': 5, '2': 5, '3': 5 }), // gross 15
       team('b', 'Cóndores', 1, { '1': 4, '2': 4, '3': 4 }),  // gross 12
     ]
-    const out = computeScrambleStandings(teams, HOLES, 12, 'scramble', 'neto')
+    const out = computeScrambleStandings(teams, HOLES, 12, 'scramble', 'neto', 'ultimos_hoyos')
     expect(out.map((t) => t.teamId)).toEqual(['b', 'a'])
     expect(out[0].holesPlayed).toBe(3)
   })
 
   it('equipo sin scores → holesPlayed 0, no crashea', () => {
     const teams = [team('c', 'Vacío', 10, {})]
-    const out = computeScrambleStandings(teams, HOLES, 12, 'scramble', 'neto')
+    const out = computeScrambleStandings(teams, HOLES, 12, 'scramble', 'neto', 'ultimos_hoyos')
     expect(out).toHaveLength(1)
     expect(out[0].holesPlayed).toBe(0)
   })
 
   it('aplica el handicap de equipo guardado: reduce el neto', () => {
     const teams = [team('d', 'X', 7, { '1': 4, '2': 4, '3': 4 })]
-    const out = computeScrambleStandings(teams, HOLES, 12, 'scramble', 'neto')
+    const out = computeScrambleStandings(teams, HOLES, 12, 'scramble', 'neto', 'ultimos_hoyos')
     expect(out[0].teamHandicap).toBe(7)
     expect(out[0].totalNeto).toBeLessThan(out[0].totalGross)
   })
 
   it('handicap guardado 0 → neto == gross (consistencia con la tarjeta)', () => {
     const t: ScrambleTeam = { id: 'e', nombre: 'Override', scores: { '1': 4, '2': 4, '3': 4 }, teamHandicap: 0 }
-    const out = computeScrambleStandings([t], HOLES, 12, 'scramble', 'neto')
+    const out = computeScrambleStandings([t], HOLES, 12, 'scramble', 'neto', 'ultimos_hoyos')
     expect(out[0].teamHandicap).toBe(0)
     expect(out[0].totalNeto).toBe(out[0].totalGross)
   })
@@ -58,7 +58,7 @@ describe('computeFoursomeStandings', () => {
       team('a', 'Águilas', 11, { '1': 5, '2': 5, '3': 5 }), // gross 15
       team('b', 'Cóndores', 3, { '1': 4, '2': 4, '3': 4 }),  // gross 12
     ]
-    const out = computeFoursomeStandings(teams, names, HOLES, 12, 'foursome', 'neto')
+    const out = computeFoursomeStandings(teams, names, HOLES, 12, 'foursome', 'neto', 'ultimos_hoyos')
     // HOLES tiene 3 hoyos (≤9) → el team handicap se reparte a la mitad (WHS 9h),
     // consistente con el scorer individual. a hcp 11→6 (2/hoyo)=6 strokes
     // →neto 9; b hcp 3→2→2 strokes→neto 10. Gana 'a'.
@@ -68,28 +68,28 @@ describe('computeFoursomeStandings', () => {
 
   it('aplica el handicap de equipo guardado', () => {
     const teams = [team('x', 'X', 15, { '1': 4, '2': 4, '3': 4 })]
-    const out = computeFoursomeStandings(teams, {}, HOLES, 12, 'foursome', 'neto')
+    const out = computeFoursomeStandings(teams, {}, HOLES, 12, 'foursome', 'neto', 'ultimos_hoyos')
     expect(out[0].teamHandicap).toBe(15)
     expect(out[0].totalNeto).toBeLessThan(out[0].totalGross)
   })
 
   it('equipo sin scores → holesPlayed 0, no crashea', () => {
     const teams = [team('c', 'Vacío', 10, {})]
-    const out = computeFoursomeStandings(teams, {}, HOLES, 12, 'foursome', 'neto')
+    const out = computeFoursomeStandings(teams, {}, HOLES, 12, 'foursome', 'neto', 'ultimos_hoyos')
     expect(out).toHaveLength(1)
     expect(out[0].holesPlayed).toBe(0)
   })
 
   it('sin memberNames usa nombres vacíos sin romper', () => {
     const teams = [team('d', 'Sin nombres', 8, { '1': 4 })]
-    const out = computeFoursomeStandings(teams, {}, HOLES, 12, 'foursome', 'gross')
+    const out = computeFoursomeStandings(teams, {}, HOLES, 12, 'foursome', 'gross', 'ultimos_hoyos')
     expect(out[0].teamId).toBe('d')
     expect(out[0].holesPlayed).toBe(1)
   })
 
   it('handicap guardado 0 → neto == gross (paridad con la tarjeta)', () => {
     const t: ScrambleTeam = { id: 'o', nombre: 'Override', scores: { '1': 4, '2': 4, '3': 4 }, teamHandicap: 0 }
-    const out = computeFoursomeStandings([t], {}, HOLES, 12, 'foursome', 'neto')
+    const out = computeFoursomeStandings([t], {}, HOLES, 12, 'foursome', 'neto', 'ultimos_hoyos')
     expect(out[0].teamHandicap).toBe(0)
     expect(out[0].totalNeto).toBe(out[0].totalGross)
   })
@@ -119,7 +119,7 @@ describe('computeBestBallStandings', () => {
   const B = { id: 'b', nombre: 'Beto', courseHcp: 3, scores: { '1': 5, '2': 4, '3': 6 } }
 
   it('neto: mejor bola neta por hoyo, vs par sobre hoyos jugados', () => {
-    const out = computeBestBallStandings([bbTeam('e1', 'Equipo 1', [A, B])], HOLES, 12, 'best_ball', 'neto')
+    const out = computeBestBallStandings([bbTeam('e1', 'Equipo 1', [A, B])], HOLES, 12, 'best_ball', 'neto', 'ultimos_hoyos')
     expect(out).toHaveLength(1)
     // Hoyo1 net: A 4 / B 4 → 4 ; Hoyo2 net: A 5 / B 3 → 3 ; Hoyo3 net: A 4 / B 5 → 4. Total 11, vs par -1.
     expect(out[0].totalNeto).toBe(11)
@@ -128,7 +128,7 @@ describe('computeBestBallStandings', () => {
   })
 
   it('gross: mejor bola gross por hoyo', () => {
-    const out = computeBestBallStandings([bbTeam('e1', 'Equipo 1', [A, B])], HOLES, 12, 'best_ball', 'gross')
+    const out = computeBestBallStandings([bbTeam('e1', 'Equipo 1', [A, B])], HOLES, 12, 'best_ball', 'gross', 'ultimos_hoyos')
     // gross best: 4,4,4 → 12, vs par 0.
     expect(out[0].totalGross).toBe(12)
     expect(out[0].overUnderGross).toBe(0)
@@ -137,13 +137,13 @@ describe('computeBestBallStandings', () => {
   it('ordena por menor over/under (neto)', () => {
     const peor = bbTeam('peor', 'Peor', [{ id: 'x', nombre: 'X', courseHcp: 0, scores: { '1': 6, '2': 6, '3': 6 } }])
     const mejor = bbTeam('mejor', 'Mejor', [{ id: 'y', nombre: 'Y', courseHcp: 0, scores: { '1': 3, '2': 3, '3': 3 } }])
-    const out = computeBestBallStandings([peor, mejor], HOLES, 12, 'best_ball', 'neto')
+    const out = computeBestBallStandings([peor, mejor], HOLES, 12, 'best_ball', 'neto', 'ultimos_hoyos')
     expect(out[0].teamId).toBe('mejor')
     expect(out[1].teamId).toBe('peor')
   })
 
   it('equipo sin scores → holesPlayed 0 sin crashear', () => {
-    const out = computeBestBallStandings([bbTeam('vacio', 'Vacío', [{ id: 'z', nombre: 'Z', courseHcp: 10, scores: {} }])], HOLES, 12, 'best_ball', 'neto')
+    const out = computeBestBallStandings([bbTeam('vacio', 'Vacío', [{ id: 'z', nombre: 'Z', courseHcp: 10, scores: {} }])], HOLES, 12, 'best_ball', 'neto', 'ultimos_hoyos')
     expect(out[0].holesPlayed).toBe(0)
     expect(out[0].totalNeto).toBe(0)
   })
@@ -152,7 +152,7 @@ describe('computeBestBallStandings', () => {
   //    tarjeta en cancha (calcBestBallTotals del scorer), con los mismos inputs. ──
   it('paridad neto: computeBestBallStandings ≡ calcBestBallTotals del scorer', () => {
     const team = bbTeam('e1', 'Equipo 1', [A, B])
-    const board = computeBestBallStandings([team], HOLES, 12, 'best_ball', 'neto')[0]
+    const board = computeBestBallStandings([team], HOLES, 12, 'best_ball', 'neto', 'ultimos_hoyos')[0]
 
     const scorer = calcBestBallTotals({
       equipoJugadorIds: [A.id, B.id],
@@ -174,7 +174,7 @@ describe('computeBestBallStandings', () => {
 
   it('paridad gross: computeBestBallStandings ≡ calcBestBallTotals del scorer', () => {
     const team = bbTeam('e1', 'Equipo 1', [A, B])
-    const board = computeBestBallStandings([team], HOLES, 12, 'best_ball', 'gross')[0]
+    const board = computeBestBallStandings([team], HOLES, 12, 'best_ball', 'gross', 'ultimos_hoyos')[0]
 
     const scorer = calcBestBallTotals({
       equipoJugadorIds: [A.id, B.id],
@@ -213,7 +213,7 @@ describe('computeBestBallStandings', () => {
       const solo = bbTeam('solo', 'Solo', [
         { id: 'p', nombre: 'P', courseHcp: 5, scores: Object.fromEntries(HOLES_9.map((h) => [String(h.numero), 4])) },
       ])
-      const board = computeBestBallStandings([solo], HOLES_9, 36, 'best_ball', 'neto')[0]
+      const board = computeBestBallStandings([solo], HOLES_9, 36, 'best_ball', 'neto', 'ultimos_hoyos')[0]
       expect(board.totalGross).toBe(36)
       expect(board.totalGross - board.totalNeto).toBe(5) // == course handicap 9h
       expect(board.overUnderNeto).toBe(-5)
@@ -223,7 +223,7 @@ describe('computeBestBallStandings', () => {
       const solo = bbTeam('solo', 'Solo', [
         { id: 'p', nombre: 'P', courseHcp: 5, scores: Object.fromEntries(HOLES_9.map((h) => [String(h.numero), 4])) },
       ])
-      const board = computeBestBallStandings([solo], HOLES_9, 36, 'best_ball', 'neto')[0]
+      const board = computeBestBallStandings([solo], HOLES_9, 36, 'best_ball', 'neto', 'ultimos_hoyos')[0]
       const scorer = calcBestBallTotals({
         equipoJugadorIds: ['p'],
         totalHoles: 9,

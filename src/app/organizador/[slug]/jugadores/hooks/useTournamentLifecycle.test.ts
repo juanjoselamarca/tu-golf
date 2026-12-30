@@ -488,7 +488,7 @@ describe('useTournamentLifecycle — confirmación con jugadores sin índice', (
     expect(fetchMock.mock.calls[0]).toEqual(['/api/torneos/test/start', { method: 'GET' }])
     expect(confirmMock).toHaveBeenCalledTimes(1)
     expect(confirmMock.mock.calls[0][0].description).toBe(
-      'Sin índice: Beto. Jugará con índice 0. Corrígelo en la lista de jugadores. ¿Iniciar con 2 jugadores? Se crearán las rondas para todos.',
+      'Sin índice: Beto. Compite solo en gross. Corrígelo en la lista de jugadores. ¿Iniciar con 2 jugadores? Se crearán las rondas para todos.',
     )
     expect(posts()).toHaveLength(1)
     expect(vistosDel(0)).toEqual(['p2'])
@@ -602,7 +602,7 @@ describe('useTournamentLifecycle — confirmación con jugadores sin índice', (
     await act(async () => { await result.current.handleStartTournament() })
 
     expect(confirmMock).toHaveBeenCalledTimes(2)
-    expect(confirmMock.mock.calls[1][0].description).toContain('Sin hándicap inscrito: Carla. Su neto puede salir mal.')
+    expect(confirmMock.mock.calls[1][0].description).toContain('Sin HCP: Carla. Compite solo en gross.')
     expect(vistosDel(0)).toEqual([])
     expect(vistosDel(1)).toEqual(['p9'])
     expect(showErrorMock).not.toHaveBeenCalled()

@@ -38,7 +38,7 @@ export type InscritoParaHcpDeJuego = Pick<PlayerForCourseHcp, 'tee_id' | 'catego
   profiles: { indice: number | null } | null
 }
 
-/** Con qué juega su match: el HCP que reparte los golpes y si es porque no tiene índice (juega con 0). */
+/** Con qué juega su match: el HCP que reparte los golpes. Con `sinIndice` ese número no es un hándicap: no se muestra. */
 export interface HcpDeJuegoDelInscrito {
   hcp: number
   sinIndice: boolean

@@ -65,7 +65,7 @@ async function testScramble() {
 
   try {
     const { teams: t2, memberNames } = await fetchScrambleTeams(supabase, SCRAMBLE_TOURNAMENT)
-    const ordered = computeScrambleStandings(t2, holes, parTotal, 'scramble' as FormatoJuego, 'neto' as ModoJuego)
+    const ordered = computeScrambleStandings(t2, holes, parTotal, 'scramble' as FormatoJuego, 'neto' as ModoJuego, 'ultimos_hoyos')
     printBoard('leaderboard scramble (neto, 9 hoyos)', ordered)
 
     assert(ordered.length === t2.length, 'standings cubre todos los equipos')
@@ -148,7 +148,7 @@ async function testFoursome() {
     // Consumidor REAL.
     const { teams, memberNames } = await fetchScrambleTeams(supabase, tournamentId)
     assert(teams.length === 1, `fetchScrambleTeams → 1 equipo (${teams.length})`)
-    const ordered = computeFoursomeStandings(teams, memberNames, holes, parTotal, 'foursome' as FormatoJuego, 'neto' as ModoJuego)
+    const ordered = computeFoursomeStandings(teams, memberNames, holes, parTotal, 'foursome' as FormatoJuego, 'neto' as ModoJuego, 'ultimos_hoyos')
     printBoard('leaderboard foursome (neto, 9 hoyos)', ordered)
     assert(ordered.length === 1, 'standings 1 equipo')
     assert(ordered[0].holesPlayed === seeded.length, `thru = ${seeded.length}`)

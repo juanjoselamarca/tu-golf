@@ -258,6 +258,67 @@ describe('guardarTarjetaEnHistorial', () => {
     })
   })
 
+  describe('#1236: una jugadora en un tee sin rating de damas no queda medida con el de varones', () => {
+    const fichas = [
+      { id: 'c-d', nombre: 'C.G. Las Brisas De Santo Domingo - Sur - Norte (DAMAS)', par_total: 72, fuente: 'fedegolf', fedegolf_club_id: 7, activa: true, canonical_course_id: null },
+      { id: 'c-v', nombre: 'C.G. Las Brisas De Santo Domingo - Sur - Norte (VARONES)', par_total: 72, fuente: 'fedegolf', fedegolf_club_id: 7, activa: true, canonical_course_id: null },
+    ]
+    const BLANCO_M = { ...TEE, nombre: 'blanco', genero: 'M', rating: 70.1, slope: 127 }
+    const fichaDe = (c: Cadena) => c.find(([m, a]) => m === 'eq' && a[0] === 'course_id')?.[1][1] as string
+    // La carta DAMAS no tiene blanco; la VARONES sí, solo de varones.
+    const sbDe = (genero: string | null, extra: Record<string, Respuesta | ((c: Cadena) => Respuesta)> = {}) => fakeSupabase({
+      profiles: { data: { genero } },
+      courses: c => (c.some(([m]) => m === 'single') ? { data: null } : { data: fichas }),
+      course_tees: c => ({ data: fichaDe(c) === 'c-v' ? [BLANCO_M] : [] }),
+      historical_rounds: c => (c[0][0] === 'guardar' ? { data: 'h1' } : {}),
+      ...extra,
+    })
+    const rondaVarones = { ...ronda, course_id: 'c-v', tees: 'blanco' }
+    const fila = (sb: ReturnType<typeof fakeSupabase>) => (insercion(sb).cadena[0] as [string, [Record<string, unknown>]])[1][0]
+
+    it('se guarda la tarjeta, sin rating ni diferencial; un varón en el mismo tee, con el suyo (caché por género)', async () => {
+      const cache: RatingsPorTee = new Map()
+      const sbF = sbDe('F')
+      const r = await guardarTarjetaEnHistorial(sbF as never, { ...base(), ronda: rondaVarones, ratingsPorTee: cache })
+      expect(r.status).toBe('insertada')
+      expect(fila(sbF)).toMatchObject({ course_id: 'c-v', course_rating: null, slope_rating: null, diferencial: null })
+      const sbM = sbDe('M')
+      await guardarTarjetaEnHistorial(sbM as never, { ...base(), jugador: { id: 'p2', tees: 'blanco' }, ronda: rondaVarones, ratingsPorTee: cache })
+      expect(fila(sbM)).toMatchObject({ course_rating: 70.1, slope_rating: 127 })
+      expect(fila(sbM).diferencial).not.toBeNull()
+      expect([...cache.keys()].sort()).toEqual(['c-v|blanco|F', 'c-v|blanco|M'])
+    })
+
+    it('si el perfil no contesta y el tee es de un solo género, error reintentable (no se mide sin saber el género)', async () => {
+      const sb = sbDe('F', { profiles: { error: { message: 'red', code: '08006' } } })
+      const r = await guardarTarjetaEnHistorial(sb as never, { ...base(), ronda: rondaVarones })
+      expect(r.status).toBe('error')
+      expect(sb.llamadas.some(l => l.tabla === 'historical_rounds' && l.cadena[0]?.[0] === 'guardar')).toBe(false)
+    })
+
+    it('si el perfil no contesta pero el tee sirve a ambos géneros, se guarda con su rating', async () => {
+      const sb = sbDe('F', { profiles: { error: { message: 'red', code: '08006' } }, course_tees: () => ({ data: [{ ...BLANCO_M, genero: null }] }) })
+      const r = await guardarTarjetaEnHistorial(sb as never, { ...base(), ronda: rondaVarones })
+      expect(r.status).toBe('insertada')
+      expect(fila(sb)).toMatchObject({ course_rating: 70.1, slope_rating: 127 })
+    })
+
+    it.each([['F', 'error'], ['M', 'insertada']] as const)('el perfil falla en el plazo corto y la relectura contesta %s: %s', async (genero, status) => {
+      let lecturas = 0
+      const sb = sbDe(genero, { profiles: () => (++lecturas === 1 ? { error: { message: 'red', code: '08006' } } : { data: { genero } }) })
+      const r = await guardarTarjetaEnHistorial(sb as never, { ...base(), ronda: rondaVarones })
+      expect(r.status).toBe(status)
+      if (status === 'insertada') expect(fila(sb)).toMatchObject({ course_rating: 70.1, slope_rating: 127 })
+    })
+
+    it('si no se pudo leer su carta, error reintentable (no «sin rating» ni el de varones)', async () => {
+      const sb = sbDe('F', { course_holes: () => ({ error: { message: 'red', code: '08006' } }) , course_tees: c => ({ data: fichaDe(c) === 'c-v' ? [BLANCO_M] : [BLANCO_M] }) })
+      const r = await guardarTarjetaEnHistorial(sb as never, { ...base(), ronda: rondaVarones })
+      expect(r.status).toBe('error')
+      expect(sb.llamadas.some(l => l.tabla === 'historical_rounds' && l.cadena[0]?.[0] === 'guardar')).toBe(false)
+    })
+  })
+
   it('#1055: sin género en el perfil queda la ficha que eligió el creador (no se adivina)', async () => {
     const sb = fakeSupabase({ profiles: { data: { genero: null } }, course_tees: { data: TEE }, historical_rounds: c => (c[0][0] === 'guardar' ? { data: 'h1' } : {}) })
     await guardarTarjetaEnHistorial(sb as never, base())
@@ -353,7 +414,8 @@ describe('guardarTarjetaEnHistorial', () => {
     await guardarTarjetaEnHistorial(sb as never, { ...base(), ratingsPorTee: cache })
     await guardarTarjetaEnHistorial(sb as never, { ...base(), jugador: { id: 'p2', tees: 'AZUL' }, ratingsPorTee: cache })
     expect(sb.llamadas.filter(l => l.tabla === 'course_tees')).toHaveLength(1)
-    expect(cache.has('c1|azul')).toBe(true)
+    // sin género en el perfil: la clave lleva el género vacío
+    expect(cache.has('c1|azul|')).toBe(true)
   })
 
   it('menos de 9 hoyos: sin diferencial aunque haya ratings', async () => {

@@ -4,6 +4,8 @@
 import { useState } from 'react'
 import { presentacionHandicapInscrito } from '@/golf/handicap-index-range'
 import { isStablefordFormat, resolveFormatoJuego } from '@/golf/formats'
+import { modoDeJuego } from '@/golf/core/rules'
+import { GuionSinIndice } from '@/components/GuionSinIndice'
 import type { CourseHole } from '@/golf/leaderboard/types'
 import { resolveLegacyPlayerName } from '@/golf/leaderboard/board-rules'
 import type { ScoringTournament } from '@/lib/data/tournaments/scoring'
@@ -59,6 +61,8 @@ export function ScorecardPanel({ tournament, courseHoles, holeCount, entry, solo
   } = entry
 
   if (!selectedPlayer) return null
+  const inscrito = selectedPlayer.handicap_at_registration
+  const esNeto = modoDeJuego(tournament.modo_juego) === 'neto'
 
   // Hoyos de esta tarjeta que no están en la base tal como se ven (con texto, no sólo color: se lee al sol).
   // Hoyos sin guardar agrupados por estado (y motivo, si fue rechazado): un aviso por grupo, no uno por hoyo.
@@ -89,7 +93,7 @@ export function ScorecardPanel({ tournament, courseHoles, holeCount, entry, solo
       <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--surface-border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
         <div>
           <span style={{ fontFamily: '"Playfair Display", serif', fontSize: '18px', color: 'var(--text)' }}>{resolveLegacyPlayerName(selectedPlayer)}</span>
-          <span style={{ color: 'var(--text-2)', fontSize: '13px', marginLeft: '10px' }}>{presentacionHcp.rotulo} {selectedPlayer.handicap_at_registration != null ? presentacionHcp.formatear(selectedPlayer.handicap_at_registration) : '—'}</span>
+          <span style={{ color: 'var(--text-2)', fontSize: '13px', marginLeft: '10px' }}>{inscrito != null ? `${presentacionHcp.rotulo} ${presentacionHcp.formatear(inscrito)}` : esNeto ? <>{presentacionHcp.rotulo} <GuionSinIndice /></> : null}</span>
         </div>
         <div style={{ display: 'flex', gap: '16px', alignItems: 'flex-end' }}>
           {holeCount === 18 && grossTotal > 0 && (
@@ -107,8 +111,8 @@ export function ScorecardPanel({ tournament, courseHoles, holeCount, entry, solo
                 se muestra como golpes. Antes se formateaba como vs par ("+30" para
                 38 gross con 8 golpes recibidos). El color sí compara contra el par
                 jugado, que es lo que le dice al organizador si va bajo o sobre. */}
-            <div style={{ fontSize: '18px', fontWeight: 700, fontFamily: '"DM Mono", monospace', color: colorNetoVsPar(netTotal - parJugado) }}>
-              {grossTotal ? netTotal : '—'}
+            <div style={{ fontSize: '18px', fontWeight: 700, fontFamily: '"DM Mono", monospace', color: netTotal == null ? 'var(--text-2)' : colorNetoVsPar(netTotal - parJugado) }}>
+              {netTotal == null ? (esNeto ? <GuionSinIndice /> : '—') : grossTotal ? netTotal : '—'}
             </div>
           </div>
           <div style={{ textAlign: 'center' }}>
@@ -192,7 +196,7 @@ export function ScorecardPanel({ tournament, courseHoles, holeCount, entry, solo
               ) : (
                 <div aria-hidden="true" style={{ fontSize: '16px', fontWeight: 700, color: marca.fg, lineHeight: 1 }}>{marca.glifo}</div>
               ))}
-              {haScore && isStablefordFormat(resolveFormatoJuego(tournament)) && (() => {
+              {haScore && !(esNeto && inscrito == null) && isStablefordFormat(resolveFormatoJuego(tournament)) && (() => {
                 const pts = stablefordPtsAt(holeNum, gross)
                 return (
                   <div style={{ fontSize: '12px', color: pts >= 2 ? 'var(--status-live-fg)' : pts === 1 ? 'var(--brand-on-bg)' : 'var(--text-2)', fontWeight: 600, marginTop: '2px' }}>

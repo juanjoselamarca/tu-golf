@@ -40,19 +40,19 @@ describe('computeTournamentResults — podio gross/neto independiente', () => {
 
     expect(r).not.toBeNull()
     // Gross: A gana con 70 strokes; B segundo con 75.
-    expect(r!.grossWinner).toEqual({ name: 'A', score: 70, etiqueta: '1' })
-    expect(r!.grossSecond).toEqual({ name: 'B', score: 75, etiqueta: '2' })
+    expect(r!.gross[0]).toEqual({ name: 'A', score: 70, etiqueta: '1' })
+    expect(r!.gross[1]).toEqual({ name: 'B', score: 75, etiqueta: '2' })
     // Neto: B gana (NO A — ese era el bug). score = net-vs-par(-5) + par(72) = 67.
-    expect(r!.netoWinner).toEqual({ name: 'B', score: 67, etiqueta: '1' })
-    expect(r!.netoSecond).toEqual({ name: 'A', score: 71, etiqueta: '2' })
+    expect(r!.neto[0]).toEqual({ name: 'B', score: 67, etiqueta: '1' })
+    expect(r!.neto[1]).toEqual({ name: 'A', score: 71, etiqueta: '2' })
   })
 
   it('empate que el countback no separó: 1° y 2° dicen T1 los dos (como el podio), no "1° Juan / 2° Pedro"', () => {
     const gross = [mk('Juan', 0, 72, { claveEmpate: '0#0' }), mk('Pedro', 0, 72, { claveEmpate: '0#0' })]
     const neto = [mk('Pedro', -3, 72, { claveEmpate: '0#0' }), mk('Juan', -1, 72, { claveEmpate: '1#0' })]
     const r = computeTournamentResults(gross, neto, 72, null)!
-    expect([r.grossWinner!.etiqueta, r.grossSecond!.etiqueta]).toEqual(['T1', 'T1'])
-    expect([r.netoWinner!.etiqueta, r.netoSecond!.etiqueta]).toEqual(['1', '2'])
+    expect([r.gross[0]!.etiqueta, r.gross[1]!.etiqueta]).toEqual(['T1', 'T1'])
+    expect([r.neto[0]!.etiqueta, r.neto[1]!.etiqueta]).toEqual(['1', '2'])
   })
 
   it('devuelve null si ningún jugador terminó', () => {
@@ -91,8 +91,8 @@ describe('computeTeamTournamentResults — podio de parejas', () => {
     expect(r!.teamPodium![1]).toEqual({ pos: 2, etiqueta: '2', name: 'Cóndores', members: 'Ana / Luis', score: '-1' })
     expect(r!.teamPodium![2]).toEqual({ pos: 3, etiqueta: '3', name: 'Halcones', members: 'Nico / Tomás', score: 'E' })
     // En torneo por equipos el podio individual va nulo.
-    expect(r!.grossWinner).toBeNull()
-    expect(r!.netoWinner).toBeNull()
+    expect(r!.gross).toEqual([])
+    expect(r!.neto).toEqual([])
   })
 
   it('empate que el countback no separó: el podio dice T1 y T1 (como la tabla), el siguiente 3', () => {
@@ -168,10 +168,10 @@ describe('computeTournamentResults — Stableford: el podio Gross y Neto es por 
     const neto = [mk('C', 9, 14), mk('A', 8, 14)]
     const r = computeTournamentResults(gross, neto, 12, null, { porPuntos: true })!
     expect(r.porPuntos).toBe(true)
-    expect(r.grossWinner).toEqual({ name: 'A', score: 8, etiqueta: '1' })
-    expect(r.grossSecond).toEqual({ name: 'B', score: 4, etiqueta: '2' })
-    expect(r.netoWinner).toEqual({ name: 'C', score: 9, etiqueta: '1' })
-    expect(r.netoSecond).toEqual({ name: 'A', score: 8, etiqueta: '2' })
+    expect(r.gross[0]).toEqual({ name: 'A', score: 8, etiqueta: '1' })
+    expect(r.gross[1]).toEqual({ name: 'B', score: 4, etiqueta: '2' })
+    expect(r.neto[0]).toEqual({ name: 'C', score: 9, etiqueta: '1' })
+    expect(r.neto[1]).toEqual({ name: 'A', score: 8, etiqueta: '2' })
     // El promedio del campo sigue en golpes brutos.
     expect(r.avgField).toBe(13.5)
   })

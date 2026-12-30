@@ -19,6 +19,7 @@ import { PASOS } from '@/app/organizador/nuevo/pasos/pasos'
 import { PasoBasico } from '@/app/organizador/nuevo/pasos/PasoBasico'
 import { PasoCancha } from '@/app/organizador/nuevo/pasos/PasoCancha'
 import { FORMATOS_DEL_TORNEO } from '@/app/organizador/nuevo/pasos/formatos'
+import { DesempateSection, nombreDelDesempate, TITULO_SI_HAY_EMPATE } from '@/app/organizador/nuevo/sections/DesempateSection'
 import { ComoJueganSection, HcpDeJuegoSection } from '@/app/organizador/nuevo/sections/ComoJueganSection'
 import { PuntosPorHoyo } from '@/app/organizador/nuevo/pasos/VariantesDelFormato'
 import { resumenDePuntos } from '@/app/organizador/nuevo/pasos/variantes'
@@ -252,6 +253,10 @@ export default function EditTorneoForm({ tournament, courses }: Props) {
                       : <HcpDeJuegoSection config={e.config} applyChange={e.applyChange} conservaNeto={e.conservaNeto} conSugerido />}
                   </div>
                 )}
+
+                {e.muestraDesempate && (e.desempateFijo
+                  ? <FilaFija titulo={TITULO_SI_HAY_EMPATE}>{nombreDelDesempate(e.desempate, e.opcionHoyos.holeCount)}</FilaFija>
+                  : <DesempateSection config={e.config} applyChange={e.applyChange} />)}
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   <label htmlFor="editar-foto" style={etiquetaPasoStyle}>Portada: enlace a la foto (opcional)</label>

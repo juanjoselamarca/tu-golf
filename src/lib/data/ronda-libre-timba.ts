@@ -66,7 +66,7 @@ export async function cargarJuegoDeLaRonda(
     retiros: (retiros.data ?? []) as FilaRetiro[],
   })
   if (!armada.ok) return { status: 'sin_juego', motivo: armada.motivo, rondaCerrada: esRondaCerrada(ronda.estado) }
-  // El lector de servicio leyó el índice de todos: quien quede en `sinIndice` es que no tiene ("S/Ind").
+  // El lector de servicio leyó el índice de todos: quien quede en `sinIndice` es que no tiene (`SIN_INDICE`).
   const hcp = crearHcpAMostrar(ronda.ronda_libre_jugadores, res.displayHcpMap, res.sinIndice, 'todos')
   const hcpAMostrar = Object.fromEntries(armada.jugadorIds.map(id => [id, hcp(id)]))
   return { status: 'ok', vista: vistaDelJuego(armada.entrada, armada.jugadorIds, calcularJuegoPersonalizado(armada.entrada), hcpAMostrar) }

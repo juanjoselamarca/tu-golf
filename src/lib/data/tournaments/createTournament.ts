@@ -13,6 +13,7 @@ import { tablaParaGuardar } from '@/golf/formats/tabla-stableford'
 import type { TablaStableford } from '@/golf/core/stableford-score'
 import type { TeamConfig, TournamentConfig } from '@/lib/draft/types'
 import { hcpPctEfectivo } from '@/golf/core/playing-handicap'
+import { type DESEMPATE_ULTIMOS_HOYOS, desempateParaGuardar } from '@/golf/torneo/desempate-del-torneo'
 import { hoyoDeSalidaEfectivo, type HoyoDeSalidaDelTorneo } from '@/golf/torneo/tarjeta-del-grupo'
 import { primeraSalidaElegida } from '@/golf/torneo/salidas'
 import { isMatchPlayFormat } from '@/golf/formats'
@@ -83,6 +84,11 @@ export interface TournamentInsertRow {
    * columna, `insertarTorneoTolerante` NO la quita (se jugaría sin llave): devuelve el error.
    */
   bracket_mode?: typeof MODO_LLAVE
+  /**
+   * «Si hay empate» (`tournaments.desempate`, 20261228120000). Viaja SIEMPRE: null = queda empate, y sin nombrarla la
+   * base la deja en 'ultimos_hoyos' (su DEFAULT). En una base sin la columna `insertarTorneoTolerante` la quita.
+   */
+  desempate: typeof DESEMPATE_ULTIMOS_HOYOS | null
 }
 
 export interface MapTournamentMeta {
@@ -152,6 +158,7 @@ export function mapTournamentForInsert(
     first_tee_time: primeraSalidaElegida(config.first_tee_time),
     ...conTablaStableford(config),
     ...conModoDeLlave(config),
+    desempate: desempateParaGuardar(config),
   }
 }
 

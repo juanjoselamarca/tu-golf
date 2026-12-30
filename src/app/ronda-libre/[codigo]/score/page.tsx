@@ -1,5 +1,6 @@
 'use client'
 
+import { SIN_INDICE, idsSinIndice } from '@/lib/data/ronda-libre-live-api'
 import { useState, useCallback, useEffect, useMemo, useRef, Suspense } from 'react'
 import { useParams, useSearchParams, useRouter } from 'next/navigation'
 import { BrandedLoading } from '@/components/ronda/BrandedLoading'
@@ -219,13 +220,14 @@ function ScorePageContent() {
     ronda: rondaVista ?? { holes: 18, modo_juego: 'gross', formato_juego: 'stroke_play', hoyo_inicio: 1 },
     activeJugadorId: activeJugadorId ?? '',
     jugadores, scores, parMap, holeDataMap, playerHcp, currentHole,
+    sinIndice: activeJugadorId != null && hcpAMostrar(activeJugadorId) === SIN_INDICE,
     currentHoleIdx,
     hoyos: ordenHoyos,
     matchResult,
     cruce,
   })
   const {
-    mode: { modoJuego, formatoJuego, modoLabel, showNet, showStableford, isStrokePlayNeto },
+    mode: { modoJuego, formatoJuego, modoLabel, showNet, showStableford, isStrokePlayNeto, soloGross },
     current: {
       par, score, holeData, strokesOnHole, strokeAdvantageOnHole,
       currentNetDiff, currentStablefordPts,
@@ -316,6 +318,7 @@ function ScorePageContent() {
         jugadores={jugadores}
         hcpAMostrar={hcpAMostrar}
         formatoJuego={ronda.formato_juego}
+        modoJuego={ronda.modo_juego}
         scores={scores}
         hoyoInicio={ronda.hoyo_inicio ?? 1}
         holes={ronda.holes}
@@ -362,7 +365,7 @@ function ScorePageContent() {
         showNet={showNet}
         totalStableford={totalStableford}
         displayOverUnder={displayOverUnder}
-        hcpLabel={hcpAMostrar(activeJugadorId)}
+        hcpLabel={showNet || soloGross ? hcpAMostrar(activeJugadorId) : null}
         onExit={handleExit}
         theme={theme}
       />
@@ -473,6 +476,7 @@ function ScorePageContent() {
           formatoJuego={formatoJuego}
           tablaStableford={tablaStablefordDeLaRonda(ronda)}
           playerHcp={playerHcp}
+          sinIndice={idsSinIndice(jugadores, hcpAMostrar)}
           holeDataMap={holeDataMap}
           hoyos={ordenHoyos}
           gwi={gwi}
@@ -548,6 +552,7 @@ function ScorePageContent() {
           holeDataMap={holeDataMap}
           codigo={codigo}
           showStableford={showStableford}
+          soloGross={soloGross}
           totalStableford={totalStableford}
           isMatchPlay={isMatchPlay}
           matchResult={matchResult}

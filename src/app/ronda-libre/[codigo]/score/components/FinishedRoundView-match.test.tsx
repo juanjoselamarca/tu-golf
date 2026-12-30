@@ -27,7 +27,7 @@ describe('FinishedRoundView — match play neto', () => {
       <FinishedRoundView
         ronda={ronda} finalScore={{ gross: 36, totalPar: 36 }} historicalRoundId={null} activeJugadorId="j1"
         jugadores={[]} scores={scores} parMap={parMap} playerHcp={playerHcp}
-        holeDataMap={holeDataMap} codigo="MATCH" showStableford={false} totalStableford={0}
+        holeDataMap={holeDataMap} codigo="MATCH" showStableford={false} soloGross={false} totalStableford={0}
         isMatchPlay matchResult={matchResult} onContinueScoring={() => {}}
       />,
     )

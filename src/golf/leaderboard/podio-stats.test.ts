@@ -43,8 +43,8 @@ describe('computeTournamentResults — golpes netos del podio', () => {
 
     const r = computeTournamentResults([p], [p], 72, null)
 
-    expect(r?.netoWinner?.score).toBe(40)
-    expect(r?.netoWinner?.score).not.toBe(76)
+    expect(r?.neto[0]?.score).toBe(40)
+    expect(r?.neto[0]?.score).not.toBe(76)
   })
 
   it('torneo de 18 hoyos sigue dando lo mismo que antes', () => {
@@ -53,7 +53,7 @@ describe('computeTournamentResults — golpes netos del podio', () => {
 
     const r = computeTournamentResults([p], [p], 72, null)
 
-    expect(r?.netoWinner?.score).toBe(72)
+    expect(r?.neto[0]?.score).toBe(72)
   })
 
   it('sin `netTotal` (datos mock) cae a la fórmula vieja', () => {
@@ -61,7 +61,7 @@ describe('computeTournamentResults — golpes netos del podio', () => {
 
     const r = computeTournamentResults([p], [p], 72, null)
 
-    expect(r?.netoWinner?.score).toBe(70)
+    expect(r?.neto[0]?.score).toBe(70)
   })
 
   it('el bruto del podio usa el acumulado, no la tarjeta de la última vuelta', () => {
@@ -73,8 +73,8 @@ describe('computeTournamentResults — golpes netos del podio', () => {
 
     const r = computeTournamentResults([p], [p], 72, null)
 
-    expect(r?.grossWinner?.score).toBe(145)
-    expect(r?.grossWinner?.score).not.toBe(72)
+    expect(r?.gross[0]?.score).toBe(145)
+    expect(r?.gross[0]?.score).not.toBe(72)
   })
 })
 
@@ -94,8 +94,8 @@ describe('isFinishedCard — cerrada Y completa', () => {
 
     const r = computeTournamentResults([media, entera], [media, entera], 72, null)
 
-    expect(r?.netoWinner?.name).toBe('Entera')
-    expect(r?.grossWinner?.name).toBe('Entera')
+    expect(r?.neto[0]?.name).toBe('Entera')
+    expect(r?.gross[0]?.name).toBe('Entera')
   })
 
   it('si nadie completó la vuelta no hay podio', () => {

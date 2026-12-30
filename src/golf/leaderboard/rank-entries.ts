@@ -11,6 +11,7 @@
 
 import { applyCountback } from '@/golf/core/countback'
 import type { CountbackMode, CountbackPlayer, CountbackResult } from '@/golf/core/countback'
+import { compararEmpatados, type Desempate } from '@/golf/core/desempate'
 import type { FormatoJuego } from '@/golf/core/rules'
 import type { PlayerConHandicap } from '@/lib/golf-data'
 import type { LeaderboardEntry, PuntosDeLaVista, VistaDelBoard } from './types'
@@ -53,8 +54,8 @@ const NO_DATA_SORT = 9999
  * suma como 0 golpes — con vueltas a medias el desempate se lo lleva siempre el
  * que menos jugó.
  *
- * Se mide sobre `scores`, que es EXACTAMENTE la tarjeta que el countback va a
- * leer, y no sobre el contador `holesPlayed`. No son lo mismo: una ronda con
+ * Se mide sobre `scores`, la tarjeta que lee el countback (en neto se exige
+ * además `netScores` completo, más abajo), y no sobre el contador `holesPlayed`. No son lo mismo: una ronda con
  * sólo los totales cargados suma hoyos al contador pero llega con la tarjeta
  * vacía, y esos nulls se leen como ceros que barren todos los segmentos — el
  * jugador sin tarjeta le ganaba a una vuelta real del mismo score.
@@ -67,9 +68,11 @@ function cardIsComplete(e: LeaderboardEntry, holeCount: number): boolean {
 /** Hoyos con score en la tarjeta. Puede ser menor que `holesPlayed` cuando la
  *  ronda trae sólo totales cargados, sin detalle por hoyo. */
 function cardHoleCount(e: LeaderboardEntry): number {
-  let n = 0
-  for (const s of e.scores) if (s != null) n++
-  return n
+  return hoyosConDato(e.scores)
+}
+
+function hoyosConDato(tarjeta: readonly (number | null)[] | undefined): number {
+  return (tarjeta ?? []).filter((s) => s != null).length
 }
 
 /**
@@ -99,6 +102,13 @@ export interface RankEntriesOptions {
   parTotal: number
   /** Formato del torneo (gobierna el modo del countback). */
   formatoJuego: FormatoJuego
+  /** Qué hace el torneo con un empate (`desempateDelTorneo`). Con 'empate' no corre el countback: comparten lugar. */
+  desempate: Desempate
+  /**
+   * Los puntos de un ranking 'stableford' se cuentan CON hándicap: quien no tiene queda fuera de la clasificación.
+   * En 'neto' es siempre así; en 'gross' nunca.
+   */
+  puntosConHandicap?: boolean
   /** Función para extraer el nombre. Permite que un mismo `entries` produzca varios
    *  rankings con nombres "Juan (gross)" / "Juan (neto)" si hiciera falta. Por defecto, e.name. */
   nameOf?: (e: LeaderboardEntry, index: number) => string
@@ -124,18 +134,26 @@ export function rankEntries(
 ): RankedOutput {
   if (entries.length === 0) return { players: [], order: [] }
 
-  const { parTotal } = opts
+  const { parTotal, desempate } = opts
   const nameOf = opts.nameOf ?? ((e) => e.name)
+  // Sin hándicap no hay neto: compite solo en gross. Va al final, sin posición y con su gross a la vista.
+  const esNeto = mode === 'neto' || (mode === 'stableford' && opts.puntosConHandicap === true)
+  const soloGross = (e: LeaderboardEntry) => esNeto && e.sinIndice === true
+  /** El modo con que se lee el score de un entry: el de la vista, o sus golpes contra el par si queda fuera del neto. */
+  const modoDe = (e: LeaderboardEntry): RankingMode => (soloGross(e) ? 'gross' : mode)
+  const primarioDe = (e: LeaderboardEntry) => primaryScoreFor(e, modoDe(e), parTotal)
 
   // Sort por el modo elegido. stableford siempre higher-wins.
   // Llevamos también el índice original del entry para que el countback
   // pueda devolver el orden final POST-tiebreak con el dato preservado.
   const indexed = entries.map((e, i) => ({ entry: e, originalIndex: i }))
   const sorted = [...indexed].sort((a, b) => {
-    const av = primaryScoreFor(a.entry, mode, parTotal)
-    const bv = primaryScoreFor(b.entry, mode, parTotal)
-    // stableford: más alto primero. gross/neto ("a par"): más bajo primero.
-    const byScore = mode === 'stableford' ? bv - av : av - bv
+    const aFuera = Number(soloGross(a.entry)) - Number(soloGross(b.entry))
+    if (aFuera !== 0) return aFuera
+    const av = primarioDe(a.entry)
+    const bv = primarioDe(b.entry)
+    // stableford: más alto primero. gross/neto ("a par"): más bajo primero. Aquí los dos se miden igual (mismo lado).
+    const byScore = modoDe(a.entry) === 'stableford' ? bv - av : av - bv
     if (byScore !== 0) return byScore
     // Empatados en score: arriba el que lleva MÁS hoyos. Convención de board en
     // vivo, y evita que una vuelta apenas empezada encabece por casualidad.
@@ -143,15 +161,22 @@ export function rankEntries(
     if (byHoles !== 0) return byHoles
     // Sigue el empate: arriba el que tiene tarjeta hoyo a hoyo. Una ronda con
     // sólo los totales cargados no puede ponerse sobre una vuelta detallada.
-    return cardHoleCount(b.entry) - cardHoleCount(a.entry)
+    const byCard = cardHoleCount(b.entry) - cardHoleCount(a.entry)
+    if (byCard !== 0 || desempate !== 'empate') return byCard
+    // Van a quedar empatados: un orden que no dependa de cómo llegaron de la base.
+    return compararEmpatados(
+      { nombre: nameOf(a.entry, a.originalIndex), id: a.entry.id ?? '' },
+      { nombre: nameOf(b.entry, b.originalIndex), id: b.entry.id ?? '' },
+    )
   })
 
   // Countback: dirección la decide el MODO de la vista, no el formato del
   // torneo. stableford-points → higher_wins. gross/neto → lower_wins.
   const cbMode: CountbackMode = mode === 'stableford' ? 'higher_wins' : 'lower_wins'
 
-  // El countback usa puntos stableford solo cuando el modo de la vista es
-  // 'stableford'. Para gross/neto siempre usa strokes brutos.
+  // El countback compara lo mismo que empató: puntos en stableford, golpes netos por hoyo en neto y brutos en gross.
+  // El neto va hoyo a hoyo según el stroke index, igual que en equipos: decisión de producto (28-dic-2026). El otro
+  // método, restar 1/2, 1/3 y 1/6 del hándicap a los últimos 9, 6 y 3, puede dar otro ganador (#1199).
   const cbPlayers: CountbackPlayer[] = sorted.map((s, idx) => ({
     id: String(idx),
     name: nameOf(s.entry, idx),
@@ -160,8 +185,8 @@ export function rankEntries(
     // Antes caía a los golpes con 'higher_wins' y ganaba quien hizo MÁS golpes.
     scores: mode === 'stableford'
       ? (s.entry.stablefordScores ?? [])
-      : s.entry.scores.map((v) => v ?? 0),
-    primaryScore: primaryScoreFor(s.entry, mode, parTotal),
+      : ((mode === 'neto' ? s.entry.netScores : s.entry.scores) ?? []).map((v) => v ?? 0),
+    primaryScore: primarioDe(s.entry),
   }))
 
   // holeCount = nº de hoyos de la ronda (9 o 18). Los builders rellenan `scores`
@@ -182,18 +207,20 @@ export function rankEntries(
   const grupoDeScore: number[] = []
   let grupo = 0
   let i = 0
+  const fueraEn = (k: number) => soloGross(sorted[k].entry)
   while (i < cbPlayers.length) {
     let j = i + 1
-    while (j < cbPlayers.length && cbPlayers[j].primaryScore === cbPlayers[i].primaryScore) j++
+    while (j < cbPlayers.length && fueraEn(j) === fueraEn(i) && cbPlayers[j].primaryScore === cbPlayers[i].primaryScore) j++
     for (let k = i; k < j; k++) grupoDeScore.push(grupo)
     grupo++
 
     const group = cbPlayers.slice(i, j)
     const todasTerminadas = group.every((g) => cardIsComplete(sorted[Number(g.id)].entry, holeCount))
-    const sinDatosDeCountback =
-      mode === 'stableford' && group.some((g) => !sorted[Number(g.id)].entry.stablefordScores?.length)
+    // Un hoyo sin neto entraría como 0 golpes y ganaría el tramo: en neto se exige la tarjeta neta completa.
+    const sinDatosDeCountback = group.some((g) => g.scores.length === 0
+      || (mode === 'neto' && hoyosConDato(sorted[Number(g.id)].entry.netScores) < holeCount))
 
-    if (group.length > 1 && todasTerminadas && !sinDatosDeCountback) {
+    if (desempate === 'ultimos_hoyos' && !fueraEn(i) && group.length > 1 && todasTerminadas && !sinDatosDeCountback) {
       cbResults.push(...applyCountback(group, cbMode, holeCount))
     } else {
       cbResults.push(
@@ -203,7 +230,7 @@ export function rankEntries(
           primaryScore: g.primaryScore,
           resolvedByCountback: false,
           annotation: '',
-          // Empate provisorio (alguien sigue en cancha): todos en el mismo subgrupo → "T".
+          // Empate provisorio (alguien sigue en cancha) o el torneo no desempata: mismo subgrupo → "T".
           subgrupo: 0,
         })),
       )
@@ -216,7 +243,8 @@ export function rankEntries(
   cbResults.forEach((r, idx) => {
     const sortedIdx = parseInt(r.id)
     const { entry: e, originalIndex } = sorted[sortedIdx]
-    const vsPar = vsParFor(e, mode, parTotal)
+    const fuera = soloGross(e)
+    const vsPar = vsParFor(e, modoDe(e), parTotal)
     const annotatedName = r.annotation ? `${nameOf(e, idx)} ${r.annotation}` : nameOf(e, idx)
     players.push({
       pos:     idx + 1,
@@ -225,21 +253,21 @@ export function rankEntries(
       nombreBase: nameOf(e, idx),
       country: 'CL',
       cat:     e.cat ?? 'General',
-      hcp:     e.handicap,
-      hcpDisplay: e.hcpDisplay ?? e.handicap,
+      ...(e.sinIndice
+        ? { sinIndice: true as const, hcp: null, hcpDisplay: null }
+        : { hcp: e.handicap, hcpDisplay: e.hcpDisplay ?? e.handicap, netTotal: e.netTotal }),
       today:   vsPar,
       total:   vsPar,
       holes:   e.holesPlayed,
       grossTotal: e.grossTotal,
-      netTotal: e.netTotal,
-      stablefordTotal: e.stablefordTotal,
+      ...(fuera ? {} : { stablefordTotal: e.stablefordTotal }),
       status:  e.status,
       scores:  e.scores,
       latestRound: e.latestRound,
       // Empate de golf: mismo score primario y, si el countback corrió, mismo
       // subgrupo. El orden por hoyos jugados / tarjeta detallada de arriba es
-      // convención de board, no desempate: no separa. Sin hoyos no compite.
-      claveEmpate: hasPlayData(e) ? `${grupoDeScore[idx]}#${r.subgrupo}` : null,
+      // convención de board, no desempate: no separa. Sin hoyos, o sin hándicap en un ranking neto, no compite.
+      claveEmpate: hasPlayData(e) && !fuera ? `${grupoDeScore[idx]}#${r.subgrupo}` : null,
     })
     order.push(originalIndex)
   })
@@ -272,6 +300,6 @@ export function rankingsDeLasVistas(
   })
   return {
     gross: rankEntries(conPuntosDe('gross'), 'stableford', opts),
-    neto: rankEntries(conPuntosDe('neto'), 'stableford', opts),
+    neto: rankEntries(conPuntosDe('neto'), 'stableford', { ...opts, puntosConHandicap: true }),
   }
 }

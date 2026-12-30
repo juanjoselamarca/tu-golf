@@ -1,4 +1,7 @@
-# Monitor de caídas — RESPALDO del monitor del PC de Juanjo (Task Scheduler cada 5 min).
+# Monitor de caídas — CONFIRMA desde fuera lo que ve el monitor del PC de Juanjo (Task Scheduler cada 5 min) y
+# es su RESPALDO con el PC apagado. Desde el 29-dic-2026 el PC no avisa una caída por su cuenta: dispara este
+# workflow (workflow_dispatch) y el aviso sale de acá si GitHub también la ve. El 28-dic el PC avisó dos caídas
+# falsas (su red; el PC saturado).
 #
 # Por qué: el 02-oct-2026 prod estuvo caída 4 h 20 min (instancia de Supabase colgada) y
 # nadie se enteró. Este workflow revisa web + base de datos + auth y avisa por Telegram
@@ -43,6 +46,7 @@ jobs:
           node-version: '24'
 
       - name: Revisar web, base de datos y auth
+        id: chequeo
         run: node scripts/monitor/uptime.mjs --gha
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
@@ -50,3 +54,11 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_ADMIN_CHAT_ID: ${{ secrets.TELEGRAM_ADMIN_CHAT_ID }}
           GITHUB_TOKEN: ${{ github.token }}
+
+      # Vio la caída pero su Telegram no salió: la corrida queda en failure fuera del paso de chequeo, así el monitor del
+      # PC no la cuenta como «arriba» y avisa él (scripts/monitor/uptime.mjs → resultadoDeCorrida).
+      - name: Aviso de caída sin enviar
+        if: steps.chequeo.outputs.aviso_no_salio == 'true'
+        run: |
+          echo "::error::Vi la caída y el aviso de Telegram no salió. La próxima corrida lo reintenta."
+          exit 1

@@ -22,6 +22,7 @@ import { unCelularPorEquipo } from '@/golf/ronda-libre/anotador-de-equipo'
 import { participantesDeLaRonda } from '@/golf/ronda-libre/equipos-de-club'
 import { buildMatchResult } from '@/lib/ronda/match'
 import { rankTeams } from '@/lib/ronda/team-ranking'
+import { idsSinIndice } from '@/lib/data/ronda-libre-live-api'
 import { buildLeaderboardShareData, buildShareText } from '@/lib/ronda/share'
 
 import { RoundHighlights } from '@/components/ronda/RoundHighlights'
@@ -63,7 +64,6 @@ import { puedeEditarElSkins } from './hooks/useEditarSkins'
 import { useTimbaDeLaRonda } from './hooks/useTimbaDeLaRonda'
 import { hoyosCerradosDeLaRonda } from '@/golf/ronda-libre/hoyos-cerrados-del-grupo'
 import { useOfreceAnotarMiEquipo } from './hooks/useOfreceAnotarMiEquipo'
-import { netoEnVivoDeLaTarjeta } from '@/golf/leaderboard/neto-en-vivo'
 import { conPuntosPropios, tablaStablefordDeLaRonda } from '@/golf/formats/tabla-stableford'
 import { AYUDA_CREADOR_FALTA_QUE_TERMINEN, textoFaltaQueTerminen } from '@/components/ronda/finalizar-copy'
 
@@ -88,7 +88,7 @@ function RondaLibrePageContent() {
   const viewer = useViewer()
 
   const {
-    ronda: rondaLive, parMap, siMap, courseHcpMap, courseHcpCompletoMap, hcpAMostrar, sinIndice, equipos, torneo,
+    ronda: rondaLive, parMap, siMap, courseHcpMap, courseHcpCompletoMap, hcpAMostrar, sinIndice, equipos,
     loading, notFound, fetchError, role,
     countdown, timeSinceUpdate, retry, vistaVisor,
   } = live
@@ -122,6 +122,7 @@ function RondaLibrePageContent() {
   })
   // Un solo dorado sólido por vista (DESIGN.md §5): mientras falte guardar, guardar es la acción principal.
   const shareVariant = guardarHistorial.estado === 'disponible' || guardarHistorial.estado === 'guardando' ? 'nav' : 'commit'
+  const compitenSoloEnGross = idsSinIndice(ronda?.ronda_libre_jugadores ?? [], hcpAMostrar)
   const leaderboard = ronda
     ? buildLeaderboard({
         jugadores: ronda.ronda_libre_jugadores,
@@ -131,6 +132,7 @@ function RondaLibrePageContent() {
         modoJuego: ronda.modo_juego,
         formatoJuego: ronda.formato_juego,
         tablaStableford: tablaStablefordDeLaRonda(ronda),
+        sinIndice: compitenSoloEnGross,
       })
     : []
 
@@ -198,9 +200,6 @@ function RondaLibrePageContent() {
     ? ronda.ronda_libre_jugadores.find(j => j.user_id === ronda.admin_user_id)?.nombre ?? 'El admin'
     : null
   const isTeamFormat = TEAM_FORMAT_KEYS.includes(ronda.formato_juego)
-  // Tarjeta de una copa de 9 en juego: tabla, cuadro ganador e imagen dicen el neto en vivo de la tabla del torneo.
-  // El modo es el que ve este visor: sin el neto (`vistaVisor.soloBruto`) la vista va en bruto y no aplica.
-  const netoEnVivoConHcpCompleto = netoEnVivoDeLaTarjeta(torneo, ronda.modo_juego)
   // Ranking de equipos (fix 128): el cuadro ganador de modalidades por equipos
   // muestra el equipo ganador, no el jugador top del leaderboard individual.
   const teamRanking = isTeamFormat
@@ -212,7 +211,6 @@ function RondaLibrePageContent() {
         hoyoInicio: ronda.hoyo_inicio,
         formato: ronda.formato_juego,
         modo: ronda.modo_juego,
-        netoEnVivoConHcpCompleto,
       })
     : []
   // Fuente única "¿hay puntajes para mostrar?" — cubre scores individuales
@@ -220,6 +218,8 @@ function RondaLibrePageContent() {
   // hoyos de la ronda que usan el cuadro ganador y la imagen (`teamRanking`).
   // Antes vivía como 3 predicados inconsistentes inline. No depende del orden.
   const hayDatos = rondaTieneDatos(leaderboard, teamRanking)
+  // La imagen es la clasificación: sin nadie clasificado (neto y todos sin índice) no hay imagen que compartir.
+  const hayClasificacion = rondaTieneDatos(leaderboard.filter(j => !j.sinIndice), teamRanking)
 
   // Highlights del jugador autenticado (null si no jugó o no está en la ronda).
   const myHighlights = currentUserId
@@ -228,7 +228,7 @@ function RondaLibrePageContent() {
 
   /* ── Share handlers ── */
   const shareUrl = `${SITE_URL}/ronda-libre/${codigo}`
-  const shareText = buildShareText(ronda, parMap, siMap, courseHcpMap)
+  const shareText = buildShareText(ronda, parMap, siMap, courseHcpMap, compitenSoloEnGross)
   const handleCopy = async () => {
     if (await copyToClipboard(shareUrl)) { setCopied(true); setTimeout(() => setCopied(false), 2000) }
   }
@@ -245,7 +245,6 @@ function RondaLibrePageContent() {
     try {
       await compartirLeaderboard(buildLeaderboardShareData({
         ronda, leaderboard, equipos, parMap, siMap, courseHcpMap, fechaDisplay, codigo, isFinished: finished,
-        netoEnVivoConHcpCompleto,
       }))
     } catch (err) {
       captureError(err, { context: 'ronda-libre.compartirLeaderboard', meta: { codigo, formato: ronda.formato_juego } })
@@ -428,7 +427,6 @@ function RondaLibrePageContent() {
             // En vivo y con el neto a la vista: si este visor ve la ronda en bruto (`vistaVisor.soloBruto`), un % del
             // gross de una competencia neta diría otro ganador (revisión Fable #894).
             enVivo={!isFinished && !vistaVisor?.soloBruto}
-            netoEnVivoConHcpCompleto={netoEnVivoConHcpCompleto}
           />
         )}
 
@@ -477,7 +475,7 @@ function RondaLibrePageContent() {
         {/* Compartir unificado en ambos estados: UN primario + ghost "Copiar link".
             Finalizada: el primario vive en el cuadro ganador. En curso: el primario
             es "Compartir resultado actual" (dorado). */}
-        {!isFinished && hayDatos && (
+        {!isFinished && hayClasificacion && (
           <ShareLeaderboardButton isFinished={isFinished} onShare={() => shareLeaderboard(isFinished)} />
         )}
 

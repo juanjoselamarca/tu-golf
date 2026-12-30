@@ -15,6 +15,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { hoyosDesdeElUno } from '@/golf/core/hoyos-jugados'
 import { fetchRatingsDelTee } from './ronda-libre-finalizar'
+import { teeSoloDelOtroGenero } from './genero-del-tee'
+import { fichaDelJugador } from './courses'
+import { ratingsDelTeeVerificado } from '@/golf/ronda-libre/ficha-del-jugador'
+import { leerGeneroDelPerfil } from './perfil'
+import { normalizeGender } from '@/golf/courses/gender-variant'
 import { diferencialRecalculado } from './recompute-tee-rounds'
 import { IMPORT_SOURCE_FEDEGOLF } from './historical-rounds-filters'
 import { fetchIndiceParaTope, grossAjustadoDeFila, metadataConAjusteWHS, ratingsGuardadosDeLaFila, type RatingsResueltos } from './ajuste-whs-fila'
@@ -95,13 +100,38 @@ export async function actualizarScoresDeRonda(
   // Ratings: los del tee (con el rating de la mitad de 9 hoyos), como al guardar; si
   // no se resuelven, los guardados en la fila (con el de 9 si quedó en `metadata.ratings_9h`).
   let resolved: RatingsResueltos | null = null
+  // El tee solo tiene rating del otro género del dueño (#1236): sin rating de su género no hay diferencial, y tampoco
+  // se cae a los guardados (en una fila de antes del arreglo, esos son los del otro género).
+  let sinRatingDeSuGenero = false
   if (f.course_id && f.tee_color) {
     const hoyos = f.metadata?.hoyos ?? hoyosDesdeElUno(scores.length)
-    // Una lectura fallida cae a los ratings guardados en la fila (como siempre): editar no espera a la red.
-    const r = await fetchRatingsDelTee(supabase, f.course_id, f.tee_color, hoyos).catch(() => null)
-    if (r?.cr && r.slope) resolved = { cr: Number(r.cr), slope: Number(r.slope), nineHoleRatings: r.nineHole }
+    // Una lectura fallida (perfil, género de los tees o ratings) cae a los ratings guardados en la fila, como siempre;
+    // salvo con su género ya leído y el tee del otro género (o sin poder saberlo): entonces es un error reintentable.
+    let generoConocido = false
+    let generoDelTeeLeido = false
+    try {
+      const genero = normalizeGender(await leerGeneroDelPerfil(supabase, f.user_id, { lanzarSiFalla: true }))
+      generoConocido = genero != null
+      sinRatingDeSuGenero = genero != null && await teeSoloDelOtroGenero(supabase, f.course_id, f.tee_color, genero)
+      generoDelTeeLeido = true
+      if (sinRatingDeSuGenero && genero) {
+        // Como al guardar: antes de concluir «sin rating», el tee en la carta de su género (filas de antes de #1055).
+        const suya = await fichaDelJugador(supabase, f.course_id, genero, f.tee_color, { lanzarSiFalla: true })
+        if (suya) {
+          const r = ratingsDelTeeVerificado(suya.tee, hoyos)
+          resolved = { cr: Number(r.cr), slope: Number(r.slope), nineHoleRatings: r.nineHole }
+        }
+      } else {
+        const r = await fetchRatingsDelTee(supabase, f.course_id, f.tee_color, hoyos)
+        if (r.cr && r.slope) resolved = { cr: Number(r.cr), slope: Number(r.slope), nineHoleRatings: r.nineHole }
+      }
+    } catch (e) {
+      // Con su género leído, no saber si el tee es del otro (o saberlo y no poder leer su carta) es un error
+      // reintentable: los guardados podrían ser los del otro género (#1236).
+      if (sinRatingDeSuGenero || (generoConocido && !generoDelTeeLeido)) return { ok: false, reason: 'error', error: e }
+    }
   }
-  if (!resolved) resolved = ratingsGuardadosDeLaFila(f)
+  if (!resolved && !sinRatingDeSuGenero) resolved = ratingsGuardadosDeLaFila(f)
 
   // Adjusted Gross Score (WHS 3.1) de la tarjeta corregida; null sin golpes por hoyo.
   const ajuste = await grossAjustadoDeFila(

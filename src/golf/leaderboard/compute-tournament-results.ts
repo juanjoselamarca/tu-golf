@@ -10,7 +10,7 @@ import { formatVsPar } from '@/golf/share/vs-par'
 import { scorePrimarioDeEquipo } from './team-tiebreak'
 import { dentroDelCorte, etiquetasConRespaldo, etiquetasPorClaveDeEmpate, lugarDeEtiqueta } from '@/golf/core/posiciones'
 import type { Player } from '@/lib/golf-data'
-import type { PodiumEntry, TournamentResultados, TeamPodiumEntry } from '@/app/torneo/[slug]/types'
+import type { PodiumEntry, ResultadoIndividual, TournamentResultados, TeamPodiumEntry } from '@/app/torneo/[slug]/types'
 import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
 import type { TourneyStats } from './types'
 
@@ -43,12 +43,11 @@ export function computeTournamentResults(
   // 3 rondas `closed` con 9 de 18 hoyos: entraban al podio con media tarjeta y
   // ganaban por haber jugado menos.
   const byGross = playersByGross.filter(isFinishedCard)
-  const byNeto  = playersByNeto.filter(isFinishedCard)
+  // Sin hándicap no gana ni empata en neto: compite solo en gross.
+  const byNeto  = playersByNeto.filter((p) => isFinishedCard(p) && !p.sinIndice)
   if (byGross.length === 0) return null
 
   const grossLugar = (p: Player) => (porPuntos ? p.total : grossOf(p))
-  const grossScore1 = byGross[0] ? grossLugar(byGross[0]) : 0
-  const grossScore2 = byGross[1] ? grossLugar(byGross[1]) : 0
   // Golpes netos ABSOLUTOS, leídos del motor. NO se reconstruyen como
   // `total + parTotal`: desde que `total` es vs par de los hoyos JUGADOS, esa
   // suma sólo acierta cuando el jugador completó la vuelta entera de una cancha
@@ -58,24 +57,23 @@ export function computeTournamentResults(
   // de respaldo para rankings sin `netTotal` (datos mock).
   const netoStrokesOf = (p: Player) => p.netTotal ?? p.total + parTotal
   const netoLugar = (p: Player) => (porPuntos ? p.total : netoStrokesOf(p))
-  const netoScore1  = byNeto[0]  ? netoLugar(byNeto[0]) : 0
-  const netoScore2  = byNeto[1]  ? netoLugar(byNeto[1]) : 0
 
   const avgGross = byGross.reduce((sum, p) => sum + grossOf(p), 0) / byGross.length
 
-  // Lugar con empates estilo golf, con la clave de empate de CADA ranking (gross y neto
-  // vienen de su propio rankEntries): si el countback no separó al 1° del 2°, los dos
-  // dicen T1, igual que el podio. Antes numeraba por fila: "1° Juan / 2° Pedro".
-  const lugares = (ranking: Player[], score: (p: Player) => number) =>
-    etiquetasConRespaldo(ranking, (p) => p.claveEmpate, (a, b) => score(a) === score(b), () => false)
-  const lugaresGross = lugares(byGross, grossLugar)
-  const lugaresNeto = lugares(byNeto, netoLugar)
+  // Lugar con empates estilo golf, con la clave de empate de CADA ranking (gross y neto vienen de su propio
+  // rankEntries), y corte por LUGAR como el podio: con tres empatados en el primero salen los tres.
+  const lugares = (ranking: Player[], score: (p: Player) => number): ResultadoIndividual[] => {
+    // Terminó, así que tiene lugar: sin clave del motor se compara por score, nunca se cae de los resultados.
+    const etiquetas = etiquetasConRespaldo(ranking, (p) => p.claveEmpate ?? undefined, (a, b) => score(a) === score(b), () => false)
+    return ranking.flatMap((p, i) => {
+      const etiqueta = etiquetas[i]
+      return etiqueta != null && dentroDelCorte(etiqueta, 2) ? [{ name: p.name, score: score(p), etiqueta }] : []
+    })
+  }
 
   return {
-    grossWinner: byGross[0] ? { name: byGross[0].name, score: grossScore1, etiqueta: lugaresGross[0] ?? '1' } : null,
-    netoWinner:  byNeto[0]  ? { name: byNeto[0].name,  score: netoScore1, etiqueta: lugaresNeto[0] ?? '1' }  : null,
-    grossSecond: byGross[1] ? { name: byGross[1].name, score: grossScore2, etiqueta: lugaresGross[1] ?? '2' } : null,
-    netoSecond:  byNeto[1]  ? { name: byNeto[1].name,  score: netoScore2, etiqueta: lugaresNeto[1] ?? '2' }  : null,
+    gross: lugares(byGross, grossLugar),
+    neto: lugares(byNeto, netoLugar),
     avgField: avgGross,
     totalEagles:  stats?.eagles  ?? 0,
     totalBirdies: stats?.birdies ?? 0,
@@ -155,7 +153,7 @@ export function podioIndividual(players: readonly Player[], limite: number, rank
 /**
  * Resultados de un torneo por equipos: arma el podio de parejas (top-3) desde
  * los standings YA ordenados con desempate. Devuelve un TournamentResultados con
- * `teamPodium` seteado y el podio individual en null, o `null` si ningún equipo
+ * `teamPodium` seteado y el podio individual vacío, o `null` si ningún equipo
  * jugó. Reemplaza al podio individual que mostraba `computeTournamentResults`.
  */
 export function computeTeamTournamentResults(
@@ -168,10 +166,8 @@ export function computeTeamTournamentResults(
   if (teamPodium.length === 0) return null
 
   return {
-    grossWinner: null,
-    netoWinner: null,
-    grossSecond: null,
-    netoSecond: null,
+    gross: [],
+    neto: [],
     avgField: 0,
     totalEagles: 0,
     totalBirdies: 0,

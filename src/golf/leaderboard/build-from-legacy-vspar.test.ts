@@ -17,7 +17,7 @@ const HOLES_18: CourseHole[] = Array.from({ length: 18 }, (_, i) => ({
 }))
 
 const CTX: TournamentLeaderboardContext = {
-  parTotal: 72,
+  desempate: 'ultimos_hoyos', parTotal: 72,
   totalHoyos: 18,
   modoJuego: 'gross',
   formatoJuego: 'stroke_play',

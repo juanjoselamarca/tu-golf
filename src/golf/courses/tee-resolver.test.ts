@@ -113,15 +113,48 @@ describe('tee-resolver — resolveRatings', () => {
     expect(resolveRatings(multiLoop, 'azul', 18, 'M')).toBeNull()
   })
 
-  it('género F + color que solo existe en M → resuelve al tee físico (no null)', () => {
-    // Caso dominante del catálogo: el color elegido existe solo para un género.
-    // byGender queda vacío → no narrowing → resuelve el tee que hay (su rating es
-    // el del tee físico jugado). I-2.
+  it('género F + color que solo tiene rating M → null: sin rating de damas no hay diferencial (#1236)', () => {
+    // Decisión de Juanjo 25-dic (WHS): el score vale para el índice con un rating del género del jugador.
+    // Antes (I-2) resolvía con el rating de varones, y nada lo decía.
     const soloM: TeeRow[] = [
       { nombre: 'azul', genero: 'M', rating: 73, slope: 130, front_course_rating: null, front_slope_rating: null, back_course_rating: null, back_slope_rating: null },
     ]
-    expect(resolveRatings(soloM, 'azul', 18, 'F')?.cr).toBe(73)
+    expect(resolveRatings(soloM, 'azul', 18, 'F')).toBeNull()
+    expect(resolveRatings(soloM, 'azul', 18, 'femenino')).toBeNull()
     expect(resolveRatings(soloM, 'azul', 18, 'M')?.cr).toBe(73)
+    // Sin género no se sabe de quién es: sigue resolviendo, como siempre.
+    expect(resolveRatings(soloM, 'azul', 18)?.cr).toBe(73)
+  })
+
+  it('género M + color que solo tiene rating F → null (la regla es pareja)', () => {
+    const soloF: TeeRow[] = [
+      { nombre: 'blanco', genero: 'F', rating: 74, slope: 128, front_course_rating: null, front_slope_rating: null, back_course_rating: null, back_slope_rating: null },
+    ]
+    expect(resolveRatings(soloF, 'blanco', 18, 'M')).toBeNull()
+    expect(resolveRatings(soloF, 'blanco', 18, 'F')?.cr).toBe(74)
+  })
+
+  it('el género se lee por token exacto (normalizeGender): «Damas» es F, «mixto» no es de nadie', () => {
+    const damas: TeeRow[] = [
+      { nombre: 'azul', genero: 'Damas', rating: 77, slope: 138, front_course_rating: null, front_slope_rating: null, back_course_rating: null, back_slope_rating: null },
+    ]
+    expect(resolveRatings(damas, 'azul', 18, 'F')?.cr).toBe(77)
+    expect(resolveRatings(damas, 'azul', 18, 'M')).toBeNull()
+    const mixto: TeeRow[] = [
+      { nombre: 'azul', genero: 'mixto', rating: 72, slope: 128, front_course_rating: null, front_slope_rating: null, back_course_rating: null, back_slope_rating: null },
+    ]
+    expect(resolveRatings(mixto, 'azul', 18, 'F')?.cr).toBe(72)
+    expect(resolveRatings(mixto, 'azul', 18, 'M')?.cr).toBe(72)
+    // «mujer» es F (antes la primera letra la leía como varón); un género que no se reconoce es «sin género».
+    expect(resolveRatings([{ ...damas[0], genero: 'M' }], 'azul', 18, 'mujer')).toBeNull()
+    expect(resolveRatings([{ ...damas[0], genero: 'M' }], 'azul', 18, 'X')?.cr).toBe(77)
+  })
+
+  it('una fila sin género puede ser la del jugador: resuelve', () => {
+    const sinGenero: TeeRow[] = [
+      { nombre: 'azul', genero: null, rating: 72, slope: 128, front_course_rating: null, front_slope_rating: null, back_course_rating: null, back_slope_rating: null },
+    ]
+    expect(resolveRatings(sinGenero, 'azul', 18, 'F')?.cr).toBe(72)
   })
 
   it('color compuesto multi-loop matchea por el primer token', () => {

@@ -259,7 +259,7 @@ export interface FilaIndice {
  * Jugador con cuenta, sin `handicap` en la tarjeta y cuya fila NO la gobierna la
  * inscripción de un torneo. Una fila de torneo sin hándicap inscrito (WHS sin índice)
  * no cae al perfil: juega con índice 0, como en el board del torneo (que lo puntúa con
- * `handicap_at_registration ?? 0`). La tarjeta lo MUESTRA "S/Ind"; el board individual
+ * `handicap_at_registration ?? 0`). La tarjeta lo MUESTRA sin índice; el board individual
  * del torneo todavía muestra "0" en la columna de índice
  * (`torneo/[slug]/en-vivo/formats/IndividualLeaderboard.tsx`) y, en la de hándicap de
  * juego, el CH de un índice 0, que según rating/slope/par puede ser "2" o "-1"
@@ -298,10 +298,9 @@ export function torneoPublicaNetoCompleto(args: { formatoJuego: string | null | 
  * (`datosRondaLibrePublicos`, `courseHandicapsDeRonda`) y el scorer sin sesión (`netoNoDisponibleSinSesion`).
  *
  * «Tarjeta de torneo» tiene dos predicados con nombre, cada uno para lo suyo (Fable #1037 v2, P2 de #1031):
- *  - LEER el torneo (la escala del HCP visible, `fetchHoyosDelHcpVisiblePorTarjeta`, y el neto en vivo de la copa,
- *    `fetchTorneoParaNetoDeLaRonda`) pregunta a la base (`tournament_groups`) sin prefiltro por la marca: una tarjeta
- *    del torneo sin la marca igual es del torneo, y el scorer y el board del torneo tampoco la miran. Sin la marca, la
- *    vista de la ronda mostraría otro neto en vivo que el board (prorrateado en vez del HCP completo desde el hoyo 1);
+ *  - LEER el torneo (la escala del HCP visible, `fetchHoyosDelHcpVisiblePorTarjeta`) pregunta a la base
+ *    (`tournament_groups`) sin prefiltro por la marca: una tarjeta del torneo sin la marca igual es del torneo, y el
+ *    scorer y el board del torneo tampoco la miran;
  *  - PUBLICAR el neto al visor sin sesión decide sin leer el torneo, con la marca (`esTarjetaDeInscripcionDeTorneo`):
  *    si falta, se queda en el lado seguro (bruto).
  * Publicar exige:

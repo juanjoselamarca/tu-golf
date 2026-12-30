@@ -17,6 +17,7 @@
  * Usado solo cuando ronda.formato_juego === 'best_ball'.
  */
 import type React from 'react'
+import { GuionSinIndice } from '@/components/GuionSinIndice'
 import { formatearHandicap } from '@/golf/handicap-index-range'
 import { strokesRecibidosEnHoyo } from '@/golf/core/scoring'
 import { normalizeStrokeIndexMap } from '@/golf/core/stroke-index'
@@ -44,6 +45,8 @@ export interface BestBallTeamCardProps {
   playerHcp: Record<string, number>
   /** El HCP a MOSTRAR: siempre escala 18h, aunque la vuelta sea de 9. */
   playerDisplayHcp?: Record<string, number>
+  /** Los que sabemos que no tienen índice: en neto, guion. */
+  sinIndice?: readonly string[]
   playerDotHcps: Record<string, number> // por isMatchPlay: hcps relativos
   modoJuego: 'gross' | 'neto'
   currentHole: number
@@ -65,6 +68,7 @@ export function BestBallTeamCard({
   scores,
   playerHcp,
   playerDisplayHcp,
+  sinIndice = [],
   playerDotHcps,
   modoJuego,
   currentHole,
@@ -130,7 +134,7 @@ export function BestBallTeamCard({
         const net = gross != null ? gross - strokes : null
         const isWinner = holeWinner?.winnerJugadorId === jid && gross != null
         // Sólo se muestra: por eso es el de 18h, no el que reparte golpes.
-        const hcp = playerDisplayHcp?.[jid] ?? playerHcp[jid] ?? 0
+        const hcp = playerDisplayHcp ? playerDisplayHcp[jid] : playerHcp[jid]
 
         return (
           <div
@@ -147,7 +151,9 @@ export function BestBallTeamCard({
               golpesQueRecibe={strokes}
               // Quién lleva la mejor bola del hoyo va junto a su HCP, en dorado de texto (AA en los dos temas).
               detalle={unirDetalle([
-                <span key="hcp">HCP {formatearHandicap(hcp)}</span>,
+                // Sin índice: en gross nada; en neto, el guion.
+                ...(sinIndice.includes(jid) ? (modoJuego === 'neto' ? [<span key="hcp">HCP <GuionSinIndice enLinea /></span>] : [])
+                  : hcp !== undefined ? [<span key="hcp">HCP {formatearHandicap(hcp)}</span>] : []),
                 ...(isWinner ? [<span key="mb" style={{ fontWeight: 700, color: 'var(--brand-on-bg)' }}>Mejor bola</span>] : []),
               ])}
               golpes={gross}

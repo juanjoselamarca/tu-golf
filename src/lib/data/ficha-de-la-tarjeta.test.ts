@@ -9,7 +9,7 @@ vi.mock('@/lib/data/perfil', () => ({ leerGeneroDelPerfil }))
 vi.mock('@/lib/data/courses', () => ({ fichaDelJugador }))
 vi.mock('@/lib/data/course-holes', () => ({ resolverHoyosDeLaRonda }))
 
-import { fichaDeLaTarjeta, hoyosDeLaFichaParaLaRonda, PLAZO_FICHA_DEL_JUGADOR_MS } from './ficha-de-la-tarjeta'
+import { fichaDeLaTarjeta, generoYFichaDeLaTarjeta, hoyosDeLaFichaParaLaRonda, PLAZO_FICHA_DEL_JUGADOR_MS } from './ficha-de-la-tarjeta'
 
 const V = { id: 'c-v', nombre: 'C.G. Las Brisas De Santo Domingo - Sur - Norte (VARONES)', par_total: 72, fuente: 'fedegolf', fedegolf_club_id: 7 }
 const TEE = { nombre: 'rojo', rating: 70.1, slope: 124, front_course_rating: null, front_slope_rating: null, back_course_rating: null, back_slope_rating: null }
@@ -27,7 +27,7 @@ beforeEach(() => {
 describe('fichaDeLaTarjeta (#1055)', () => {
   it('con la ficha del género del jugador: su id, sus ratings, su par y su SI', async () => {
     const r = await fichaDeLaTarjeta({} as never, entrada)
-    expect(fichaDelJugador).toHaveBeenCalledWith(expect.anything(), 'c-d', 'M', 'rojo', { senal: expect.any(AbortSignal) })
+    expect(fichaDelJugador).toHaveBeenCalledWith(expect.anything(), 'c-d', 'M', 'rojo', { senal: expect.any(AbortSignal), lanzarSiFalla: true })
     expect(resolverHoyosDeLaRonda).toHaveBeenCalledWith(expect.anything(), 'c-v', null, { lanzarSiFalla: true })
     expect(r).toMatchObject({ courseId: 'c-v', courseName: 'Sur - Norte', ratings: { cr: 70.1, slope: 124, nineHole: null } })
     expect(r?.parMap[2]).toBe(5)
@@ -74,6 +74,40 @@ describe('fichaDeLaTarjeta (#1055)', () => {
   it('sin cancha en la ronda no lee nada', async () => {
     expect(await fichaDeLaTarjeta({} as never, { ...entrada, ronda: { ...entrada.ronda, course_id: null } })).toBeNull()
     expect(leerGeneroDelPerfil).not.toHaveBeenCalled()
+  })
+})
+
+describe('generoYFichaDeLaTarjeta (#1236): el género leído sobrevive a una ficha que no se pudo leer', () => {
+  it('ficha encontrada: su género y su ficha', async () => {
+    leerGeneroDelPerfil.mockResolvedValue('F')
+    const r = await generoYFichaDeLaTarjeta({} as never, entrada)
+    expect(r.genero).toBe('F')
+    expect(r.ficha?.courseId).toBe('c-v')
+    expect(r.fichaFallo).toBeUndefined()
+  })
+  it('su carta no tiene el tee: su género, sin ficha y sin falla (el guardado concluye «sin rating»)', async () => {
+    leerGeneroDelPerfil.mockResolvedValue('F')
+    fichaDelJugador.mockResolvedValue(null)
+    expect(await generoYFichaDeLaTarjeta({} as never, entrada)).toEqual({ genero: 'F', ficha: null })
+  })
+  it('la lectura de su ficha falla: su género con fichaFallo (el guardado no concluye nada)', async () => {
+    leerGeneroDelPerfil.mockResolvedValue('Damas')
+    resolverHoyosDeLaRonda.mockRejectedValue(new Error('red'))
+    expect(await generoYFichaDeLaTarjeta({} as never, entrada)).toEqual({ genero: 'F', ficha: null, fichaFallo: true })
+  })
+  it('sin género en el perfil: nada', async () => {
+    leerGeneroDelPerfil.mockResolvedValue(null)
+    expect(await generoYFichaDeLaTarjeta({} as never, entrada)).toEqual({ genero: null, ficha: null })
+  })
+  it('el perfil no se pudo leer: generoFallo (desconocido, no «sin género»)', async () => {
+    leerGeneroDelPerfil.mockRejectedValue(new Error('red'))
+    expect(await generoYFichaDeLaTarjeta({} as never, entrada)).toEqual({ genero: null, ficha: null, generoFallo: true })
+    expect(leerGeneroDelPerfil).toHaveBeenCalledWith(expect.anything(), 'u1', expect.objectContaining({ lanzarSiFalla: true }))
+  })
+  it('la búsqueda de su ficha lanza (lectura fallida): fichaFallo', async () => {
+    leerGeneroDelPerfil.mockResolvedValue('F')
+    fichaDelJugador.mockRejectedValue(new Error('red'))
+    expect(await generoYFichaDeLaTarjeta({} as never, entrada)).toEqual({ genero: 'F', ficha: null, fichaFallo: true })
   })
 })
 

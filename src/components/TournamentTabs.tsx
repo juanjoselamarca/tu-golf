@@ -11,14 +11,18 @@ import type { ScorecardHole, ScorecardProps } from '@/components/Scorecard'
 import type { TablaStableford } from '@/golf/core/stableford-score'
 import { ChevronDown } from '@/components/icons'
 import { isMatchPlayFormat } from '@/golf/formats'
-import { hasPlayData } from '@/golf/leaderboard/board-rules'
+import { compiteSoloEnGross, hasPlayData, totalEnPuntos } from '@/golf/leaderboard/board-rules'
 import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
 import { hoyosJugadosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { AvisoHcpPct } from '@/components/AvisoHcpPct'
 import { formatearHandicap } from '@/golf/handicap-index-range'
 import { redondearHandicapWHS } from '@/golf/core/stroke-index'
+import { notaDelTablero } from '@/golf/torneo/desempate-del-torneo'
+import { NotaDelDesempate } from '@/components/torneo/NotaDelDesempate'
 import { GruposDelTorneo } from '@/components/torneo/GruposDelTorneo'
 import { T, hcpAMostrar, scoreColor, thruLabel } from '@/components/torneo/tablero-torneo'
+import { EtiquetaGross } from '@/components/torneo/EtiquetaGross'
+import { GuionSinIndice } from '@/components/GuionSinIndice'
 import { esPrimerLugar, etiquetasPorClaveDeEmpate } from '@/golf/core/posiciones'
 
 /* ── Types ────────────────────────────────────────────────── */
@@ -114,7 +118,9 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
 
   // Columna HCP sólo si algún jugador tiene un handicap que mostrar: sin sesión, en
   // la vista bruta, no viaja ninguno, y una cabecera sobre celdas vacías es ruido.
-  const mostrarHcp = activePlayers.some((p) => p.hcp != null)
+  // En la vista neta, quien no tiene índice lleva un guion; en la gross su celda va vacía.
+  const vistaNeta = (supportsDualLeaderboard ? viewMode : modoJuego) === 'neto'
+  const mostrarHcp = activePlayers.some((p) => p.hcp != null || (vistaNeta && p.sinIndice))
   const columnas = mostrarHcp ? '42px 1fr 48px 48px 56px' : '42px 1fr 48px 56px'
 
   // Posiciones con empate estilo golf ("T2") de la lista activa (dual o primario),
@@ -300,7 +306,7 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
                         color: T.muted,
                         textAlign: 'center',
                       }}>
-                        {hcpAMostrar(p) != null ? formatearHandicap(hcpAMostrar(p)) : ''}
+                        {hcpAMostrar(p) != null ? formatearHandicap(hcpAMostrar(p)) : vistaNeta && p.sinIndice ? <GuionSinIndice /> : ''}
                       </span>
                     )}
 
@@ -317,15 +323,18 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
 
                     {/* SCORE + expand chevron */}
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '4px' }}>
-                      <span data-testid="celda-puntaje" style={{
-                        fontFamily: '"DM Mono", monospace',
-                        fontSize: '18px',
-                        fontWeight: 700,
-                        fontVariantNumeric: 'tabular-nums',
-                        color: hasPlayData({ holesPlayed: p.holes }) ? scoreColor(p.total, esPuntos) : T.faint,
-                        lineHeight: 1,
-                      }}>
-                        {hasPlayData({ holesPlayed: p.holes }) ? formatScoreDelRanking(p.total, esPuntos) : '-'}
+                      <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', gap: '2px' }}>
+                        <span data-testid="celda-puntaje" style={{
+                          fontFamily: '"DM Mono", monospace',
+                          fontSize: '18px',
+                          fontWeight: 700,
+                          fontVariantNumeric: 'tabular-nums',
+                          color: hasPlayData({ holesPlayed: p.holes }) ? scoreColor(p.total, totalEnPuntos(p, esPuntos)) : T.faint,
+                          lineHeight: 1,
+                        }}>
+                          {hasPlayData({ holesPlayed: p.holes }) ? formatScoreDelRanking(p.total, totalEnPuntos(p, esPuntos)) : '-'}
+                        </span>
+                        <EtiquetaGross p={p} />
                       </span>
                       {hasScores && (
                         <span
@@ -357,11 +366,12 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
                           // recibe; esta tarjeta individual repartiría el hándicap completo y lo contradiría.
                           // Handicap oculto a este visor: la tarjeta muestra sólo golpes brutos.
                           // Sin el handicap no se puede repartir golpes hoyo a hoyo, y un neto o
-                          // unos puntos netos recalculados con 0 serían falsos.
+                          // unos puntos netos recalculados con 0 serían falsos. Quien no tiene hándicap compite en gross:
+                          // en la vista neta de un Stableford su tarjeta va por golpes, como su fila; en la vista gross, por puntos.
                           ? {
                               courseHandicap: 0,
                               modo: 'gross' as const,
-                              formato: (isMatchPlayFormat(formato) || (formato === 'stableford' && modoJuego === 'neto') ? 'stroke_play' : formato ?? 'stroke_play') as ScorecardProps['formato'],
+                              formato: (isMatchPlayFormat(formato) || (formato === 'stableford' && modoJuego === 'neto' && (!p.sinIndice || compiteSoloEnGross(p))) ? 'stroke_play' : formato ?? 'stroke_play') as ScorecardProps['formato'],
                             }
                           : {
                               courseHandicap: redondearHandicapWHS(p.hcp),
@@ -386,6 +396,10 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
               </div>
             )}
           </div>
+
+          <NotaDelDesempate texto={notaDelTablero({
+            filas: activePlayers, formato, modo: supportsDualLeaderboard ? viewMode : modoJuego, holeCount: totalHoyos,
+          })} />
 
           {/* GWI Leaderboard (live only). A propósito NO usa `hayGWIParaMostrar`: en el
               torneo el panel aparece desde el hoyo 1 con su aviso "disponible a partir

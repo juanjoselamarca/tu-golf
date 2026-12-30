@@ -85,18 +85,18 @@ const PERMITIDOS: Array<{ archivo: string; fragmento: string; veces: number; por
   // Regla 2 ({…} / ${…})
   { archivo: 'app/api/cron/taiger-insights/route.ts', fragmento: 'con índice ${range}', veces: 2, porque: 'range es el tramo en texto de getHandicapRange ("10-18"), no un índice' },
   { archivo: 'app/coach/progreso/components/MetaResumen.tsx', fragmento: '>{indiceTexto}</div>', veces: 2, porque: 'ya es texto: indiceTexto = formatearIndice(currentHandicap)' },
-  { archivo: 'components/Scorecard.tsx', fragmento: "HCP {typeof displayHandicap === 'string' ? displayHandicap : formatearHandicap(", veces: 1, porque: 'la rama cruda es el texto ya armado ("S/Ind", el de 9h); la numérica pasa por formatearHandicap' },
   { archivo: 'golf/coach/prompts/contexto.ts', fragmento: '`Índice actual: ${indice}`', veces: 1, porque: PROMPT },
   { archivo: 'golf/coach/prompts/contexto.ts', fragmento: 'aún sin índice oficial): ${indiceGolfers}`', veces: 1, porque: PROMPT },
   { archivo: 'golf/coach/prompts/contexto.ts', fragmento: '${indice ?? (indiceGolfers != null ?', veces: 2, porque: PROMPT },
   { archivo: 'golf/coach/prompts/contexto.ts', fragmento: 'el índice ${anyIndice} refleja', veces: 3, porque: PROMPT },
   { archivo: 'golf/coach/v3/exam/build-exam-system.ts', fragmento: '${seed.handicap.indice}', veces: 1, porque: PROMPT },
-  { archivo: 'lib/data/tournaments/motivo-para-no-iniciar.ts', fragmento: 'con índice 0. ${corrige}`', veces: 1, porque: 'el 0 es texto fijo del aviso (jugará con índice 0), no un número guardado' },
+  { archivo: 'app/organizador/[slug]/jugadores/components/FilaDeInscrito.tsx', fragmento: '`Falta ${presentacionHandicapInscrito(c.hcpCalcMode).enFrase}`', veces: 1, porque: 'es el rótulo del dato que falta («índice» o «HCP»), no un número' },
+  { archivo: 'app/torneo/[slug]/en-vivo/formats/IndividualLeaderboard.tsx', fragmento: 'HCP {hcpDe(p)}', veces: 1, porque: 'hcpDe ya devuelve formatearHandicap o el guion de «Sin índice»' },
+  { archivo: 'app/torneo/[slug]/en-vivo/formats/IndividualLeaderboard.tsx', fragmento: '{conHcp(p) ? hcpDe(p) : null}', veces: 1, porque: 'hcpDe ya devuelve formatearHandicap o el guion de «Sin índice»' },
   { archivo: 'app/api/torneos/[slug]/start/route.ts', fragmento: '${avisoSinIndice(lectura.sinIndice, t.hcp_calc_mode)}', veces: 1, porque: 'interpola la frase ya armada por avisoSinIndice, no un índice' },
   { archivo: 'golf/coach/v3/exam/mock-executor.ts', fragmento: 'DISTINTO del índice (${h.indice})', veces: 2, porque: PROMPT },
   { archivo: 'lib/data/coach-handicap.ts', fragmento: 'DISTINTO del índice (${indice})', veces: 2, porque: PROMPT },
   { archivo: 'lib/import/confirmar.ts', fragmento: '(índice: ${profile?.indice ?? ', veces: 1, porque: PROMPT },
-  { archivo: 'lib/import-round.ts', fragmento: 'Indice de handicap negativo (${profile.indice})', veces: 1, porque: 'aviso interno (no UI) que nombra el valor crudo guardado' },
   { archivo: 'golf/ronda-libre/validar-nueva-ronda.ts', fragmento: 'va de 0 a ${handicapDeClubMaximo(holes)}, sin decimales.`', veces: 1, porque: 'el tope del rango (entero 18 o 36, equipos-de-club.ts), no un hándicap guardado' },
 ]
 

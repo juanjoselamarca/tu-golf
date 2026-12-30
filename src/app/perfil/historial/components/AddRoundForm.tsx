@@ -26,6 +26,7 @@ export function AddRoundForm({ form }: Props) {
     saving,
     totalGross,
     canSave,
+    aviso,
     handleSave,
   } = form
 
@@ -191,6 +192,11 @@ export function AddRoundForm({ form }: Props) {
         >
           {saving ? 'Guardando...' : 'Guardar y ver mi análisis →'}
         </button>
+        {aviso && !saving && (
+          <div role="alert" style={{ textAlign: 'center', fontSize: FONT_SIZE.caption, color: aviso === 'falla' ? 'var(--error-fg)' : 'var(--text-2)', marginTop: '8px' }}>
+            {aviso === 'falla' ? 'No se guardó. Intenta de nuevo.' : 'Esa ronda ya está en tu historial.'}
+          </div>
+        )}
         {!canSave && courseName && (
           <div style={{ textAlign: 'center', fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginTop: '8px' }}>
             Ingresa los 9 o los 18 hoyos para guardar

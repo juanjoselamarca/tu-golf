@@ -9,6 +9,7 @@
 
 import { botonDeOroStyle } from './estilos'
 import { BottomSheet } from '@/components/ui/BottomSheet'
+import { desempateParaGuardar } from '@/golf/torneo/desempate-del-torneo'
 import type { TournamentConfig } from '@/lib/draft/types'
 import { componenteDelLeaderboard, varianteDelBorrador } from '@/lib/torneo/componente-del-leaderboard'
 import { copaDeEjemplo, equiposDeEjemplo, HOYOS_DEL_EJEMPLO, jugadoresDeEjemplo, llaveDeEjemplo, matchesDeEjemplo } from '@/lib/torneo/datos-de-ejemplo'
@@ -21,7 +22,7 @@ import LlaveDeMatchPlay from '@/app/torneo/[slug]/en-vivo/formats/llave/LlaveDeM
 import { lineaDeLoElegido } from './variantes'
 import { tablaPropiaDelBorrador } from '@/golf/formats/tabla-stableford'
 
-type ConfigDelEjemplo = Pick<TournamentConfig, 'format' | 'modo' | 'categories' | 'stableford_config' | 'match_play_config'>
+type ConfigDelEjemplo = Pick<TournamentConfig, 'format' | 'modo' | 'categories' | 'stableford_config' | 'match_play_config' | 'desempate'>
 
 export interface HojaVerEjemploProps {
   abierta: boolean
@@ -61,17 +62,18 @@ export function HojaVerEjemplo({ abierta, onCerrar, config, puntosPropios }: Hoj
 export function LeaderboardDeEjemplo({ config }: { config: ConfigDelEjemplo }) {
   const format = config.format || 'stroke_play'
   const modo = config.modo ?? 'gross'
+  const desempate = desempateParaGuardar(config) ?? 'empate'
   // La misma variante con que el en vivo va a leer el torneo que sale de este borrador.
   switch (componenteDelLeaderboard(format, varianteDelBorrador(config))) {
     case 'individual': {
       const f = format === 'stableford' ? 'stableford' : 'stroke_play'
       // Con puntos propios el ejemplo cuenta con la tabla del borrador, como el motor contará el torneo publicado.
       const tabla = f === 'stableford' ? tablaPropiaDelBorrador(config) ?? undefined : undefined
-      return <IndividualLeaderboard players={jugadoresDeEjemplo(f, modo, tabla)} format={f} modo={modo} holeCount={HOYOS_DEL_EJEMPLO} />
+      return <IndividualLeaderboard players={jugadoresDeEjemplo(f, modo, desempate, tabla)} format={f} modo={modo} holeCount={HOYOS_DEL_EJEMPLO} />
     }
     case 'equipos': {
       const f = format === 'scramble' || format === 'foursome' ? format : 'best_ball'
-      const teams = equiposDeEjemplo(f, modo)
+      const teams = equiposDeEjemplo(f, modo, desempate)
       return <PadreHijoEnVivo teams={teams} competencia={teams} holeCount={HOYOS_DEL_EJEMPLO} formato={format} delEvento={false} cerrado />
     }
     case 'copa': {

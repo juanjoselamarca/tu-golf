@@ -17,6 +17,8 @@ import {
 } from '@/golf/torneo/edicion-del-torneo'
 import { formatoAdmiteHcpPct, hcpPctSugerido, type HcpPct } from '@/golf/core/playing-handicap'
 import { isMatchPlayFormat, isStablefordFormat } from '@/golf/formats'
+import { formatoConOpcionDeDesempate } from '@/golf/torneo/desempate-del-torneo'
+import { torneoSinCerrar } from '@/golf/tournament-status'
 import { captureError } from '@/lib/error-tracking'
 import { juegaConLlave } from '@/lib/draft/modos-de-match-play'
 import { fichaEnElAviso, hojaDeCambios, type HojaDeCambios, type LoQueVenLosInscritos } from '@/golf/torneo/cambios-para-los-inscritos'
@@ -37,7 +39,7 @@ import { aplicarCambioDeLaEdicion, configDeLaEdicion, edicionDelConfig } from '.
 export type TorneoParaEditar = Pick<TorneoDelFormularioDeEdicion,
   'id' | 'name' | 'slug' | 'format' | 'modo_juego' | 'hcp_pct' | 'hole_count' | 'hoyo_inicio' | 'date_start' | 'date_end'
   | 'total_rounds' | 'fecha_ronda_2' | 'tees_etiqueta' | 'cover_image_url' | 'courses' | 'status' | 'categorias' | 'grupos' | 'inscritos'
-  | 'stableford_points' | 'bracket_mode'>
+  | 'stableford_points' | 'desempate' | 'bracket_mode'>
   & { has_scores?: boolean; first_tee_time?: string | null }
 
 /** Lo que ven los inscritos tal como está guardado (el «antes» de la hoja de cambios). */
@@ -175,6 +177,10 @@ export function useEditarTorneo(tournament: TorneoParaEditar, courses: readonly 
   const muestraHcpPct = modo === 'neto' && formatoAdmiteHcpPct(format)
   const hcpPctFijo = !hcpPctEditable(tournament.status, hasScores, grupos)
   const hcpPctDelFormato = hcpPctSugerido(format)
+  // «Si hay empate»: se elige hasta que el torneo se cierra (el UPDATE lo exige). En una base sin la columna no se
+  // muestra: no habría dónde guardarlo y el torneo sigue desempatando.
+  const muestraDesempate = formatoConOpcionDeDesempate(format) && tournament.desempate !== undefined
+  const desempateFijo = !torneoSinCerrar(tournament.status)
   // La cancha elegida, con su nombre (el de la ficha del catálogo; la del torneo si no está en él).
   const canchaId = canchaBloqueada ? tournament.courses?.id ?? null : ed.courseId
   const canchaNombre = courses.find((c) => c.id === canchaId)?.nombre
@@ -190,7 +196,7 @@ export function useEditarTorneo(tournament: TorneoParaEditar, courses: readonly 
   })
   const formularioActual = JSON.stringify([
     ed.name.trim(), canchaId, format, modo, opcionHoyos.holeCount, opcionHoyos.hoyoInicio, ed.coverUrl.trim(), ed.dateStart,
-    equipos.map((c) => c.name.trim()), ed.hcpPct, ed.firstTeeTime, config.stableford_config?.points_table ?? null,
+    equipos.map((c) => c.name.trim()), ed.hcpPct, ed.firstTeeTime, config.stableford_config?.points_table ?? null, ed.desempate,
   ])
   /** Guardó, se quedó en la pantalla y no volvió a tocar nada: lo que sigue es avisar o volver, no guardar. */
   const sinEdicionesTrasGuardar = guardado && formularioGuardado === formularioActual
@@ -253,6 +259,7 @@ export function useEditarTorneo(tournament: TorneoParaEditar, courses: readonly 
           // Los puntos Stableford viajan con la estructura abierta: la propia siempre; null (la oficial) solo si la base
           // ya tiene la columna (el torneo se leyó con ella), para no romper el guardado antes de la migración.
           ...(!estructuraBloqueada && (ed.stablefordPoints || 'stableford_points' in tournament) ? { stablefordPoints: ed.stablefordPoints } : {}),
+          ...(muestraDesempate && !desempateFijo ? { desempate: ed.desempate } : {}),
           candados: { estructuraBloqueada, canchaBloqueada },
         }),
       })
@@ -308,6 +315,6 @@ export function useEditarTorneo(tournament: TorneoParaEditar, courses: readonly 
     opcionHoyos, avisoDeTeesConError, loading, guardar, canchaNombre, canchaId,
     estructuraBloqueada, motivoFormatoFijo, canchaBloqueada, motivoCanchaFija, motivoHoyosFijos, motivoTarjetas, hasScores, errorGeneral, avisoTrasGuardar,
     puntosPropios, setPuntosPropios, tablaGuardada: tablaStablefordDelTorneo(tournament),
-    primeraSalidaFija, motivoPrimeraSalidaFija, muestraHcpPct, hcpPctFijo, hcpPct: ed.hcpPct, hcpPctDelFormato, hoja, confirmarHoja, cerrarHoja, avisoPorWhatsApp, guardado, sinEdicionesTrasGuardar,
+    primeraSalidaFija, motivoPrimeraSalidaFija, muestraHcpPct, hcpPctFijo, muestraDesempate, desempateFijo, desempate: ed.desempate, hcpPct: ed.hcpPct, hcpPctDelFormato, hoja, confirmarHoja, cerrarHoja, avisoPorWhatsApp, guardado, sinEdicionesTrasGuardar,
   }
 }

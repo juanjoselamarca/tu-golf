@@ -110,7 +110,7 @@ async function main() {
 
     // El builder consume el handicap ya resuelto: con el fix usa course handicap.
     const ctx: TournamentLeaderboardContext = {
-      parTotal, totalHoyos: 18, modoJuego: 'neto', formatoJuego: 'stroke_play', courseHoles: holes,
+      desempate: 'ultimos_hoyos', parTotal, totalHoyos: 18, modoJuego: 'neto', formatoJuego: 'stroke_play', courseHoles: holes,
     }
     const board = buildLeaderboardFromRondaLibre(jugadores, ctx).playersByNeto
     assert(board.length === 2, 'el builder produce el ranking neto de ambos jugadores sin crashear')

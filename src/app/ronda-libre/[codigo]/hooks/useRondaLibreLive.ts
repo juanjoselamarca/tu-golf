@@ -12,10 +12,9 @@
 // Las guardas "set solo si hay datos" mantienen que un hiccup de red NO borre
 // pares ni equipos ya cargados.
 
-import type { TorneoDeLaTarjetaParaNeto } from '@/golf/leaderboard/neto-en-vivo'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { loadRondaLibre, loadHcpConSesion, aplicarHcpConSesion, rehidratarHandicaps, crearHcpAMostrar, type HcpConSesion, type HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
+import { loadRondaLibre, loadHcpConSesion, aplicarHcpConSesion, rehidratarHandicaps, crearHcpAMostrar, idsSinIndice, type HcpConSesion, type HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
 import type { VistaPublica } from '@/lib/data/tournaments/vista-publica'
 import { getVsPar, getVsParNeto, getHolesPlayed } from '@/lib/ronda/helpers'
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
@@ -44,8 +43,6 @@ export interface UseRondaLibreLiveResult {
   /** HCP a mostrar de un jugador (`crearHcpAMostrar`): número, `SIN_INDICE` o `null` = no se muestra (#511). */
   hcpAMostrar: HcpAMostrar
   equipos: Equipo[]
-  /** Torneo de la tarjeta (`LoadRondaResult.torneo`): null = ronda libre suelta o no se sabe. */
-  torneo: TorneoDeLaTarjetaParaNeto | null
   loading: boolean
   notFound: boolean
   fetchError: boolean
@@ -60,6 +57,14 @@ export interface UseRondaLibreLiveResult {
    * de la Timba es el neto que no se pudo armar: clasificación bruta en `modo`/`formato`, la misma con y sin sesión.
    */
   vistaVisor: VistaPublica | null
+}
+
+/**
+ * Quiénes no tienen índice (`idsSinIndice`): la respuesta pública ya leyó el perfil de todos (`indicesDePerfil`,
+ * decisión 28-dic), así que quien sigue en `sinIndice` no tiene. En neto no pueden ser el líder.
+ */
+function sinIndiceSabidos(ronda: RondaLibre, hcp: Pick<HcpConSesion, 'displayHcpMap' | 'sinIndice'>): ReadonlySet<string> {
+  return idsSinIndice(ronda.ronda_libre_jugadores, crearHcpAMostrar(ronda.ronda_libre_jugadores, hcp.displayHcpMap, hcp.sinIndice, 'todos'))
 }
 
 /**
@@ -90,7 +95,6 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
   const [displayHcpMap, setDisplayHcpMap] = useState<Record<string, number>>({})
   const [sinIndice, setSinIndice] = useState<string[]>([])
   const [equipos, setEquipos] = useState<Equipo[]>([])
-  const [torneo, setTorneo] = useState<TorneoDeLaTarjetaParaNeto | null>(null)
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
   const [fetchError, setFetchError] = useState(false)
@@ -124,6 +128,8 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
   const revisarEventos = useCallback((
     r: RondaLibre, pares: Record<number, number>, sis: Record<number, number>,
     chs: Record<string, number>, avisar: boolean,
+    /** Los que no tienen índice (`idsSinIndice`): en neto no pueden ser el líder. */
+    sinHandicap: ReadonlySet<string>,
     /** false = no se calcula el líder (ronda neto vista en gross: el líder bruto no es el de la ronda). */
     conLider = true,
   ) => {
@@ -133,7 +139,8 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
     const avisaLider = conLider && !esJuegoConPlata(r.formato_juego)
     const hoyos = hoyosDeLaRonda(r.hoyo_inicio, r.holes)
     // Sin líder que avisar no se arma la tabla: en una Timba el `?? handicap` de abajo sería un neto inventado.
-    const lb = !avisaLider ? [] : [...r.ronda_libre_jugadores]
+    const lb = !avisaLider ? [] : r.ronda_libre_jugadores
+      .filter(j => !isNeto || !sinHandicap.has(j.id))
       .map(j => {
         const ch = chs[j.id] ?? Math.round(j.handicap ?? 0)
         const vsPar = isNeto
@@ -188,8 +195,6 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
       setSinIndice(res.sinIndice)
       // No borrar equipos ante hiccup: solo actualizar si vinieron.
       if (res.equipos.length > 0) setEquipos(res.equipos)
-      // Sin la clave (no se pudo leer el torneo): se conserva el último bueno; el neto de la copa no salta.
-      if (res.torneo !== undefined) setTorneo(res.torneo)
 
       const huella = huellaDeLaRonda(res.ronda, res.equipos)
       const primera = huellaRef.current === null
@@ -200,9 +205,9 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
         // no es el de la ronda, y la Timba no tiene líder por golpes. Birdies/eagles son contra el par: siempre.
         const avisar = !primera && getNotifPrefs().spectator
         if (res.vista?.soloBruto) {
-          revisarEventos({ ...res.ronda, modo_juego: 'gross' }, res.parMap, res.siMap, res.courseHcpMap, avisar, false)
+          revisarEventos({ ...res.ronda, modo_juego: 'gross' }, res.parMap, res.siMap, res.courseHcpMap, avisar, new Set(), false)
         } else {
-          revisarEventos(res.ronda, res.parMap, res.siMap, res.courseHcpMap, avisar)
+          revisarEventos(res.ronda, res.parMap, res.siMap, res.courseHcpMap, avisar, sinIndiceSabidos(res.ronda, res))
         }
         // El GWI ya se pidió al montar (useGWI); se recalcula sólo si cambió algo.
         if (!primera) onRefreshRef.current?.()
@@ -296,7 +301,7 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
   )
   const hcpAMostrar = useMemo(
     // La respuesta pública ya leyó el índice del perfil de todos (`indicesDePerfil`, decisión 28-dic): quien sigue en
-    // `sinIndice` no tiene índice ("S/Ind"), con o sin sesión.
+    // `sinIndice` no tiene índice (`SIN_INDICE`), con o sin sesión.
     () => crearHcpAMostrar(datos.ronda?.ronda_libre_jugadores ?? [], hcp.displayHcpMap, hcp.sinIndice, 'todos'),
     [datos.ronda, hcp.displayHcpMap, hcp.sinIndice],
   )
@@ -320,7 +325,7 @@ export function useRondaLibreLive(codigo: string, onRefresh?: () => void): UseRo
   return {
     ronda: datos.ronda, parMap, siMap,
     courseHcpMap: hcp.courseHcpMap, courseHcpCompletoMap: hcp.courseHcpCompletoMap, displayHcpMap: hcp.displayHcpMap, sinIndice: hcp.sinIndice, hcpAMostrar,
-    equipos: datos.equipos, torneo,
+    equipos: datos.equipos,
     loading: loading || esperandoNeto, notFound, fetchError, role,
     countdown, timeSinceUpdate,
     retry,

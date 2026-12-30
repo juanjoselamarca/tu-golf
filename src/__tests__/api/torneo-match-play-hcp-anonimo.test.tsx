@@ -158,7 +158,7 @@ describe('match play neto, visor sin sesión: el hándicap de nadie se puede des
 
   it('payload de /torneo/[slug] (las funciones que llama page.tsx): filas en bruto, sin ranking neto ni GWI', async () => {
     const sb = fake(() => tablas) as never
-    const ctx = { parTotal: 36, totalHoyos: 9, modoJuego: 'neto' as const, formatoJuego: 'match_play' as const, courseHoles: CATALOGO }
+    const ctx = { desempate: 'ultimos_hoyos' as const, parTotal: 36, totalHoyos: 9, modoJuego: 'neto' as const, formatoJuego: 'match_play' as const, courseHoles: CATALOGO }
     const vista = vistaPublica({ visorConSesion: false, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'match_play', publicaNetoCompleto: true })
     const tarjetas = await fetchRondaLibreJugadoresConCourseHcp(sb, ['rl1'], 36, indicesDePerfil)
     const { enRanking, fuera } = await separarTarjetasFueraDelRanking(sb, { tournamentId: 't1', grupos: TORNEO.tournament_groups, tarjetas })

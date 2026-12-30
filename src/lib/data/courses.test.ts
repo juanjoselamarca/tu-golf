@@ -85,8 +85,8 @@ describe('fichaVigenteParaGuardar (crear ronda / publicar torneo, LB-21)', () =>
 describe('fichaDelJugador — cada uno con la ficha de su género (#1055)', () => {
   type Tee = { nombre: string; genero?: string; rating: number | null; slope: number | null; front_course_rating?: number | null }
   /** El catálogo de arriba y los tees de cada ficha; `fallaTees` hace fallar la lectura de tees. */
-  function conTees(tees: Record<string, Tee[]>, opts: { fallaTees?: boolean } = {}) {
-    const base = cliente()
+  function conTees(tees: Record<string, Tee[]>, opts: { fallaTees?: boolean; fallaCursos?: boolean } = {}) {
+    const base = cliente({ falla: opts.fallaCursos })
     return {
       from: (tabla: string) => {
         if (tabla !== 'course_tees') return base.from()
@@ -161,6 +161,13 @@ describe('fichaDelJugador — cada uno con la ficha de su género (#1055)', () =
     control.abort()
     expect(await fichaDelJugador(conTees(TEES, { fallaTees: true }) as never, 'c-d', 'M', 'rojo', { senal: control.signal })).toBeNull()
     expect(captureError).not.toHaveBeenCalled()
+  })
+
+  it('#1236: con lanzarSiFalla, una lectura que falla LANZA (no se lee como «su carta no tiene el tee»)', async () => {
+    await expect(fichaDelJugador(conTees(TEES, { fallaTees: true }) as never, 'c-v', 'F', 'rojo', { lanzarSiFalla: true })).rejects.toThrow()
+    await expect(fichaDelJugador(conTees(TEES, { fallaCursos: true }) as never, 'c-v', 'F', 'rojo', { lanzarSiFalla: true })).rejects.toThrow()
+    // Sin falla, «no hay» sigue siendo null: la hermana no tiene el azul.
+    expect(await fichaDelJugador(conTees(TEES) as never, 'c-v', 'F', 'azul', { lanzarSiFalla: true })).toBeNull()
   })
 
   it('si falla la lectura de tees, lo reporta y se queda la de la ronda', async () => {

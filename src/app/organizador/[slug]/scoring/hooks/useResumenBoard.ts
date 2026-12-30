@@ -11,6 +11,7 @@
 // Se refetchea cada vez que el tab se ACTIVA (y vía `reload()` tras editar un
 // handicap): el organizador siempre mira números frescos post-scoring.
 
+import { desempateDelTorneo, notaDelTablero } from '@/golf/torneo/desempate-del-torneo'
 import { tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { createClient } from '@/lib/supabase'
@@ -50,6 +51,8 @@ export interface UseResumenBoardReturn {
   /** Ranking primario del motor — mismo orden que el board público. */
   rows: Player[]
   cards: ResumenCards | null
+  /** Cómo se separó a los empatados (`notaDelTablero`); null si no se separó a nadie. */
+  notaDesempate: string | null
   reload: () => void
 }
 
@@ -88,6 +91,7 @@ export function useResumenBoard({
           hcp,
           rounds,
           tablaStableford: tablaStablefordDelTorneo(tournament),
+          desempate: desempateDelTorneo(tournament),
         }
         const board = buildLeaderboardFromLegacy(dbPlayers, ctx, tournament.total_rounds ?? 1)
         if (!cancelled) setOut(board)
@@ -120,5 +124,14 @@ export function useResumenBoard({
     [out, parTotal, tournament],
   )
 
-  return { loading, error, rows: out?.players ?? [], cards, reload }
+  const notaDesempate = useMemo(
+    () => (out && tournament
+      ? notaDelTablero({
+          filas: out.players, formato: resolveFormatoJuego(tournament), modo: tournament.modo_juego, holeCount: tournament.hole_count || 18,
+        })
+      : null),
+    [out, tournament],
+  )
+
+  return { loading, error, rows: out?.players ?? [], cards, notaDesempate, reload }
 }

@@ -177,11 +177,12 @@ export function rehidratarHandicaps<R extends { ronda_libre_jugadores: Array<{ i
 }
 
 /**
- * Etiqueta del jugador que SABEMOS que no tiene índice (invitado sin índice, o con
- * cuenta y sin índice en el perfil ya leído). Decisión de Juanjo 19-oct-2026: "S/Ind".
+ * Marca del jugador que SABEMOS que no tiene índice (invitado sin índice, o con
+ * cuenta y sin índice en el perfil ya leído). Es una marca, no un texto: en neto se pinta
+ * `GuionSinIndice` y en gross nada (Juanjo 28-dic-2026).
  * Distinto de `null` (= el índice existe o puede existir pero este visor no lo ve).
  */
-export const SIN_INDICE = 'S/Ind' as const
+export const SIN_INDICE = 'no-tiene' as const
 
 /** Lo que se pinta en el lugar del HCP: el número, `SIN_INDICE`, o `null` = no se muestra. */
 export type HcpMostrado = number | typeof SIN_INDICE | null
@@ -221,4 +222,12 @@ export function crearHcpAMostrar(
     const h = j?.handicap ?? null
     return h != null ? redondearHandicapWHS(h) : null
   }
+}
+
+/**
+ * Los jugadores que SABEMOS que no tienen índice: en neto compiten solo en gross (Juanjo 28-dic-2026). El que tiene
+ * índice y este visor no lo ve (`null`) no está acá: eso es privacidad, no le cambia la clasificación.
+ */
+export function idsSinIndice(jugadores: ReadonlyArray<{ id: string }>, hcpAMostrar: HcpAMostrar): ReadonlySet<string> {
+  return new Set(jugadores.filter(j => hcpAMostrar(j.id) === SIN_INDICE).map(j => j.id))
 }

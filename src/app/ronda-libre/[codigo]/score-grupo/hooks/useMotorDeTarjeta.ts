@@ -57,7 +57,7 @@ export function useMotorDeTarjeta(codigo: string, opciones: OpcionesDelMotor = {
 
   const {
     ronda, loading, loadError, currentHole, setCurrentHole,
-    scores, setScores, scoresRef, fuera, setFuera, fueraRef, parMap, holeDataMap, playerHcp, playerDisplayHcp,
+    scores, setScores, scoresRef, fuera, setFuera, fueraRef, parMap, holeDataMap, playerHcp, playerDisplayHcp, sinIndice,
     teamEquipos, setTeamEquipos, anotadorNombre, authUserId, conexion, golpesSinSubir,
     unCelularPorEquipo, equiposDeOtroCelular, eleccion, recargar, recargarTrasDejarEquipo, torneo,
     turnoPintado, selloPintado, repintando, repintarDesdeElServidor,
@@ -188,7 +188,7 @@ export function useMotorDeTarjeta(codigo: string, opciones: OpcionesDelMotor = {
 
   const board = useGrupoScoreboard({
     ronda, jugadores, scores, parMap, holeDataMap, playerHcp, equipos: teamEquipos, ordenHoyos, currentHole, isLastHole, matchResult,
-    retiros: retiro.retiros, equiposRetirados: retiro.equiposRetirados, sinParAutomatico, fuera: fueraSkins, torneo, cruce,
+    retiros: retiro.retiros, equiposRetirados: retiro.equiposRetirados, sinParAutomatico, fuera: fueraSkins, cruce,
   })
   const {
     totalHoles, par, holeData, modoJuego, formatoJuego, modoLabel, showNetStableford,
@@ -249,7 +249,7 @@ export function useMotorDeTarjeta(codigo: string, opciones: OpcionesDelMotor = {
     codigo, ronda, loading, loadError, eleccion, anotador, conexion, tarjeta, pendienteDeEnvio, sesionPerdida, rondaCerrada, rechazoFirmeVigente,
     holeData, maxThru, saveStatus, hasUnsaved, currentHole, setCurrentHole, modoLabel, anotadorNombre, totalHoles,
     conPuntosEspeciales, timba, conPestanas, pestana, setPestana, esTimba, esSkins, enTablaEnVivo,
-    teamEquipos, equiposDeOtroCelular, torneo, parMap, holeDataMap, playerHcp, playerDisplayHcp,
+    teamEquipos, equiposDeOtroCelular, torneo, parMap, holeDataMap, playerHcp, playerDisplayHcp, sinIndice,
     finalizing, cerrando, congelada, repintando, marcarInteraccion, retiro, nav, ordenHoyos, currentHoleIdx, isLastHole,
     hoyoCompleto, hoyoConGolpe, par, muestraGolpesPorHoyo, maxStrokesOnHole, unCelularPorEquipo, liberaEsteCelular,
     valorSkins, authUserId, scores, fueraSkins, recargar, saveAllScores, bestBall, jugadores, modoJuego, formatoJuego,

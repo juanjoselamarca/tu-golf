@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   avisoSinIndice,
+  motivoSinIndice,
   jugadoresSinIndice,
   MOTIVO_VARIAS_RONDAS,
   motivoParaNoIniciar,
@@ -14,6 +15,8 @@ const jugador = (
   player_name: string | null = null,
 ) => ({ id, handicap_at_registration, profiles, player_name })
 
+const neto = (hcpCalcMode: string) => ({ format: 'stroke_play', hcpCalcMode, modoJuego: 'neto' })
+
 describe('jugadoresSinIndice', () => {
   it('lista solo a los que no tienen índice en ninguna parte, con su nombre', () => {
     const aprobados = [
@@ -23,47 +26,54 @@ describe('jugadoresSinIndice', () => {
       jugador('p4', null, null, 'Carla'), // invitado sin índice
       jugador('p5', null, { name: 'Diego', indice: null }), // cuenta sin índice
     ]
-    expect(jugadoresSinIndice(aprobados, 'whs')).toEqual([
+    expect(jugadoresSinIndice(aprobados, neto('whs'))).toEqual([
       { id: 'p4', nombre: 'Carla' },
       { id: 'p5', nombre: 'Diego' },
     ])
   })
 
   it('todos con índice → lista vacía', () => {
-    expect(jugadoresSinIndice([jugador('p1', 5, null, 'Ana')], 'whs')).toEqual([])
+    expect(jugadoresSinIndice([jugador('p1', 5, null, 'Ana')], neto('whs'))).toEqual([])
   })
 
   it('raw: también avisa al que tiene índice en el perfil pero no hándicap inscrito', () => {
     const aprobados = [jugador('p2', null, { name: 'Beto', indice: 9.1 }), jugador('p3', 0, null, 'Scratch')]
-    expect(jugadoresSinIndice(aprobados, 'raw')).toEqual([{ id: 'p2', nombre: 'Beto' }])
+    expect(jugadoresSinIndice(aprobados, neto('raw'))).toEqual([{ id: 'p2', nombre: 'Beto' }])
   })
 
-  it('no cambia el motivo para no iniciar: sin índice NUNCA bloquea', () => {
+  it('en gross no avisa; en match play y equipos en neto tampoco: ahí bloquea (`motivoSinIndice`)', () => {
+    const sin = [jugador('p4', null, null, 'Carla')]
+    expect(jugadoresSinIndice(sin, { ...neto('whs'), modoJuego: 'gross' })).toEqual([])
+    expect(jugadoresSinIndice(sin, { ...neto('whs'), format: 'match_play' })).toEqual([])
+    expect(jugadoresSinIndice(sin, { ...neto('whs'), format: 'best_ball' })).toEqual([])
+    expect(jugadoresSinIndice(sin, { ...neto('whs'), format: 'stableford' })).toEqual([{ id: 'p4', nombre: 'Carla' }])
+  })
+
+  it('neto individual: sin índice no bloquea', () => {
     const aprobados = [jugador('p4', null, null, 'Carla'), jugador('p5', null, null, 'Diego')]
     const grupos = [{ name: 'G1', ronda_libre_id: null, players: [{ player_id: 'p4' }, { player_id: 'p5' }] }]
-    expect(motivoParaNoIniciar('stroke_play', aprobados, grupos)).toBeNull()
+    expect(motivoParaNoIniciar('stroke_play', aprobados, grupos, undefined, { hcpCalcMode: 'whs', modoJuego: 'neto' })).toBeNull()
   })
 })
 
 describe('avisoSinIndice', () => {
   const sin = [{ id: 'p4', nombre: 'Carla' }, { id: 'p5', nombre: 'Diego' }]
 
-  it('WHS: dice "índice 0" (con índice 0 el hándicap de cancha puede no ser 0)', () => {
+  it('WHS: dice de quién falta y qué pasa: compiten solo en gross', () => {
     expect(avisoSinIndice(sin, 'whs')).toBe(
-      'Sin índice: Carla, Diego. Jugarán con índice 0. Corrígelos en la lista de jugadores.',
+      'Sin índice: Carla, Diego. Compiten solo en gross. Corrígelos en la lista de jugadores.',
     )
   })
 
-  it('raw: no afirma un número (la tarjeta toma el perfil, el board lo inscrito)', () => {
-    // raw: la tarjeta toma el perfil y el board lo inscrito → no se afirma un número.
+  it('raw: lo mismo, con el rótulo HCP', () => {
     expect(avisoSinIndice(sin, 'raw')).toBe(
-      'Sin hándicap inscrito: Carla, Diego. Su neto puede salir mal. Corrígelos en la lista de jugadores.',
+      'Sin HCP: Carla, Diego. Compiten solo en gross. Corrígelos en la lista de jugadores.',
     )
   })
 
   it('uno solo: singular', () => {
     expect(avisoSinIndice([{ id: 'p4', nombre: 'Carla' }], 'whs')).toBe(
-      'Sin índice: Carla. Jugará con índice 0. Corrígelo en la lista de jugadores.',
+      'Sin índice: Carla. Compite solo en gross. Corrígelo en la lista de jugadores.',
     )
   })
 
@@ -74,6 +84,44 @@ describe('avisoSinIndice', () => {
   it('más de 5: lista corta', () => {
     const muchos = Array.from({ length: 7 }, (_, i) => ({ id: `p${i}`, nombre: `J${i}` }))
     expect(avisoSinIndice(muchos, 'whs')).toContain('J0, J1, J2, J3, J4 y 2 más.')
+  })
+})
+
+describe('motivoSinIndice — match play y equipos en neto', () => {
+  const carla = jugador('p4', null, null, 'Carla')
+  const scratch = jugador('p3', 0, null, 'Scratch')
+  const conPerfil = jugador('p2', null, { name: 'Beto', indice: 9.1 })
+  const grupo = (handicap_comite: number | null = null) => [{ name: 'G1', ronda_libre_id: null, handicap_comite, players: [{ player_id: 'p4' }, { player_id: 'p3' }] }]
+  const whs = { hcpCalcMode: 'whs', modoJuego: 'neto' }
+
+  it.each([['match_play', 'match'], ['best_ball', 'equipo'], ['scramble', 'equipo'], ['foursome', 'equipo']])('%s: bloquea y dice de quién falta', (formato, unidad) => {
+    expect(motivoSinIndice(formato, [carla, scratch, conPerfil], grupo(), whs)).toBe(`Falta el índice de Carla · Sin índice no hay golpes para su ${unidad}`)
+  })
+
+  it('un 0 escrito es scratch y no falta', () => {
+    expect(motivoSinIndice('match_play', [scratch, conPerfil], grupo(), whs)).toBeNull()
+  })
+
+  it('raw: lo que cuenta es el HCP inscrito', () => {
+    expect(motivoSinIndice('match_play', [scratch, conPerfil], grupo(), { ...whs, hcpCalcMode: 'raw' })).toBe('Falta el HCP de Beto · Sin HCP no hay golpes para su match')
+  })
+
+  it('gross no exige nada; neto individual tampoco bloquea', () => {
+    expect(motivoSinIndice('match_play', [carla], grupo(), { ...whs, modoJuego: 'gross' })).toBeNull()
+    expect(motivoSinIndice('scramble', [carla], grupo(), { ...whs, modoJuego: null })).toBeNull()
+    expect(motivoSinIndice('stroke_play', [carla], grupo(), whs)).toBeNull()
+    expect(motivoSinIndice('stableford', [carla], grupo(), whs)).toBeNull()
+  })
+
+  it('scramble con el hándicap del equipo fijado por el comité: no hace falta el de cada uno; best ball sí', () => {
+    expect(motivoSinIndice('scramble', [carla], grupo(0), whs)).toBeNull()
+    expect(motivoSinIndice('best_ball', [carla], grupo(0), whs)).not.toBeNull()
+  })
+
+  it('es parte de lo que impide iniciar', () => {
+    const grupos = [{ name: 'M1', ronda_libre_id: null, players: [{ player_id: 'p4' }, { player_id: 'p3' }] }]
+    expect(motivoParaNoIniciar('match_play', [carla, scratch], grupos, undefined, whs) ?? '').toContain('Falta el índice de Carla')
+    expect(motivoParaNoIniciar('match_play', [carla, scratch], grupos, undefined, { ...whs, modoJuego: 'gross' })).toBeNull()
   })
 })
 

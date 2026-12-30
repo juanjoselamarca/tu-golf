@@ -75,6 +75,30 @@ describe('guardarEdicionDelTorneo — guard de estado en el UPDATE', () => {
     expect(llamadas).toContainEqual(['in', 'status', ['draft', 'open']])
     expect(llamadas.find((l) => l[0] === 'update')![1]).toMatchObject({ first_tee_time: '09:30' })
   })
+  it('«Si hay empate» se cambia en juego y con golpes; el UPDATE exige el torneo sin cerrar', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 12)
+    expect(await guardarEdicionDelTorneo(sb, 't', { ...base, desempate: 'empate' }, enJuego, { ...antes, status: 'in_progress' }))
+      .toMatchObject({ estado: 'ok' })
+    expect(llamadas).toContainEqual(['in', 'status', ['draft', 'open', 'active', 'in_progress']])
+    expect(llamadas.find((l) => l[0] === 'update')![1]).toMatchObject({ desempate: null })
+  })
+  it.each(['closed', 'published'])('«Si hay empate» con el torneo %s: se rechaza sin escribir', async (status) => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null })
+    expect(await guardarEdicionDelTorneo(sb, 't', { ...base, desempate: 'empate' }, enJuego, { ...antes, status }))
+      .toEqual({ estado: 'desempate-fijo' })
+    expect(llamadas.some((l) => l[0] === 'update')).toBe(false)
+  })
+  it('con la estructura abierta manda el estado más estricto', async () => {
+    const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null })
+    await guardarEdicionDelTorneo(sb, 't', { ...base, desempate: 'ultimos_hoyos' }, libre, antes)
+    expect(llamadas).toContainEqual(['in', 'status', ['draft']])
+  })
+  it('match play no tiene la opción: se rechaza', async () => {
+    const { sb } = cliente({ data: [{ id: 't' }], error: null })
+    expect(await guardarEdicionDelTorneo(sb, 't', { ...base, format: 'match_play', desempate: 'empate' }, enJuego, { ...antes, format: 'match_play' }))
+      .toMatchObject({ estado: 'dato-invalido' })
+  })
+
   it('primera salida con salidas armadas: se rechaza sin escribir (P1 Fable 11b)', async () => {
     const { sb, llamadas } = cliente({ data: [{ id: 't' }], error: null }, 0, { grupos: [{ ronda_libre_id: null }] })
     expect(await guardarEdicionDelTorneo(sb, 't', { ...base, firstTeeTime: '09:30' }, enJuego, { ...antes, status: 'open' }))

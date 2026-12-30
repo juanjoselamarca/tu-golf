@@ -98,6 +98,8 @@ export interface ScoringTournament {
   status: string | null
   /** `tournaments.stableford_points`: se lee SIEMPRE con `tablaStablefordDelTorneo`. Ausente sin la columna. */
   stableford_points?: unknown
+  /** `tournaments.desempate` (con `*`; `undefined` sin la columna). Se lee con `desempateDelTorneo`. */
+  desempate: string | null | undefined
   courses: ScoringCourse | null
 }
 

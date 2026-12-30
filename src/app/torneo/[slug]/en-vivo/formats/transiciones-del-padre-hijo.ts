@@ -43,10 +43,9 @@ export function todasTerminadas(competencia: readonly LiveTeam[], holeCount: num
 
 /**
  * El neto con que compite la pareja para el GWI, que proyecta cada hoyo que falta EN NETO (`REPARTO_DEL_HOYO_NETO`):
- * el neto por SI de los hoyos jugados, `gross_vs_par − golpes_jugados`. No se lee `vs_par`: en la copa en juego es el
- * neto en vivo (hándicap COMPLETO restado desde el hoyo 1) y contaría dos veces los golpes de los hoyos que faltan;
- * así vale con o sin neto en vivo. Sin salir da 0 (ni bruto ni golpes). null = falta el dato (respuesta vieja en
- * caché): sin GWI, nunca un GWI con el neto de la tabla.
+ * el neto por SI de los hoyos jugados, `gross_vs_par − golpes_jugados`. Es el mismo número que la tabla (`vs_par`, el
+ * neto del motor): los golpes de los hoyos que faltan no están restados y se cuentan una sola vez, en la proyección.
+ * Sin salir da 0 (ni bruto ni golpes). null = falta el dato (respuesta vieja en caché): sin GWI.
  */
 export function netoParaElGwi(t: LiveTeam): number | null {
   const bruto = t.gross_vs_par

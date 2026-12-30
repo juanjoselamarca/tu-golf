@@ -14,9 +14,9 @@ describe('buildShareText · Stableford con la tabla de la tarjeta', () => {
   const par = { 1: 4, 2: 4 }
   const si = { 1: 1, 2: 2 }
   it('con la tabla propia cuenta sus puntos (2 pares = 6)', () => {
-    expect(buildShareText(ronda(PROPIA), par, si, {})).toBe('Jugador 1 lleva 6 pts en C.G. Los Leones — Síguela en vivo')
+    expect(buildShareText(ronda(PROPIA), par, si, {}, new Set())).toBe('Jugador 1 lleva 6 pts en C.G. Los Leones — Síguela en vivo')
   })
   it('sin tabla (ronda libre suelta o base sin la columna): la oficial (2 pares = 4)', () => {
-    expect(buildShareText(ronda(), par, si, {})).toBe('Jugador 1 lleva 4 pts en C.G. Los Leones — Síguela en vivo')
+    expect(buildShareText(ronda(), par, si, {}, new Set())).toBe('Jugador 1 lleva 4 pts en C.G. Los Leones — Síguela en vivo')
   })
 })

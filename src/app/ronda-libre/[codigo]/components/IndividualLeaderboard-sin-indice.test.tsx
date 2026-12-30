@@ -1,6 +1,6 @@
 // #511 + 19-oct — Columna HCP de la vista en vivo de una ronda libre. Nunca un 0
 // inventado como si fuera el handicap:
-//  - sabemos que no tiene índice (invitado sin índice, o perfil leído sin índice) → "S/Ind";
+//  - sabemos que no tiene índice (invitado sin índice, o perfil leído sin índice) → nada en gross, guion «Sin índice» en neto;
 //  - no se puede saber (jugador con cuenta y visor anónimo: no lee perfiles) → "—".
 import { describe, it, expect } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
@@ -39,21 +39,21 @@ const pintar = (sinIndice: string[], perfilLeido: ReadonlySet<string> | 'todos' 
 const filaDe = (nombre: string) => screen.getAllByText(nombre)[0].closest('button, [role="button"], div[style*="grid"]') as HTMLElement
 
 describe('IndividualLeaderboard (ronda libre) — HCP de un jugador sin índice', () => {
-  it('visor anónimo: la cuenta sin índice legible sale "—"; la invitada sin índice, "S/Ind"; nadie con 0', () => {
+  it('visor anónimo: la cuenta sin índice legible sale "—"; la invitada sin índice, nada (gross); nadie con 0', () => {
     pintar(['j1', 'j3'])
     expect(screen.getByText('HCP')).toBeTruthy()
     const ana = filaDe('Ana Cuenta')
     expect(within(ana).getByText('Índice no visible')).toBeTruthy()
     expect(within(ana).queryByText('0')).toBeNull()
     const coni = filaDe('Coni Invitada')
-    expect(within(coni).getByText(SIN_INDICE)).toBeTruthy()
+    expect(coni.textContent).not.toMatch(/Sin índice|—|no-tiene/)
     expect(within(coni).queryByText('0')).toBeNull()
     expect(within(filaDe('Bea Invitada')).getByText('13')).toBeTruthy()
   })
 
-  it('visor con sesión que leyó el perfil de Ana: ella también sale "S/Ind"', () => {
+  it('visor con sesión que leyó el perfil de Ana: ella tampoco lleva nada en gross', () => {
     pintar(['j1', 'j3'], new Set(['j1']))
-    expect(within(filaDe('Ana Cuenta')).getByText(SIN_INDICE)).toBeTruthy()
+    expect(filaDe('Ana Cuenta').textContent).not.toMatch(/índice|—/)
   })
 
   it('discrimina: sin sinIndice la celda muestra el 0 de scoring', () => {
@@ -110,9 +110,9 @@ describe('HcpCelda', () => {
     expect(within(screen.getByTestId('c')).getByText('—').getAttribute('aria-hidden')).toBe('true')
     expect(within(screen.getByTestId('c')).getByText('Índice no visible')).toBeTruthy()
   })
-  it('SIN_INDICE → "S/Ind" con texto accesible "Sin índice"', () => {
+  it('SIN_INDICE → "—" con texto accesible "Sin índice"', () => {
     render(<span data-testid="c"><HcpCelda hcp={SIN_INDICE} /></span>)
-    expect(within(screen.getByTestId('c')).getByText('S/Ind')).toBeTruthy()
+    expect(within(screen.getByTestId('c')).getByText('—')).toBeTruthy()
     expect(within(screen.getByTestId('c')).getByText('Sin índice')).toBeTruthy()
   })
   it('número → el número', () => {

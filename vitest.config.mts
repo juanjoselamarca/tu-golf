@@ -2,6 +2,8 @@ import { defineConfig } from 'vitest/config'
 import react from '@vitejs/plugin-react'
 import path from 'path'
 import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+import { testsConProcesos, comoGlobLiteral } from './scripts/lib/tests-con-procesos.mjs'
 
 // `server-only` NO se resuelve con una ruta fija a `./node_modules`: en un
 // worktree (que no tiene node_modules propio y resuelve contra el repo padre)
@@ -13,6 +15,12 @@ const SERVER_ONLY_VACIO = path.join(
   path.dirname(createRequire(import.meta.url).resolve('server-only')),
   'empty.js',
 )
+
+// Tests que lanzan procesos reales: corren en «procesos», después de «unit» y de a un archivo (ver el módulo).
+const TESTS_CON_PROCESOS = testsConProcesos(path.dirname(fileURLToPath(import.meta.url))).map(comoGlobLiteral)
+
+// Setup de los proyectos sin base de datos («unit» y «procesos»): una sola lista para que no diverjan.
+const SETUP_SIN_BASE = ['src/__tests__/setup/offline-env.ts', 'src/__tests__/setup/testing-library-plazo.ts']
 
 export default defineConfig({
   plugins: [react()],
@@ -32,8 +40,19 @@ export default defineConfig({
         extends: true,
         test: {
           name: 'unit',
-          exclude: ['src/__tests__/integration/**', 'src/__tests__/prod/**'],
-          setupFiles: ['src/__tests__/setup/offline-env.ts'],
+          exclude: ['src/__tests__/integration/**', 'src/__tests__/prod/**', ...TESTS_CON_PROCESOS],
+          setupFiles: SETUP_SIN_BASE,
+          sequence: { groupOrder: 0 },
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'procesos',
+          include: TESTS_CON_PROCESOS,
+          setupFiles: SETUP_SIN_BASE,
+          sequence: { groupOrder: 1 },
+          fileParallelism: false,
         },
       },
       {

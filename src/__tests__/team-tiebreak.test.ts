@@ -57,14 +57,14 @@ describe('ordenarEquiposScramble — desempate USGA', () => {
     // Countback 9h: A mejor en los últimos 6 (h4-9: 23 < 24) → A debe quedar 1°.
     const a = mkScramble('a', [4,4,4,4,4,4,3,4,4]) // últimos6 = 23
     const b = mkScramble('b', [3,4,4,4,4,4,4,4,4]) // últimos6 = 24
-    const ordered = ordenarEquiposScramble([b, a], 'scramble', 'neto')
+    const ordered = ordenarEquiposScramble([b, a], 'scramble', 'neto', 'ultimos_hoyos')
     expect(ordered.map((t) => t.teamId)).toEqual(['a', 'b'])
   })
 
   it('sin empate: ordena por neto ascendente (menor es mejor)', () => {
     const a = mkScramble('a', [4,4,4,4,4,4,4,4,4]) // neto 36
     const b = mkScramble('b', [3,4,4,4,4,4,4,4,4]) // neto 35 (mejor)
-    const ordered = ordenarEquiposScramble([a, b], 'scramble', 'neto')
+    const ordered = ordenarEquiposScramble([a, b], 'scramble', 'neto', 'ultimos_hoyos')
     expect(ordered.map((t) => t.teamId)).toEqual(['b', 'a'])
   })
 
@@ -78,7 +78,7 @@ describe('ordenarEquiposScramble — desempate USGA', () => {
       ...mkScramble('b', [4,4,4,4,4,4,4,4,4], 18),
       holes: [3,3,2,2,2,2,2,2,2].map((s, i) => ({ ...mkScrambleHole(i + 1, 4, 4, 0), stableford: s })),
     }
-    const ordered = ordenarEquiposScramble([b, a], 'stableford', 'neto')
+    const ordered = ordenarEquiposScramble([b, a], 'stableford', 'neto', 'ultimos_hoyos')
     expect(ordered[0].teamId).toBe('a') // A gana los últimos hoyos (más puntos)
   })
 })
@@ -87,7 +87,7 @@ describe('ordenarEquiposBestBall — desempate USGA', () => {
   it('empate de neto 9h: desempata por countback', () => {
     const a = mkBestBall('a', [4,4,4,4,4,4,3,4,4]) // últimos6 = 23
     const b = mkBestBall('b', [3,4,4,4,4,4,4,4,4]) // últimos6 = 24
-    const ordered = ordenarEquiposBestBall([b, a], 'best_ball', 'neto')
+    const ordered = ordenarEquiposBestBall([b, a], 'best_ball', 'neto', 'ultimos_hoyos')
     expect(ordered.map((t) => t.teamId)).toEqual(['a', 'b'])
   })
 })

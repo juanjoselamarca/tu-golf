@@ -17,6 +17,7 @@ import {
   formatoTieneGWI,
   filasDelVisorGWI,
   marcadorEnCursoGWI,
+  participaEnGwi,
   redactarGWIParaPublico,
   SIN_FILAS_DEL_VISOR,
   type GWIResponse,
@@ -118,7 +119,7 @@ export async function gwiDeRondaLibre(
   // Índice y course handicap: la MISMA fuente que la vista en vivo. Los golpes se
   // reparten con el course handicap (slope, CR, mitad en 9 hoyos), no con el índice.
   const userIds = jugadores.map(j => j.user_id).filter(Boolean) as string[]
-  const [privados, { courseHcpMap, indexByJugador }] = await Promise.all([
+  const [privados, { courseHcpMap, indexByJugador, sinIndice }] = await Promise.all([
     // Al espectador ni siquiera se le consulta: su GWI se calcula "sin historia".
     fetchDatosPrivadosGWI(supabase, participa ? userIds : [], VENTANA_HISTORIAL.revisadas),
     courseHandicapsDeRonda(
@@ -129,7 +130,9 @@ export async function gwiDeRondaLibre(
     ),
   ])
 
-  const inputs: JugadorGWIInput[] = jugadores.map((j) => {
+  const indiceDe = (id: string) => (sinIndice.has(id) ? null : indexByJugador[id])
+  // En neto, quien no tiene hándicap no participa.
+  const inputs: JugadorGWIInput[] = jugadores.filter((j) => participaEnGwi(indiceDe(j.id), modo)).map((j) => {
     const { overUnderGross, overUnderNeto, totalStableford, hoyosCompletados } = marcadorEnCursoGWI({
       scores: j.scores ?? {},
       hoyos: holes,
@@ -153,7 +156,7 @@ export async function gwiDeRondaLibre(
     return {
       id: j.id,
       nombre: j.nombre,
-      handicapIndex: indexByJugador[j.id],
+      handicapIndex: indiceDe(j.id),
       currentScore,
       hoyosCompletados,
       modoJuego: modo,

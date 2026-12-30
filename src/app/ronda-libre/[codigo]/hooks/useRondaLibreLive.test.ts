@@ -17,7 +17,6 @@ vi.mock('@/lib/push-notifications', () => ({
 import { useRondaLibreLive, INTERVALO_EN_VIVO_S } from './useRondaLibreLive'
 import { vistaPublica, vistaPublicaDeRondaLibre } from '@/lib/data/tournaments/vista-publica'
 import { SIN_INDICE } from '@/lib/data/ronda-libre-live-api'
-import { netoEnVivoDeLaTarjeta } from '@/golf/leaderboard/neto-en-vivo'
 
 /** Ronda neto cuyo neto público no se pudo armar (`netoPublicoSinLeer`): la ruta la declara solo bruto. */
 const VISTA_NETO_DEGRADADO = vistaPublica({ visorConSesion: false, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'stroke_play' })
@@ -68,25 +67,6 @@ describe('useRondaLibreLive (polling, sin Realtime)', () => {
     expect(result.current.ronda?.ronda_libre_jugadores[0].scores).toEqual({ 1: 4, 2: 3 })
     expect(onRefresh).toHaveBeenCalledTimes(1)
     expect(notifyScoreEvent).toHaveBeenCalledWith('Ana', 'birdie', 'Birdie en hoyo 2', '/ronda-libre/ABC')
-  })
-
-  it('torneo de la copa: una respuesta sin la clave (no se pudo leer) conserva el último bueno; el neto en vivo no salta', async () => {
-    const COPA = { formato: 'scramble', estado: 'in_progress', hoyos: 9 }
-    loadRondaLibre.mockResolvedValue({ ...ok({ 1: 4 }), torneo: COPA } as LoadRondaResult)
-    const { result } = renderHook(() => useRondaLibreLive('ABC'))
-    await avanzar(0)
-    expect(result.current.torneo).toEqual(COPA)
-    // La lectura del torneo falla: la ruta omite la clave.
-    loadRondaLibre.mockResolvedValue(ok({ 1: 4, 2: 4 }))
-    await avanzar(INTERVALO_EN_VIVO_S * 1000)
-    expect(result.current.ronda?.ronda_libre_jugadores[0].scores).toEqual({ 1: 4, 2: 4 })
-    expect(result.current.torneo).toEqual(COPA)
-    // La página decide con este torneo: sigue el neto en vivo de la copa (−4 en la tabla, no el −2 por SI).
-    expect(netoEnVivoDeLaTarjeta(result.current.torneo, 'neto')).toBe(true)
-    // Un null explícito (la ronda dejó de ser tarjeta de copa) sí se aplica.
-    loadRondaLibre.mockResolvedValue({ ...ok({ 1: 4, 2: 4 }), torneo: null } as LoadRondaResult)
-    await avanzar(INTERVALO_EN_VIVO_S * 1000)
-    expect(result.current.torneo).toBeNull()
   })
 
   it('la primera carga no notifica lo que ya pasó', async () => {
@@ -308,6 +288,32 @@ describe('useRondaLibreLive (polling, sin Realtime)', () => {
     loadRondaLibre.mockResolvedValue(dos({ 1: 2 }, false))
     await avanzar(INTERVALO_EN_VIVO_S * 1000)
     expect(notifyScoreEvent.mock.calls.filter(c => c[1] === 'leader_change').map(c => c[0])).toEqual(['Bea'])
+  })
+
+  it('ronda NETO: el que no tiene índice no toma el liderato; con índice 0 (scratch), sí', async () => {
+    const r0 = ok({ 1: 5 }) as Extract<LoadRondaResult, { status: 'ok' }>
+    const base = r0.ronda.ronda_libre_jugadores[0]
+    const lideres = async (indiceDeBea: number | null) => {
+      notifyScoreEvent.mockReset()
+      const dos = (scoresBea: Record<string, number>) => ({
+        ...r0,
+        ronda: { ...r0.ronda, modo_juego: 'neto', ronda_libre_jugadores: [
+          { ...base, id: 'j1', nombre: 'Ana', user_id: null, handicap: 18, scores: { 1: 5 } },
+          { ...base, id: 'j2', nombre: 'Bea', user_id: null, handicap: indiceDeBea, scores: scoresBea },
+        ] } as never,
+        courseHcpMap: { j1: 18, j2: 0 }, courseHcpCompletoMap: {}, displayHcpMap: { j1: 18, j2: 0 },
+        sinIndice: indiceDeBea == null ? ['j2'] : [], vista: undefined,
+      })
+      loadRondaLibre.mockResolvedValue(dos({}))
+      const vista = renderHook(() => useRondaLibreLive('ABC'))
+      await avanzar(0)
+      loadRondaLibre.mockResolvedValue(dos({ 1: 2 }))
+      await avanzar(INTERVALO_EN_VIVO_S * 1000)
+      vista.unmount()
+      return notifyScoreEvent.mock.calls.filter(c => c[1] === 'leader_change').map(c => c[0])
+    }
+    expect(await lideres(null)).toEqual([])
+    expect(await lideres(0)).toEqual(['Bea'])
   })
 
   it('Timba libre: nunca avisa cambio de líder (no hay ranking por golpes ni neto)', async () => {

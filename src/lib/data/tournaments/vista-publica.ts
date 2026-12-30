@@ -149,6 +149,8 @@ export function filaPublica(p: Player, vista: VistaPublica, ocultos: ReadonlySet
     cat: p.cat,
     hcp: hcpOculto ? null : p.hcp,
     hcpDisplay: hcpOculto ? null : p.hcpDisplay,
+    // No tener hándicap no es un dato oculto: explica por qué la fila no tiene posición neta.
+    ...(p.sinIndice && !vista.filasSoloBruto ? { sinIndice: true as const } : {}),
     today: p.today,
     total: p.total,
     holes: p.holes,

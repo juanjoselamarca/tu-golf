@@ -964,3 +964,44 @@ describe('EditTorneoForm — puntos Stableford propios', () => {
     expect(screen.queryByLabelText('Birdie')).toBeNull()
   })
 })
+
+describe('EditTorneoForm — «Si hay empate»', () => {
+  const stroke = (status: string, over: Partial<TorneoParaEditar> = {}) =>
+    torneo(status, status !== 'draft', { format: 'stroke_play', modo_juego: 'gross', hole_count: 18, ...over })
+  const DESEMPATAR = 'Desempatar por últimos 9, 6 y 3'
+
+  it.each(['draft', 'open', 'in_progress'])('torneo %s: abre con lo guardado y el cambio viaja', async (status) => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stroke(status, { desempate: 'ultimos_hoyos' })} courses={[]} />)
+    irA('como')
+    expect(screen.getByRole('radio', { name: DESEMPATAR }).getAttribute('aria-checked')).toBe('true')
+    fireEvent.click(screen.getByRole('radio', { name: 'Queda empate' }))
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(enviado().desempate).toBe('empate')
+  })
+
+  it.each([['closed', 'ultimos_hoyos', DESEMPATAR], ['published', null, 'Queda empate']])('torneo %s: fila fija, no viaja', async (status, desempate, texto) => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={stroke(status, { desempate })} courses={[]} />)
+    irA('como')
+    expect(screen.queryByRole('radio', { name: 'Queda empate' })).toBeNull()
+    expect(screen.getByText(texto)).toBeTruthy()
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(enviado()).not.toHaveProperty('desempate')
+  })
+
+  it.each([
+    ['base sin la columna', stroke('draft')],
+    ['match play', torneo('draft', false, { format: 'match_play', desempate: null })],
+  ])('%s: no se muestra ni viaja', async (_caso, t) => {
+    responde(200, { ok: true, teesSinEquivalente: 0 })
+    render(<EditTorneoForm tournament={t} courses={[]} />)
+    irA('como')
+    expect(screen.queryByText('Si hay empate')).toBeNull()
+    enviar()
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    expect(enviado()).not.toHaveProperty('desempate')
+  })
+})

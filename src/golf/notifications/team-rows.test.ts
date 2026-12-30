@@ -52,9 +52,10 @@ describe('buildTeamRows: the score of a scramble or foursome lives in ronda_equi
     expect(Object.fromEntries(rows.map((r) => [r.id, r.netVsPar]))).toEqual({ a: null, b: 0 })
   })
 
-  it('the card of a 9-hole cup takes the whole handicap from the first hole, like the table of the tournament', () => {
-    const input = { equipos: [team('a', 'Los Tigres', { '1': 5 }, 6)], holes: holes9, formato: 'scramble' as const, modo: 'neto' as const }
-    expect(buildTeamRows(input)[0].netVsPar).toBe(0)
-    expect(buildTeamRows({ ...input, netoEnVivoConHcpCompleto: true })[0].netVsPar).toBe(-5)
+  it('a 9-hole cup mid-round takes each stroke only when its hole is played, like the table of the tournament', () => {
+    const rowOf = (scores: Record<string, number>, hcp: number) =>
+      buildTeamRows({ equipos: [team('a', 'Los Tigres', scores, hcp)], holes: holes9, formato: 'scramble', modo: 'neto' })[0]
+    // Receives 6 (holes 1 to 6), played 4 of them at par: 4 strokes taken, not 6.
+    expect(rowOf({ '1': 4, '2': 4, '3': 3, '4': 4 }, 6).netVsPar).toBe(-4)
   })
 })

@@ -169,7 +169,8 @@ export function useScoreEntry({
         })
       : 0
 
-  const netTotal = holes.reduce((s, h) => {
+  // Sin hándicap inscrito no hay neto que mostrar: null, nunca el bruto con un 0 inventado.
+  const netTotal: number | null = selectedPlayer?.handicap_at_registration == null ? null : holes.reduce((s, h) => {
     if (!currentScores[h]) return s
     const si = siAllocByHole[h] ?? holeByNumero.get(h)?.stroke_index ?? h
     return s + (currentScores[h] - strokesRecibidosEnHoyo(selectedCourseHcp, si, holeCount))

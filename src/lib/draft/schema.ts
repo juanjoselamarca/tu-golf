@@ -1,10 +1,14 @@
 // src/lib/draft/schema.ts
 import { z } from 'zod'
+import { DESEMPATES } from '@/golf/core/desempate'
 import { HCP_PCT_OPCIONES, esHcpPctValido } from '@/golf/core/playing-handicap'
 import { esPorcentajeDeEquipo } from '@/golf/formats/team-handicap'
 import { normalizarTeamConfig } from './team-config-legacy'
 import { CUPO_MAXIMO } from '@/lib/torneo/cupo-maximo'
 import { PRIMERA_SALIDA_RE } from '@/golf/torneo/salidas'
+
+/** «Si hay empate». Ausente o null = queda empate. */
+const desempateSchema = z.enum(DESEMPATES).nullable().optional()
 
 /** «Primera salida»: «HH:MM» o null (sin elegir). Misma regla que el CHECK de `tournaments.first_tee_time`. */
 const firstTeeTimeSchema = z.string().regex(PRIMERA_SALIDA_RE).nullable().optional()
@@ -133,6 +137,7 @@ export const tournamentConfigSchema = z.object({
   use_handicap: z.boolean(),
   hcp_pct: hcpPctSchema.optional(),
   first_tee_time: firstTeeTimeSchema,
+  desempate: desempateSchema,
   team_config: teamConfigSchema.optional(),
   match_play_config: matchPlayConfigSchema.optional(),
   stableford_config: stablefordConfigSchema.optional(),
@@ -166,6 +171,7 @@ export const tournamentConfigPartialSchema = z.object({
   use_handicap: z.boolean().optional(),
   hcp_pct: hcpPctSchema.optional(),
   first_tee_time: firstTeeTimeSchema,
+  desempate: desempateSchema,
   team_config: teamConfigPartialSchema.optional(),
   match_play_config: matchPlayConfigSchema.partial().optional(),
   stableford_config: stablefordConfigSchema.partial().optional(),

@@ -158,7 +158,7 @@ Un score por pareja (gross del scramble):
 | P8 | 6 | 4 | 5 | 5 | 4 | 5 | 5 | 6 | 6 | 46 | 7 | **39** |
 
 HCP de la pareja visible (9 hoyos, el mismo que se juega): P1 3 · P2 2 · P3 5 · P4 2 · P5 2 · P6 6 · P7 6 · P8 7.
-En vivo, el neto de cada pareja ya descuenta su HCP completo desde el hoyo 10 (#1028); el resultado final es el de la tabla.
+En vivo, el neto de cada pareja descuenta cada golpe al jugar el hoyo donde lo recibe (desde el 28-dic-2026; el día del evento descontaba el HCP completo desde el hoyo 10, #1028); el resultado final es el de la tabla.
 
 **Leaderboard esperado:** 1° P3 (33) · 2° P1 (33) · 3° P2 (34) · 4° P6 (36) · 5° P4 (36) · 6° P5 (37) · 7° P8 (39) ·
 8° P7 (39). Los empates se rompen por los últimos 6 hoyos: P3 sobre P1, P6 sobre P4 y P8 sobre P7.

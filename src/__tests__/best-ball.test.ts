@@ -201,7 +201,7 @@ describe('Best Ball (Four-Ball)', () => {
       const resultA = calcularBestBall(teamA, HOLES_9, PAR_9)
       const resultB = calcularBestBall(teamB, HOLES_9, PAR_9)
 
-      const sorted = ordenarEquiposBestBall([resultA, resultB], 'stroke_play', 'gross')
+      const sorted = ordenarEquiposBestBall([resultA, resultB], 'stroke_play', 'gross', 'ultimos_hoyos')
       // Equipo B debería ir primero (mejor gross)
       expect(sorted[0].teamId).toBe('b')
     })
@@ -230,7 +230,7 @@ describe('Best Ball (Four-Ball)', () => {
       const resultA = calcularBestBall(teamA, HOLES_9, PAR_9)
       const resultB = calcularBestBall(teamB, HOLES_9, PAR_9)
 
-      const sorted = ordenarEquiposBestBall([resultA, resultB], 'stableford', 'neto')
+      const sorted = ordenarEquiposBestBall([resultA, resultB], 'stableford', 'neto', 'ultimos_hoyos')
       // Propiedad del sort: mayor stableford primero (robusto a la alocación exacta).
       expect(sorted[0].totalStableford).toBeGreaterThanOrEqual(sorted[1].totalStableford)
       // Con el cap 9h correcto, Juan (CH9h 10) + Pedro (CH9h 18) suman 28 pts de

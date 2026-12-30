@@ -13,6 +13,7 @@
 
 import type { PostgrestError, SupabaseClient } from '@supabase/supabase-js'
 import { teeDeLaFichaPorNombre } from '@/lib/data/course-tees'
+import { elGeneroDecideElRating, teeSoloDelOtroGenero } from '@/lib/data/genero-del-tee'
 import { lanzarSiLecturaFallo } from '@/lib/red/lectura-fallida'
 import { captureError } from '@/lib/error-tracking'
 import type { IndicesDelJugador } from '@/lib/ronda/aviso-indices-ronda'
@@ -32,7 +33,7 @@ import {
   type TarjetaHistorica,
 } from '@/golf/ronda-libre/tarjeta-historica'
 import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
-import { fichaDeLaTarjeta } from '@/lib/data/ficha-de-la-tarjeta'
+import { generoYFichaDeLaTarjeta } from '@/lib/data/ficha-de-la-tarjeta'
 import type { HoyoDelMatch } from '@/golf/ronda-libre/match-de-la-ronda'
 import { courseHcpConLaFicha } from '@/golf/ronda-libre/ficha-del-jugador'
 import {
@@ -40,6 +41,8 @@ import {
 } from '@/golf/ronda-libre/tarjeta-propia-por-guardar'
 import { courseHandicapsDeRonda } from '@/lib/data/ronda-libre'
 import { leerIndicesDelCliente } from '@/lib/data/indices-de-perfil-lectura'
+import { leerGeneroDelPerfil } from '@/lib/data/perfil'
+import { normalizeGender } from '@/golf/courses/gender-variant'
 import { cargarHoyosDelScorer, fetchEquiposDelScorer } from '@/lib/data/ronda-libre-scorer'
 import { conTimeout } from '@/lib/red/con-timeout'
 import { RONDA_ERRCODE } from '@/lib/data/ronda-libre-cierre'
@@ -94,6 +97,11 @@ export async function fetchRondaParaCierre(
  * MITAD jugada (back 9 → back_*); un shotgun que cruza no tiene rating de 9.
  * Sin `courseId` o sin tee no hay nada que buscar.
  *
+ * Con `genero` (M/F) y un tee que en esta ficha solo tiene rating del otro género, no hay rating (#1236, decisión de
+ * Juanjo 25-dic: sin rating de su género la ronda no aporta diferencial), ni siquiera el de la cancha. Quien llama ya
+ * buscó la carta del género del jugador (`generoYFichaDeLaTarjeta`); si esa búsqueda falló (`noSeLeyoSuCarta`), en
+ * vez de «sin rating» LANZA: su carta puede tener el tee, y el jugador reintenta. Sin género, como siempre.
+ *
  * LANZA si una lectura falla (red, base): «no pude leer» no es «no hay rating». Guardar la tarjeta con el rating de
  * la cancha por un corte de señal la dejaría mal medida para siempre; así `guardarTarjetaEnHistorial` la devuelve
  * como `error` y el jugador reintenta.
@@ -103,11 +111,18 @@ export async function fetchRatingsDelTee(
   courseId: string | null | undefined,
   tee: string | null | undefined,
   hoyos: readonly number[],
+  genero?: 'M' | 'F' | null,
+  { noSeLeyoSuCarta = false }: { noSeLeyoSuCarta?: boolean } = {},
 ): Promise<RatingsDelTee> {
   let slope: number | null = null
   let cr: number | null = null
   let nineHole: RatingsDelTee['nineHole'] = null
   if (!courseId) return { slope, cr, nineHole }
+
+  if (tee && genero && await teeSoloDelOtroGenero(supabase, courseId, tee, genero)) {
+    if (noSeLeyoSuCarta) throw new Error('no se pudo leer la carta del género del jugador')
+    return { slope, cr, nineHole }
+  }
 
   if (tee) {
     // Misma búsqueda que el board y la tarjeta en vivo (`teeDeLaFichaPorNombre`, con la regla del rojo de damas).
@@ -126,7 +141,7 @@ export async function fetchRatingsDelTee(
   return { slope, cr, nineHole }
 }
 
-/** Cache de ratings por ficha y tee (`<courseId>|<tee>`) para una misma finalización (varios jugadores, mismo tee). */
+/** Cache de ratings por ficha y tee (`<courseId>|<tee>|<género>`) para una misma finalización (varios jugadores, mismo tee). */
 export type RatingsPorTee = Map<string, RatingsDelTee>
 
 export type ResultadoGuardarTarjeta =
@@ -234,7 +249,24 @@ async function guardarTarjeta(supabase: SupabaseClient, input: GuardarTarjetaInp
   // nombre, los ratings (de su tee verificado), el par por hoyo, el SI de los estimados y el catálogo del tope.
   // Las tarjetas de grupo de torneo NO cambian: su tee y su carta los resuelve el torneo (`players.genero`,
   // `teeDeLaTarjetaDeTorneo`) y el board tiene que coincidir con el historial.
-  const propia = deTorneo ? null : await fichaDeLaTarjeta(supabase, { ronda, userId: input.userId, tee, hoyos: input.hoyos })
+  const leida = deTorneo
+    ? { genero: null, ficha: null, fichaFallo: undefined, generoFallo: undefined }
+    : await generoYFichaDeLaTarjeta(supabase, { ronda, userId: input.userId, tee, hoyos: input.hoyos })
+  const propia = leida.ficha
+  let { genero } = leida
+  let fichaFallo = leida.fichaFallo === true
+  // El perfil no contestó en el plazo corto de la ficha: se relee dentro del plazo del guardado. Si tampoco y el tee
+  // tiene rating de un solo género, LANZA (error reintentable): guardar sin género mediría a una jugadora con el
+  // rating de varones (#1236). Un tee con rating de ambos se mide igual sin saberlo. Su carta no se buscó, así que
+  // tampoco se concluye «sin rating».
+  if (leida.generoFallo) {
+    try {
+      genero = normalizeGender(await leerGeneroDelPerfil(supabase, input.userId, { lanzarSiFalla: true }))
+      fichaFallo = genero != null
+    } catch (e) {
+      if (!ronda.course_id || !tee || await elGeneroDecideElRating(supabase, ronda.course_id, tee)) throw e
+    }
+  }
   const parMap = propia?.parMap ?? input.parMap
   const contexto = await contextoDeTarjeta(supabase, {
     ronda, jugadorId: jugador.id, scores: input.scores, scoresPorJugador: input.scoresPorJugador,
@@ -245,10 +277,10 @@ async function guardarTarjeta(supabase: SupabaseClient, input: GuardarTarjetaInp
 
   let ratings = propia?.ratings
   if (!ratings) {
-    const claveRatings = `${ronda.course_id ?? ''}|${tee}`
+    const claveRatings = `${ronda.course_id ?? ''}|${tee}|${genero ?? ''}`
     ratings = input.ratingsPorTee.get(claveRatings)
     if (!ratings) {
-      ratings = await fetchRatingsDelTee(supabase, ronda.course_id, tee, input.hoyos)
+      ratings = await fetchRatingsDelTee(supabase, ronda.course_id, tee, input.hoyos, genero, { noSeLeyoSuCarta: fichaFallo })
       input.ratingsPorTee.set(claveRatings, ratings)
     }
   }

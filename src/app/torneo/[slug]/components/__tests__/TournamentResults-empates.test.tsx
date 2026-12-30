@@ -6,7 +6,7 @@ import type { TournamentResultados } from '../../types'
 afterEach(cleanup)
 
 const base: TournamentResultados = {
-  grossWinner: null, netoWinner: null, grossSecond: null, netoSecond: null, avgField: 0, totalEagles: 0, totalBirdies: 0,
+  gross: [], neto: [], avgField: 0, totalEagles: 0, totalBirdies: 0,
 }
 
 describe('TournamentResults — empates', () => {
@@ -24,13 +24,15 @@ describe('TournamentResults — empates', () => {
     errores.mockRestore()
   })
 
-  it('1° y 2° individuales empatados se leen "T1 Gross" los dos', () => {
+  it('tres empatados en el primer lugar: salen los tres, todos con la tarjeta de ganador', () => {
     render(<TournamentResults resultados={{
       ...base,
-      grossWinner: { name: 'Juan', score: 72, etiqueta: 'T1' },
-      grossSecond: { name: 'Pedro', score: 72, etiqueta: 'T1' },
+      gross: ['Ana', 'Eva', 'Zoe'].map((name) => ({ name, score: 72, etiqueta: 'T1' })),
+      neto: [{ name: 'Leo', score: 68, etiqueta: '1' }, { name: 'Ana', score: 70, etiqueta: '2' }],
     }} />)
-    expect(screen.getAllByText('T1 Gross')).toHaveLength(2)
+    expect(screen.getAllByText('T1 Gross')).toHaveLength(3)
+    expect(screen.getAllByTestId('resultado-ganador').map((x) => x.children[1].textContent)).toEqual(['Ana', 'Eva', 'Zoe', 'Leo'])
+    expect(screen.getByText('2° Neto')).toBeTruthy()
     expect(screen.queryByText('2° Gross')).toBeNull()
   })
 })

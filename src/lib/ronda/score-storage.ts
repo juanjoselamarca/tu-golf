@@ -132,6 +132,8 @@ export interface ScorerGrupoSnapshot<R = unknown, H = unknown, E = unknown> {
   holeDataMap: Record<number, H>
   playerHcp: Record<string, number>
   playerDisplayHcp: Record<string, number>
+  /** Los que sabemos que no tienen índice. Falta en copias de antes: no se sabe, y no se marca a nadie. */
+  sinIndice?: string[]
   /** Los equipos que anota ESTE celular (`equiposQueAnota`): lo único que el scorer puede tocar. */
   teamEquipos: E[]
   /** Un celular por equipo: los que anota otro celular (solo se muestran). Falta en copias de antes: ninguno. */

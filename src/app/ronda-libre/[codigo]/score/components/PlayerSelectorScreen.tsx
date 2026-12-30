@@ -4,8 +4,8 @@ import { generarOrdenHoyos } from '@/lib/ronda/helpers'
 import { HcpCelda } from '../../components/HcpCelda'
 import { hoyoParaRetomar } from '@/golf/core/hoyos-jugados'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
-import type { FormatoJuego, Jugador } from '@/types/ronda'
-import type { HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
+import type { FormatoJuego, Jugador, ModoJuego } from '@/types/ronda'
+import { SIN_INDICE, type HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
 
 interface PlayerSelectorScreenProps {
   jugadores: Jugador[]
@@ -13,14 +13,20 @@ interface PlayerSelectorScreenProps {
   hcpAMostrar: HcpAMostrar
   /** Timba libre no muestra el HCP: `/hcp` y `/live` no lo entregan para `personalizado` (spec, "Para el PR C"). */
   formatoJuego: FormatoJuego
+  /** En gross, quien no tiene índice no lleva nada en el lugar del HCP. */
+  modoJuego: ModoJuego
   scores: Record<string, Record<number, number>>
   hoyoInicio: number
   holes: number
   onSelect: (jugadorId: string, firstEmptyHole: number) => void
 }
 
-export function PlayerSelectorScreen({ jugadores, hcpAMostrar, formatoJuego, scores, hoyoInicio, holes, onSelect }: PlayerSelectorScreenProps) {
+export function PlayerSelectorScreen({ jugadores, hcpAMostrar, formatoJuego, modoJuego, scores, hoyoInicio, holes, onSelect }: PlayerSelectorScreenProps) {
   const sinHcp = esJuegoConPlata(formatoJuego)
+  const muestraHcp = (id: string) => {
+    const hcp = hcpAMostrar(id)
+    return !sinHcp && hcp != null && (hcp !== SIN_INDICE || modoJuego === 'neto')
+  }
   return (
     <div style={{ minHeight: '100dvh', background: 'var(--bg-surface)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '24px' }}>
       <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: '22px', fontWeight: 700, color: 'var(--text)', marginBottom: '8px' }}>
@@ -43,7 +49,7 @@ export function PlayerSelectorScreen({ jugadores, hcpAMostrar, formatoJuego, sco
             <div>
               <div style={{ fontSize: '16px', fontWeight: 600, color: 'var(--text)' }}>{j.nombre}</div>
               {/* Sin entrada en el HCP a mostrar (jugador sin índice, #511): no se inventa un 0. */}
-              {!sinHcp && hcpAMostrar(j.id) != null && (
+              {muestraHcp(j.id) && (
                 <div style={{ fontSize: '13px', color: 'var(--text-3)' }}>HCP <HcpCelda hcp={hcpAMostrar(j.id)} /></div>
               )}
             </div>

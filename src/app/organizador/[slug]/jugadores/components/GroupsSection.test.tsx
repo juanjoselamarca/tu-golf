@@ -263,11 +263,20 @@ describe('GroupsSection', () => {
     expect(textos('ventaja-del-match')).toEqual([])
     expect(screen.getByText('Mismo HCP: juegan sin golpes.')).toBeTruthy()
     cleanup()
-    // Sin índice: la tarjeta lo hace jugar con 0; se muestra ese HCP (acá +1), el aviso y la ventaja real.
+    // Sin índice: ni HCP ni ventaja inventados; se dice que falta.
     const sinIndice = new Map([['2-a', juega(5)], ['2-b', juega(-1, true)]])
     render(<GroupsSection {...props({ groups: [grupo('2', null, ['a', 'b'])], capacidadDelGrupo: () => 2, hcpDeJuego: (id) => sinIndice.get(id) ?? null })} />)
-    expect(textos('hcp-del-match')).toEqual(['HCP 5', 'HCP +1Sin índice: juega con 0'])
-    expect(textos('ventaja-del-match')).toEqual(['Recibe 6 golpes', 'Da 6 golpes'])
+    expect(textos('hcp-del-match')).toEqual(['HCP 5', 'Falta índice'])
+    expect(textos('ventaja-del-match')).toEqual([])
+    expect(screen.queryByRole('button', { name: /^Falta índice/ })).toBeNull()
+    cleanup()
+    // Con adónde ir, «Falta índice» se toca, y no está dentro del botón que cambia al jugador.
+    const onFaltaIndice = vi.fn()
+    render(<GroupsSection {...props({ groups: [grupo('2', null, ['a', 'b'])], capacidadDelGrupo: () => 2, hcpDeJuego: (id) => sinIndice.get(id) ?? null, onFaltaIndice })} />)
+    const falta = screen.getByRole('button', { name: /^Falta índice de .*: escribirlo$/ })
+    expect(falta.parentElement?.closest('button')).toBeNull()
+    fireEvent.click(falta)
+    expect(onFaltaIndice).toHaveBeenCalledWith('2-b')
     cleanup()
     // Aún sin leer (o la lectura falló): no se muestra nada, ni «Sin HCP» ni golpes.
     render(<GroupsSection {...props({ groups: [grupo('2', null, ['a', 'b'])], capacidadDelGrupo: () => 2, hcpDeJuego: () => null })} />)
