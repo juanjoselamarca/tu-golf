@@ -12,6 +12,7 @@ import { fetchJsonConPlazo, JsonInvalidoError } from '@/lib/red/fetch-json-con-p
 import { TiempoAgotadoError } from '@/lib/red/con-timeout'
 import { LIMITE_CUERPO_SUBIDA_BYTES } from '@/lib/red/limite-cuerpo'
 import { PLAZO_IMPORTACION_MS } from '@/lib/red/plazos'
+import { X } from '@/components/icons'
 import StepSurvey from './StepSurvey'
 import StepSelector from './StepSelector'
 import ImportGuide from './ImportGuide'
@@ -204,7 +205,7 @@ export default function ImportWizard() {
           }
 
           if (!scorecardJson) {
-            throw new Error('No se encontraron datos de golf en el archivo. Busca el archivo ZIP que te envio Garmin por email.')
+            throw new Error('No se encontraron datos de golf en el archivo. Busca el archivo ZIP que te envió Garmin por email.')
           }
 
           // Send only the extracted JSONs (tiny: ~350KB vs 80MB ZIP)
@@ -340,7 +341,7 @@ export default function ImportWizard() {
       <div
         style={{
           height: '3px',
-          background: 'rgba(196,153,42,0.15)',
+          background: 'var(--border)',
           position: 'sticky',
           top: 'var(--navbar-height)',
           zIndex: 50,
@@ -375,12 +376,11 @@ export default function ImportWizard() {
             border: '1px solid var(--border)',
             borderRadius: '12px',
             color: 'var(--text-2)',
-            fontSize: '20px',
             cursor: 'pointer',
             zIndex: 40,
           }}
         >
-          &times;
+          <X size={20} strokeWidth={1.75} aria-hidden />
         </button>
       )}
 
