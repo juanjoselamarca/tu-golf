@@ -74,16 +74,17 @@ function numeroDeCarta(n: number): string {
  */
 export function HojaDelHandicap(props: Props) {
   const etiqueta = props.jugador ? `Datos de ${props.jugador.nombre}` : 'Datos del jugador'
-  // Un HCP a mano mal escrito («12.5») no se manda: «Listo» espera a que se corrija, para no cerrar jugando con el índice
-  // sin que se note.
+  // Un HCP a mano mal escrito («12.5») no se manda: la hoja no cierra (ni «Listo», ni Escape, ni el telón) hasta que se
+  // corrija o se vuelva al índice, para no salir jugando con el índice sin que se note. El aviso dice qué falta.
   const [hcpPorCorregir, setHcpPorCorregir] = useState(false)
+  const cerrar = () => { if (!hcpPorCorregir) props.onCerrar() }
   return (
     <BottomSheet
       abierto={props.abierto && props.jugador != null}
-      onCerrar={props.onCerrar}
+      onCerrar={cerrar}
       etiqueta={etiqueta}
       pie={
-        <button type="button" onClick={props.onCerrar} disabled={hcpPorCorregir} style={botonDeOroStyle(!hcpPorCorregir, false)}>
+        <button type="button" onClick={cerrar} disabled={hcpPorCorregir} style={botonDeOroStyle(!hcpPorCorregir, false)}>
           Listo
         </button>
       }
@@ -117,7 +118,7 @@ function Contenido(props: Props & { jugador: JugadorDeLaHoja; onHcpPorCorregir: 
     return () => onHcpPorCorregir(false)
   }, [porCorregir, onHcpPorCorregir])
   const a18 = props.holes === 9
-  const rotuloHcp = a18 ? 'HCP a 18 hoyos' : 'HCP en esta ronda'
+  const tituloDelNumero = a18 ? 'HCP a 18 hoyos' : 'HCP en esta ronda'
   const su = jugador.esCreador ? 'tu' : 'su'
   const onTextoHcp = (t: string) => {
     setTextoHcp(t)
@@ -147,7 +148,7 @@ function Contenido(props: Props & { jugador: JugadorDeLaHoja; onHcpPorCorregir: 
 
       {neto && (
         <>
-          <div role="group" aria-label="Cómo se da su hándicap" style={segmentadoStyle}>
+          <div role="group" aria-label={`Cómo se da ${su} hándicap`} style={segmentadoStyle}>
             {([false, true] as const).map(mano => (
               <button
                 key={String(mano)}
@@ -163,7 +164,7 @@ function Contenido(props: Props & { jugador: JugadorDeLaHoja; onHcpPorCorregir: 
 
           {aMano ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <label htmlFor={idHcp} style={etiquetaPasoStyle}>{rotuloHcp}</label>
+              <label htmlFor={idHcp} style={etiquetaPasoStyle}>{tituloDelNumero}</label>
               <input
                 id={idHcp}
                 type="text"
@@ -179,7 +180,7 @@ function Contenido(props: Props & { jugador: JugadorDeLaHoja; onHcpPorCorregir: 
               {hcpInvalido && <AvisoCampo id={`${idHcp}-error`}>Escribe un número entero (14, o +2 si es plus).</AvisoCampo>}
               {hcpConDecimales && <AvisoCampo id={`${idHcp}-error`}>El HCP es un número entero, sin decimales.</AvisoCampo>}
               <p id={`${idHcp}-ayuda`} style={ayudaPasoStyle}>
-                Solo para esta ronda: {su} índice no cambia.{a18 ? ' En 9 hoyos recibe la mitad.' : ''}
+                Solo para esta ronda: {su} índice no cambia.{a18 ? ` En 9 hoyos ${jugador.esCreador ? 'recibes' : 'recibe'} cerca de la mitad.` : ''}
               </p>
             </div>
           ) : (
@@ -253,7 +254,7 @@ function Contenido(props: Props & { jugador: JugadorDeLaHoja; onHcpPorCorregir: 
           background: 'var(--bg-surface)', border: '1px solid var(--border)',
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-            <span style={{ fontSize: FONT_SIZE.body, color: 'var(--text-2)' }}>{rotuloHcp}</span>
+            <span style={{ fontSize: FONT_SIZE.body, color: 'var(--text-2)' }}>{tituloDelNumero}</span>
             <span style={{ fontSize: FONT_SIZE.stat, fontWeight: 700, color: 'var(--text)', fontVariantNumeric: 'tabular-nums' }}>
               {formatearHandicap(hcp)}
             </span>
@@ -265,7 +266,7 @@ function Contenido(props: Props & { jugador: JugadorDeLaHoja; onHcpPorCorregir: 
                 {jugador.indice < 0 ? `(−${formatearIndice(-jugador.indice)})` : formatearIndice(jugador.indice)} × {numeroDeCarta(datos.slope)} ÷ 113 + ({numeroDeCarta(datos.courseRating)} − {numeroDeCarta(datos.par)})
               </span>
               <span style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-3)' }}>
-                índice × slope ÷ 113 + (rating − par). Fórmula del WHS.{a18 ? ' En 9 hoyos recibe la mitad.' : ''}
+                índice × slope ÷ 113 + (rating − par). Fórmula del WHS.{a18 ? ` En 9 hoyos ${jugador.esCreador ? 'recibes' : 'recibe'} cerca de la mitad.` : ''}
               </span>
             </>
           )}

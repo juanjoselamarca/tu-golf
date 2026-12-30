@@ -274,16 +274,23 @@ function FilaDeRival(props: {
   const parecida = !enfocado && !vinculado && rival && !searching ? cuentaQueCalza(nombre, cuentas, props.perfilesEnLaRonda) : null
   const preguntaSiEs = parecida && descartada !== parecida.id ? parecida : null
 
-  const vincular = (s: { nombre: string; indice: number | null; tee: string | null; perfilId: string | null; genero: string | null }) => {
+  /**
+   * Pone en la fila a la persona elegida. `esLaMisma` (solo «Sí, es él/ella»): es quien ya estaba escrito, así que se
+   * conserva lo que el creador le puso (índice si la cuenta no trae, HCP a mano). Elegir de la lista puede ser otra
+   * persona: trae su índice y limpia el HCP a mano, para que no pase de uno a otro.
+   */
+  const vincular = (
+    s: { nombre: string; indice: number | null; tee: string | null; perfilId: string | null; genero: string | null },
+    esLaMisma = false,
+  ) => {
     recienElegida.current = true
     if (!rival || !props.onCampo) {
       props.onAgregar({ nombre: s.nombre, handicap: s.indice, tees: s.tee, profileId: s.perfilId, genero: s.genero })
       return
     }
     props.onCampo('nombre', s.nombre)
-    // Vincular a la cuenta no borra lo ya escrito: el índice de la cuenta manda si lo tiene; si no, queda el que se
-    // escribió. Un HCP a mano es decisión del que crea la ronda y se respeta.
-    props.onCampo('handicap', s.indice ?? rival.handicap ?? null)
+    props.onCampo('handicap', esLaMisma ? (s.indice ?? rival.handicap ?? null) : s.indice)
+    if (!esLaMisma) props.onCampo('hcpManual', null)
     if (s.tee) props.onCampo('tees', s.tee)
     props.onCampo('profileId', s.perfilId)
     props.onCampo('genero', s.genero)
@@ -374,7 +381,7 @@ function FilaDeRival(props: {
               <span style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>¿Es {preguntaSiEs.name}?</span>
               <button
                 type="button"
-                onClick={() => vincular({ nombre: preguntaSiEs.name, indice: preguntaSiEs.indice, tee: null, perfilId: preguntaSiEs.id, genero: preguntaSiEs.genero ?? null })}
+                onClick={() => vincular({ nombre: preguntaSiEs.name, indice: preguntaSiEs.indice, tee: null, perfilId: preguntaSiEs.id, genero: preguntaSiEs.genero ?? null }, true)}
                 style={{ ...botonDeTextoStyle, fontSize: FONT_SIZE.small }}
               >
                 {preguntaSiEs.genero === 'F' ? 'Sí, es ella' : 'Sí, es él'}

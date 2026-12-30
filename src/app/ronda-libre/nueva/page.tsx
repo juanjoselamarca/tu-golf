@@ -8,6 +8,7 @@ import { HCP_PCT_DEFAULT } from '@/golf/core/playing-handicap'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { admiteEquiposDeClub } from '@/golf/ronda-libre/equipos-de-club'
 import { completarNueves, esMultiRecorrido, formaDeLaRonda, nuevesQueFaltan, recorridosDeLaRonda } from '@/golf/ronda-libre/forma-de-la-ronda'
+import { AbriendoElHoyo } from './components/AbriendoElHoyo'
 import { AvisoDeRepetir } from './components/AvisoDeRepetir'
 import { BotonReintentar } from './components/BotonReintentar'
 import { DiferenciaDeHandicap } from './components/DiferenciaDeHandicap'
@@ -216,8 +217,8 @@ export default function NuevaRondaLibrePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [creada])
 
-  // Mientras navega al scorer, nada: ni el formulario ya enviado ni «Ronda creada».
-  if (creada && destino) return null
+  // Mientras navega al anotador: «Ronda creada», a qué hoyo va y un botón de respaldo (no el formulario ya enviado).
+  if (creada && destino) return <AbriendoElHoyo hoyo={forma.hoyoInicio} destino={destino} />
 
   if (creada) {
     return (

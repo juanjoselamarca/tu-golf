@@ -190,12 +190,12 @@ describe('ListaDeJugadores', () => {
     expect(ultimoForm?.hcpManualDe(ID_DEL_CREADOR)).toBe(15)
   })
 
-  it('en 9 hoyos la hoja dice que el HCP es a 18 y que se recibe la mitad', () => {
+  it('en 9 hoyos la hoja dice que el HCP es a 18 y que se recibe cerca de la mitad', () => {
     render(<Lista holes={9} />)
     fireEvent.click(screen.getByRole('button', { name: /^HCP de Ana Pérez/ }))
     const hoja = screen.getByRole('dialog', { name: 'Datos de Ana Pérez' })
     expect(within(hoja).getByText('HCP a 18 hoyos')).toBeTruthy()
-    expect(hoja.textContent).toContain('En 9 hoyos recibe la mitad.')
+    expect(hoja.textContent).toContain('En 9 hoyos recibes cerca de la mitad.')
     fireEvent.click(within(hoja).getByRole('button', { name: 'HCP a mano' }))
     expect(within(hoja).getByLabelText('HCP a 18 hoyos')).toBeTruthy()
   })
@@ -220,6 +220,21 @@ describe('ListaDeJugadores', () => {
     fireEvent.blur(campo(2))
     fireEvent.click(screen.getByRole('button', { name: 'Sí, es él' }))
     expect(ultimoForm?.rivales[0]).toMatchObject({ profileId: 'p9', tipo: 'cuenta', handicap: 14.2 })
+  })
+
+  it('elegir otra persona de la lista no hereda el HCP a mano ni el índice de quien estaba en la fila', () => {
+    busqueda.resultados = [{ id: 'p7', name: 'Juan Soto', indice: null, genero: 'M' }]
+    render(<Lista />)
+    campo(2).focus()
+    fireEvent.change(campo(2), { target: { value: 'Pedro' } })
+    act(() => {
+      ultimoForm?.actualizarRival(0, 'handicap', 14.2)
+      ultimoForm?.ponerHcpManual(ultimoForm.rivales[0].id, 9)
+    })
+    fireEvent.change(campo(2), { target: { value: 'Ju' } })
+    fireEvent.click(screen.getByRole('option', { name: /Juan Soto/ }))
+    expect(ultimoForm?.rivales[0]).toMatchObject({ nombre: 'Juan Soto', profileId: 'p7', handicap: null })
+    expect(ultimoForm?.hcpManualDe(ultimoForm.rivales[0].id)).toBeNull()
   })
 
   it('con un índice plus, la fórmula lo escribe como lo que es en la cuenta: (−2.0)', () => {
