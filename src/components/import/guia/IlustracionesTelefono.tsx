@@ -3,7 +3,7 @@
 
 function CameraIcon() {
   return (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--brand-on-bg)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--brand)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
       <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
       <circle cx="12" cy="13" r="4" />
     </svg>
@@ -18,7 +18,7 @@ function PhoneFrame({ children }: { children: React.ReactNode }) {
   return (
     <div aria-hidden style={{
       width: 140, height: 260,
-      border: '3px solid var(--bg-deep-2)',
+      border: '3px solid var(--surface-border-strong)',
       borderRadius: 24,
       background: 'var(--bg-deep)',
       overflow: 'hidden',

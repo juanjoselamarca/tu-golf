@@ -8,7 +8,7 @@
  * Con un ZIP REAL armado en el test (JSZip, la misma librería que usa la app):
  *  1. Se suben solo los dos JSON golf, con su contenido exacto — no el ZIP, no el señuelo `RawData`.
  *  2. Sin `Golf-COURSE.json` se manda solo la tarjeta.
- *  3. Revisión: conteo, sello "DATOS DE GARMIN", putts/fairways/penalties, 9 hoyos.
+ *  3. Revisión: conteo, sello "Datos de Garmin", putts/fairways/penalties, 9 hoyos.
  *  4. Confirmar manda solo las aceptadas, con la identidad de Garmin intacta (garmin_scorecard_id,
  *     import_source, course_id, tee) y el formato elegido.
  *  5. Celebración con lo que el servidor guardó: importadas + actualizadas ("1 ya estaba y se actualizó").
@@ -233,7 +233,7 @@ test.describe('Importar ZIP de Garmin — del archivo a la confirmación', () =>
 
     await expect(page.getByText('Club de Golf Los Leones')).toBeVisible()
     await expect(page.getByText('Club de Golf La Dehesa')).toBeVisible()
-    await expect(page.getByText('DATOS DE GARMIN')).toHaveCount(2)
+    await expect(page.getByText('Datos de Garmin')).toHaveCount(2)
     // Las stats de Garmin viven dentro de la tarjeta expandida ("Ver scorecard").
     const verScorecard = page.getByRole('button', { name: 'Ver scorecard' })
     await expect(verScorecard).toHaveCount(2)
@@ -241,12 +241,12 @@ test.describe('Importar ZIP de Garmin — del archivo a la confirmación', () =>
     await expect(page.getByText('Putts: 31 | Fairways: 9 | Penalidades: 1', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Ver scorecard' }).first().click()
     await expect(page.getByText('Putts: 17', { exact: true })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Importar 2 rondas →' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Importar 2 rondas' })).toBeVisible()
 
     // Descarta la de 9 hoyos (segunda tarjeta).
     await page.getByRole('button', { name: /Descartar/ }).nth(1).click()
     await expect(page.getByRole('button', { name: /Restaurar/ })).toHaveCount(1)
-    const importar = page.getByRole('button', { name: 'Importar 1 ronda →' })
+    const importar = page.getByRole('button', { name: 'Importar 1 ronda' })
     await expect(importar).toBeVisible()
     await importar.click()
 
@@ -276,7 +276,7 @@ test.describe('Importar ZIP de Garmin — del archivo a la confirmación', () =>
     })
     await irAGuiaGarmin(page)
     await subir(page, 'garmin.zip', await zipDeGarmin())
-    await page.getByRole('button', { name: 'Importar 2 rondas →' }).click()
+    await page.getByRole('button', { name: 'Importar 2 rondas' }).click()
     await expect(page.getByRole('heading', { name: '2 tarjetas guardadas' })).toBeVisible({ timeout: 20_000 })
     await expect(page.getByText('1 ya estaba y se actualizó.')).toBeVisible()
   })
@@ -287,7 +287,7 @@ test.describe('Importar ZIP de Garmin — del archivo a la confirmación', () =>
     })
     await irAGuiaGarmin(page)
     await subir(page, 'garmin.zip', await zipDeGarmin())
-    await page.getByRole('button', { name: 'Importar 2 rondas →' }).click()
+    await page.getByRole('button', { name: 'Importar 2 rondas' }).click()
     await expect(page.getByText('Estas tarjetas ya estaban en tu historial. No se guardó nada nuevo.')).toBeVisible({ timeout: 20_000 })
     await expect(page.getByRole('heading', { name: /tarjetas? guardadas?/i })).toHaveCount(0)
     await expect(page.getByRole('heading', { name: 'Revisar 2 rondas' })).toBeVisible()
@@ -315,8 +315,7 @@ test.describe('Importar ZIP de Garmin — del archivo a la confirmación', () =>
     {
       caso: 'ZIP sin Golf-SCORECARD.json (solo el de RawData)',
       archivo: async () => ({ name: 'garmin.zip', buffer: await zipDeGarmin({ scorecard: null }) }),
-      // La app hoy dice "envio" sin tilde (pendiente de copy); el test fija el texto real.
-      mensaje: 'No se encontraron datos de golf en el archivo. Busca el archivo ZIP que te envio Garmin por email.',
+      mensaje: 'No se encontraron datos de golf en el archivo. Busca el archivo ZIP que te envió Garmin por email.',
       reporta: true,
     },
     {

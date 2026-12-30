@@ -64,7 +64,7 @@ export function SettingsMenu() {
       border: '1px solid var(--border-md)',
       overflow: 'hidden', padding: 8,
     }}>
-      {['Perfil', 'Gestionar datos', 'Notificaciones'].map((item, i) => (
+      {['Perfil', 'Gestión de datos', 'Notificaciones'].map((item, i) => (
         <div key={item} style={{
           padding: '6px 8px',
           borderRadius: 5,
