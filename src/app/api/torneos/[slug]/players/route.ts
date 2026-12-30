@@ -170,11 +170,20 @@ export async function POST(req: NextRequest, props: { params: Promise<{ slug: st
   let result
   if (body.mode === 'registered') {
     // Índice del jugador desde su perfil (server-side, no confiar en el cliente).
-    const { data: profile } = await admin
+    const { data: profile, error: errPerfil } = await admin
       .from('profiles')
       .select('indice, genero')
       .eq('id', body.userId)
       .maybeSingle()
+    // "No pude leer el perfil" no es "no tiene índice": sin esta guarda quedaba inscrito sin hándicap y sin género, y
+    // nadie se enteraba (jugaba solo en gross). No se inscribe a ciegas: 500 reintentable, el panel muestra `message`.
+    if (errPerfil) {
+      void captureError(errPerfil, { context: 'api.organizador.players.perfil', meta: { slug: params.slug } })
+      return NextResponse.json(
+        { error: 'lookup_failed', message: 'No se pudo leer el índice del jugador. Intenta de nuevo.' },
+        { status: 500 },
+      )
+    }
     const perfil = profile as { indice: number | null; genero: string | null } | null
     const indice = perfil?.indice ?? null
 
