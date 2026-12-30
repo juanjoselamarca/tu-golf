@@ -486,6 +486,35 @@ describe('guardarRondaDeTorneoEnHistorial — CR/slope del tee del jugador (#525
     expect(sb.insertados[0]).toMatchObject({ course_rating: 71.3, slope_rating: 128 })
   })
 
+  describe('la inscripción no dice el género (invitado que reclamó su jugador con una cuenta)', () => {
+    const inscrito = (extra: Record<string, unknown> = {}) => ({ data: { user_id: 'u1', genero: null, ...extra } })
+    const leyoElGenero = (sb: ReturnType<typeof fake>) => sb.lecturas.some(l => l.tabla === 'profiles' && l.select === 'genero')
+
+    it('usa el de su perfil: una jugadora no suma con el rating de varones', async () => {
+      const sb = fake(tablas({ tournaments: conTees(), players: inscrito(), profiles: { data: { indice: 12, genero: 'F' } } }))
+      await guardarRondaDeTorneoEnHistorial(sb as never, 'r1')
+      expect(sb.insertados[0]).toMatchObject({ course_rating: 74.1, slope_rating: 133 })
+      expect(sb.consultas.find(c => c.tabla === 'profiles' && c.select === 'genero')?.filtros).toEqual([['id', 'u1']])
+      // La inscripción no se toca: movería el neto de un torneo ya jugado.
+      expect(sb.actualizados).toHaveLength(0)
+    })
+
+    it('el de la inscripción y el de la categoría mandan sobre el del perfil, y no se lee', async () => {
+      for (const jugador of [inscrito({ genero: 'M' }), inscrito({ categories: { default_tee_color: null, gender: 'M' } })]) {
+        const sb = fake(tablas({ tournaments: conTees(), players: jugador, profiles: { data: { indice: 12, genero: 'F' } } }))
+        await guardarRondaDeTorneoEnHistorial(sb as never, 'r1')
+        expect(sb.insertados[0]).toMatchObject({ course_rating: 71.3, slope_rating: 128 })
+        expect(leyoElGenero(sb)).toBe(false)
+      }
+    })
+
+    it('si el perfil no se puede leer, lanza sin escribir: el paso del cierre la reintenta', async () => {
+      const sb = fake(tablas({ tournaments: conTees(), players: inscrito(), profiles: { data: null, error: { message: 'timeout' } } }))
+      await expect(guardarRondaDeTorneoEnHistorial(sb as never, 'r1')).rejects.toThrow('género del perfil')
+      expect(sb.insertados).toHaveLength(0)
+    })
+  })
+
   it('9 hoyos: el diferencial usa el CR/slope de 9 publicado del tee (el mismo del board), no CR/2', async () => {
     const conFront = { ...CANCHA, course_tees: [tee('az-m', 'azul', 'M', 71.3, 128, { front_course_rating: 35.9, front_slope_rating: 127 })] }
     const sb = fake(tablas({
