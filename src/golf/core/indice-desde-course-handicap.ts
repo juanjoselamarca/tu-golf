@@ -9,7 +9,13 @@
  * queda más cerca del HCP escrito (el centro del tramo); empate → el menor.
  * `null` si la cancha no aporta un rating creíble (sin fórmula no hay inversa) o si ningún índice del rango da ese HCP.
  */
-import { courseHandicapDeLaCancha, courseHandicapDeLaCanchaSinRedondear, type CourseData } from './course-handicap'
+import {
+  courseHandicapDeLaCancha,
+  courseHandicapDeLaCanchaSinRedondear,
+  resolverCourseHandicapDisplay,
+  resolverCourseHandicapDisplaySinRedondear,
+  type CourseData,
+} from './course-handicap'
 import { HANDICAP_INDEX_MAX, HANDICAP_INDEX_MIN } from '@/golf/handicap-index-range'
 
 /** Índices de 1 decimal del rango WHS, en décimas enteras para no arrastrar error de coma flotante. */
@@ -25,6 +31,24 @@ export function indiceDesdeCourseHandicap(
     courseHandicap,
     (indice) => courseHandicapDeLaCancha(indice, courseData, roundHoles),
     (indice) => courseHandicapDeLaCanchaSinRedondear(indice, courseData, roundHoles),
+  )
+}
+
+/**
+ * Inversa del HCP que se MUESTRA en ronda libre (`resolverCourseHandicapDisplay`): el creador escribe «HCP a mano» y
+ * sale el índice que, con esos mismos datos de cancha, muestra exactamente ese HCP. A diferencia de
+ * `indiceDesdeCourseHandicap`, nunca es `null` por falta de rating: sin cancha creíble lo visible es el índice y la
+ * vuelta también lo es. `null` solo si ningún índice del rango WHS da ese HCP.
+ */
+export function indiceParaHcpVisible(
+  hcp: number,
+  courseData9h: CourseData | null,
+  courseData18h: CourseData | null,
+): number | null {
+  return indiceQueDaElHandicap(
+    hcp,
+    (indice) => resolverCourseHandicapDisplay(indice, courseData9h, courseData18h),
+    (indice) => resolverCourseHandicapDisplaySinRedondear(indice, courseData9h, courseData18h),
   )
 }
 

@@ -175,6 +175,20 @@ export function resolverCourseHandicapDisplay(
 }
 
 /**
+ * `resolverCourseHandicapDisplay` antes del redondeo final: el mismo camino (18h, o el de 18h del mismo tee en una
+ * vuelta de 9; sin cancha creíble, el índice). Lo necesita la inversa del HCP visible (`indiceParaHcpVisible`) para
+ * elegir, entre los índices que dan el mismo HCP, el del centro del tramo.
+ */
+export function resolverCourseHandicapDisplaySinRedondear(
+  handicapIndex: number,
+  courseData9h: CourseData | null,
+  courseData18h: CourseData | null
+): number {
+  if (!courseData9h?.is9Hole) return resolverCourseHandicapSinRedondear(handicapIndex, courseData9h)
+  return resolverCourseHandicapSinRedondear(handicapIndex, courseData18h)
+}
+
+/**
  * Course handicap PARA MOSTRAR de un jugador de ronda libre. FUENTE ÚNICA.
  *
  * Envuelve `resolverCourseHandicapDisplay` con la parte incómoda: cuando la
