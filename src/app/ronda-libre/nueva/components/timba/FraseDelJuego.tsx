@@ -6,6 +6,7 @@ import { BottomSheet } from '@/components/ui/BottomSheet'
 import type { ConfigJuego } from '@/golf/formats/personalizado'
 import { colores } from '../estilos'
 import { fraseDelJuego, type TrozoDeFrase } from './frase-del-juego'
+import { FONT_SIZE } from '@/lib/font-size'
 
 type Valor = Extract<TrozoDeFrase, { tipo: 'valor' }>
 
@@ -45,7 +46,7 @@ export function FraseDelJuego({ config, holes, onConfig }: Props) {
   return (
     <>
       {/* Cada renglón mide 44px (el alto táctil del valor): así dos valores en renglones seguidos no se pisan. */}
-      <p style={{ margin: 0, fontSize: '17px', lineHeight: `${ALTO_TACTIL}px`, color: colores.texto }}>
+      <p style={{ margin: 0, fontSize: FONT_SIZE.body, lineHeight: `${ALTO_TACTIL}px`, color: colores.texto }}>
         {renglonesConPuntuacion(trozos).map((t, i) => t.tipo === 'texto'
           ? <span key={i}>{t.texto}</span>
           : (
@@ -82,7 +83,7 @@ export function FraseDelJuego({ config, holes, onConfig }: Props) {
       <BottomSheet abierto={abierto != null} onCerrar={() => setAbierto(null)} etiqueta={abierto?.titulo ?? ''}>
         {abierto && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <div style={{ fontSize: '16px', fontWeight: 600, marginBottom: '4px' }}>{abierto.titulo}</div>
+            <div style={{ fontSize: FONT_SIZE.body, fontWeight: 600, marginBottom: '4px' }}>{abierto.titulo}</div>
             {abierto.opciones.map(o => (
               <button
                 key={o.etiqueta}
@@ -91,7 +92,7 @@ export function FraseDelJuego({ config, holes, onConfig }: Props) {
                 onClick={() => { onConfig(o.config); setAbierto(null) }}
                 style={{
                   minHeight: '52px', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                  padding: '0 16px', borderRadius: '12px', fontSize: '16px', fontWeight: 600, cursor: 'pointer',
+                  padding: '0 16px', borderRadius: '12px', fontSize: FONT_SIZE.body, fontWeight: 600, cursor: 'pointer',
                   textAlign: 'left', color: colores.texto, background: colores.tarjeta,
                   border: o.activa ? `2px solid ${colores.texto}` : `1px solid ${colores.borde}`,
                 }}

@@ -42,7 +42,7 @@ export const tarjeta = {
 export const etiqueta = {
   display: 'block',
   fontFamily: '"DM Sans", sans-serif',
-  fontSize: '13px',
+  fontSize: FONT_SIZE.caption,
   color: colores.texto2,
   marginBottom: '8px',
   fontWeight: 500,
@@ -67,7 +67,7 @@ export const input = {
 export const inputNumerico = {
   width: '90px',
   padding: '8px 12px',
-  fontSize: '16px',
+  fontSize: FONT_SIZE.body,
   fontFamily: 'var(--font-dm-mono), monospace',
 } as const
 
@@ -84,7 +84,8 @@ export const inputQueBloquea = {
  * ámbar `colores.aviso` daba ~3:1 sobre claro.
  */
 export const avisoQueFrena = {
-  fontSize: '12px',
+  // 14 y no 13: es lo único que explica por qué el botón no avanza, y se lee al sol.
+  fontSize: FONT_SIZE.small,
   color: 'var(--error-fg)',
   textAlign: 'center' as const,
   lineHeight: 1.3,
@@ -107,7 +108,7 @@ export function estiloDeAviso(problema: { esError?: true } | null | undefined, f
 /** "HCP n" junto a cada jugador. */
 export const hcpDeJugador = {
   fontFamily: 'var(--font-dm-mono), monospace',
-  fontSize: '12px',
+  fontSize: FONT_SIZE.caption,
   color: colores.texto2,
   fontWeight: 600,
 } as const
@@ -138,7 +139,7 @@ export function primario(deshabilitado: boolean) {
     color: deshabilitado ? colores.texto3 : colores.oroSobreTexto,
     border: deshabilitado ? `1px solid ${colores.borde}` : 'none',
     borderRadius: '12px',
-    fontSize: '16px',
+    fontSize: FONT_SIZE.body,
     fontWeight: 700,
     cursor: deshabilitado ? 'not-allowed' : 'pointer',
     boxShadow: deshabilitado ? 'none' : '0 2px 8px rgba(196,153,42,0.3)',
@@ -155,7 +156,7 @@ export const secundario = {
   border: `1px solid ${colores.borde}`,
   borderRadius: '12px',
   color: colores.texto2,
-  fontSize: '15px',
+  fontSize: FONT_SIZE.body,
   fontWeight: 500,
   cursor: 'pointer',
 } as const
@@ -174,7 +175,7 @@ export const informativo = {
 
 /** Chip monoespaciado de la leyenda de puntajes. */
 export const chip = {
-  fontSize: '11px',
+  fontSize: FONT_SIZE.caption,
   fontFamily: 'var(--font-dm-mono), monospace',
   color: colores.texto2,
   background: colores.tarjeta,

@@ -25,9 +25,20 @@ describe('teeEsDeLosRecorridos', () => {
     expect(teeEsDeLosRecorridos('blanco_pacifico norte_pacifico sur', ['norte', 'pacifico'])).toBe(false)
   })
 
-  it('sin dos recorridos elegidos no filtra', () => {
+  it('sin recorridos elegidos no filtra', () => {
     expect(teeEsDeLosRecorridos('blanco', [])).toBe(true)
+  })
+
+  it('con un solo nueve, el tee es de una combinación que lo incluye (el recorrido «Azul» no es el color azul)', () => {
     expect(teeEsDeLosRecorridos('blanco_roja_azul', ['Roja'])).toBe(true)
+    expect(teeEsDeLosRecorridos('blanco_azul_blanca', ['Roja'])).toBe(false)
+    expect(teeEsDeLosRecorridos('azul_roja_blanca', ['Azul'])).toBe(false)
+    expect(teeEsDeLosRecorridos('azul_andes pro_pacifico norte', ['Pacifico Norte'])).toBe(true)
+    expect(teeEsDeLosRecorridos('blanco', ['Roja'])).toBe(false)
+  })
+
+  it('el mismo nueve dos veces no es una combinación', () => {
+    expect(teeEsDeLosRecorridos('blanco_roja_azul', ['Roja', 'Roja'])).toBe(false)
   })
 
   it('un tee sin recorridos no es de ninguna combinación', () => {
@@ -39,6 +50,23 @@ describe('teesDeLosRecorridos', () => {
   it('deja sólo los tees de la combinación', () => {
     expect(teesDeLosRecorridos(ROCAS, ['Roja', 'Azul']).map(t => t.nombre))
       .toEqual(['azul_roja_azul', 'blanco_roja_azul', 'rojo_roja_azul'])
+  })
+
+  it('con un solo nueve, un tee por color: los de otro nueve quedan fuera', () => {
+    expect(teesDeLosRecorridos(ROCAS, ['Blanca']).map(t => t.nombre))
+      .toEqual(['azul_azul_blanca', 'blanco_azul_blanca'])
+    expect(teesDeLosRecorridos(ROCAS, ['Roja']).map(t => colorDeTee(t.nombre))).toEqual(['azul', 'blanco', 'rojo'])
+  })
+
+  it('pasar de 18 (Roja + Azul) a 9 en Blanca: el tee de antes ya no vale y se queda el mismo color de Blanca', () => {
+    expect(teeSugerido(ROCAS, ['Blanca'], 'azul_roja_azul', 'M')).toBe('azul_azul_blanca')
+  })
+
+  it('con un solo nueve, un tee del mismo color pasa al que muestra la lista (es el mismo tee de ese nueve)', () => {
+    const roja = teesDeLosRecorridos(ROCAS, ['Roja']).map(t => t.nombre)
+    const sugerido = teeSugerido(ROCAS, ['Roja'], 'azul_roja_blanca', 'M')
+    expect(sugerido).toBe('azul_roja_azul')
+    expect(roja).toContain(sugerido)
   })
 
   it('si la combinación no tiene tees publicados devuelve todos', () => {

@@ -1,0 +1,49 @@
+import { formatearHandicap } from '@/golf/handicap-index-range'
+import type { ProblemaDeLaRonda } from '@/golf/ronda-libre/validar-nueva-ronda'
+import type { IndiceParaHcp } from './useHandicapDeCancha'
+import type { ModoJuego } from '@/golf/core/rules'
+
+/**
+ * El HCP a mano que cuenta en la ronda: solo en neto. En gross no hay hándicap; lo escrito queda guardado en el
+ * formulario por si vuelve a neto, pero no cambia el índice que se guarda ni lo que leen el match, Skins o la Timba.
+ */
+export function hcpManualDeLaRonda(modo: ModoJuego, hcpManualDe: (id: string) => number | null): (id: string) => number | null {
+  return modo === 'neto' ? hcpManualDe : () => null
+}
+
+/**
+ * «HCP a mano» (solo esta ronda): el creador escribe el HCP de un jugador y la ronda juega con el índice que, con su
+ * tee y en esta ronda, muestra exactamente ese HCP (`indiceParaHcp`, la inversa del motor).
+ *
+ * Es la ÚNICA puerta del índice efectivo: el payload, el validador, el match, Skins, la Timba y el hándicap de equipo
+ * leen `jugadores[].indice` ya resuelto acá. El HCP escrito queda fijo: si cambia el tee o los hoyos, se vuelve a
+ * derivar el índice y el cuadro sigue mostrando lo que se escribió.
+ *
+ * Mientras el dato de la cancha no llega, o si no llegó, o si ese HCP no existe con ese tee, el jugador queda sin
+ * índice y la ronda no se crea: jugar con otro número que el escrito es justo lo que esto evita.
+ */
+export function conHcpAMano<J extends { id: string; nombre: string; indice: number | null; tees: string | null }>(
+  jugadores: J[],
+  hcpManualDe: (id: string) => number | null,
+  indiceParaHcp: (hcp: number, tee: string | null) => IndiceParaHcp,
+): { jugadores: (J & { hcpManual: number | null })[]; problema: ProblemaDeLaRonda | null; reintentable: boolean } {
+  let problema: ProblemaDeLaRonda | null = null
+  let reintentable = false
+  const resueltos = jugadores.map(j => {
+    const hcp = hcpManualDe(j.id)
+    if (hcp == null) return { ...j, hcpManual: null }
+    const r = indiceParaHcp(hcp, j.tees)
+    if (r.estado === 'listo') return { ...j, hcpManual: hcp, indice: r.indice }
+    if (!problema) {
+      // Con su formateador en cada texto: un plus se lee «HCP +2», nunca «HCP -2».
+      problema = r.estado === 'cargando'
+        ? { titulo: 'Cargando la cancha…', detalle: `Para usar el HCP ${formatearHandicap(hcp)} de ${j.nombre}.` }
+        : r.estado === 'sin-dato'
+          ? { titulo: 'No pudimos cargar la cancha', detalle: `Sin ella no se puede usar el HCP ${formatearHandicap(hcp)} de ${j.nombre}.` }
+          : { titulo: `HCP ${formatearHandicap(hcp)} no existe con ese tee`, detalle: `Revisa el HCP de ${j.nombre}.`, esError: true }
+      reintentable = r.estado === 'sin-dato'
+    }
+    return { ...j, hcpManual: hcp, indice: null }
+  })
+  return { jugadores: resueltos, problema, reintentable }
+}

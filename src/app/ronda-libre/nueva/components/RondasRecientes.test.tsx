@@ -5,7 +5,7 @@ import { RondasRecientes } from './RondasRecientes'
 
 function ronda(course_name: string, ficha: { nombre: string; fedegolf_club_id: number | null } | null = null): RondaReciente {
   return {
-    course_name, cancha: canchaDeLaRonda(course_name, ficha), course_id: null, tees: 'Azul', holes: 9,
+    course_name, cancha: canchaDeLaRonda(course_name, ficha), course_id: null, tees: 'Azul', holes: 9, hoyo_inicio: 1,
     formato_juego: 'stroke_play', modo_juego: 'neto', fecha: '2026-11-27', jugadores: [], equiposDeClub: null,
   } as unknown as RondaReciente
 }

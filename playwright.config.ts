@@ -56,6 +56,7 @@ export default defineConfig({
         'score-grupo-finalize-missing.spec.ts',
         'scorer-smoke.spec.ts',
         'crear-torneo-toques.spec.ts',
+        'crear-ronda-toques.spec.ts',
         'capturas-tema-oscuro.spec.ts',
         'organizar-campeonato-flow.spec.ts',
         'organizar-campeonato-asistente.spec.ts',

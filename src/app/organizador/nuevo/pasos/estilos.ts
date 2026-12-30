@@ -1,11 +1,14 @@
 // src/app/organizador/nuevo/pasos/estilos.ts
 //
 // Estilos compartidos por los tres pasos de «Nuevo torneo» (diseño v4): campos grandes de 56 px con esquinas de 14,
-// etiquetas de 15 px en --text-2, opciones de una lista (formato) y controles segmentados (hoyos, juegan, hándicap).
+// etiquetas de 16 px en --text-2, opciones de una lista (formato) y controles segmentados (hoyos, juegan, hándicap).
+// Todo tamaño sale de FONT_SIZE: los usa también «Nueva ronda», donde ESLint exige la escala.
+
+import { FONT_SIZE } from '@/lib/font-size'
 
 export const grupoPasoStyle: React.CSSProperties = { display: 'flex', flexDirection: 'column', gap: 22 }
 
-export const etiquetaPasoStyle: React.CSSProperties = { fontSize: 15, fontWeight: 500, color: 'var(--text-2)' }
+export const etiquetaPasoStyle: React.CSSProperties = { fontSize: FONT_SIZE.body, fontWeight: 500, color: 'var(--text-2)' }
 
 export const filaEtiquetaStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 8 }
 
@@ -19,13 +22,13 @@ export const campoGrandeStyle: React.CSSProperties = {
   color: 'var(--text)',
   fontFamily: 'inherit',
   // 16 px o más evita el zoom de iOS al enfocar.
-  fontSize: 18,
+  fontSize: FONT_SIZE.h2,
   outline: 'none',
 }
 
-export const ayudaPasoStyle: React.CSSProperties = { margin: 0, fontSize: 14, lineHeight: 1.4, color: 'var(--text-2)' }
+export const ayudaPasoStyle: React.CSSProperties = { margin: 0, fontSize: FONT_SIZE.small, lineHeight: 1.4, color: 'var(--text-2)' }
 
-export const tituloDeGrupoStyle: React.CSSProperties = { margin: 0, fontSize: 16, fontWeight: 600, color: 'var(--text)' }
+export const tituloDeGrupoStyle: React.CSSProperties = { margin: 0, fontSize: FONT_SIZE.body, fontWeight: 600, color: 'var(--text)' }
 
 /**
  * Opciones sueltas del mismo ancho (paso 2: hoyos y qué nueve): la elegida con borde de oro y en negrita. Ninguna baja
@@ -41,11 +44,13 @@ export const opcionSueltaStyle = (elegida: boolean, deshabilitada = false): Reac
   minHeight: 56,
   padding: '0 12px',
   borderRadius: 14,
-  border: elegida ? '2px solid var(--brand-gold)' : '1px solid var(--campo, var(--border-md))',
-  background: 'var(--input-bg, var(--bg-surface))',
+  // Elegida: borde en --brand-on-bg y fondo oro suave. El oro puro como borde no llegaba a 3:1 sobre claro
+  // (WCAG 1.4.11) y la opción elegida se distinguía casi solo por el grosor.
+  border: elegida ? '2px solid var(--brand-on-bg)' : '1px solid var(--campo, var(--border-md))',
+  background: elegida ? 'var(--status-open-bg)' : 'var(--input-bg, var(--bg-surface))',
   color: deshabilitada ? 'var(--text-3)' : 'var(--text)',
   fontFamily: 'inherit',
-  fontSize: 17,
+  fontSize: FONT_SIZE.body,
   fontWeight: elegida ? 700 : 500,
   cursor: deshabilitada ? 'not-allowed' : 'pointer',
 })
@@ -70,7 +75,7 @@ export const segmentoStyle = (elegido: boolean): React.CSSProperties => ({
   background: elegido ? 'var(--text)' : 'transparent',
   color: elegido ? 'var(--bg)' : 'var(--text-2)',
   fontFamily: 'inherit',
-  fontSize: 17,
+  fontSize: FONT_SIZE.body,
   fontWeight: 700,
   cursor: 'pointer',
 })
@@ -91,7 +96,7 @@ export const botonDeOroStyle = (activo: boolean, submitting: boolean): React.CSS
   color: activo ? TEXTO_SOBRE_ORO : 'var(--text-2)',
   fontFamily: 'inherit',
   fontWeight: 700,
-  fontSize: 16,
+  fontSize: FONT_SIZE.body,
   cursor: activo && !submitting ? 'pointer' : 'not-allowed',
   transition: 'background-color 150ms ease',
   opacity: submitting ? 0.7 : 1,

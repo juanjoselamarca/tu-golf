@@ -1,6 +1,7 @@
 'use client'
 
 import { colores, etiqueta, opcion } from './estilos'
+import { FONT_SIZE } from '@/lib/font-size'
 
 const OPCIONES_DRIVES = [
   { valor: false, titulo: 'No' },
@@ -25,7 +26,7 @@ interface Props {
 export function SelectorAnotarDrives({ anotarDrives, minimo, maximo, onElegir, onMinimo }: Props) {
   return (
     <div style={{ marginBottom: '16px' }}>
-      <div id="equipos-club-drives" style={{ ...etiqueta, fontSize: '14px', color: colores.texto }}>¿Anotar drives?</div>
+      <div id="equipos-club-drives" style={{ ...etiqueta, fontSize: FONT_SIZE.small, color: colores.texto }}>¿Anotar drives?</div>
       <div role="group" aria-labelledby="equipos-club-drives" style={{ display: 'flex', gap: '8px' }}>
         {OPCIONES_DRIVES.map(op => {
           const activo = anotarDrives === op.valor
@@ -37,7 +38,7 @@ export function SelectorAnotarDrives({ anotarDrives, minimo, maximo, onElegir, o
               onClick={() => onElegir(op.valor)}
               style={{
                 ...opcion(activo), flex: 1, minHeight: '48px', padding: '12px', textAlign: 'center',
-                fontSize: '14px', fontWeight: 600, color: activo ? colores.oroTexto : colores.texto,
+                fontSize: FONT_SIZE.small, fontWeight: 600, color: activo ? colores.oroTexto : colores.texto,
               }}
             >
               {op.titulo}
@@ -67,14 +68,14 @@ function MinimoDeDrives({ minimo, maximo, onMinimo }: { minimo: number; maximo: 
     width: '48px', height: '48px', flexShrink: 0, borderRadius: '12px',
     border: `1px solid ${habilitado ? colores.inputBorde : colores.borde}`,
     background: colores.inputFondo, color: habilitado ? colores.texto : colores.texto3,
-    fontSize: '24px', fontWeight: 600, lineHeight: 1, cursor: habilitado ? 'pointer' : 'not-allowed',
+    fontSize: FONT_SIZE.stat, fontWeight: 600, lineHeight: 1, cursor: habilitado ? 'pointer' : 'not-allowed',
     WebkitTapHighlightColor: 'transparent',
   })
   return (
     <div style={{ marginTop: '12px', padding: '12px', borderRadius: '12px', border: `1px solid ${colores.borde}` }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
         <div id="equipos-club-drives-minimo">
-          <div style={{ fontSize: '16px', fontWeight: 600, color: colores.texto }}>Mínimo por jugador</div>
+          <div style={{ fontSize: FONT_SIZE.body, fontWeight: 600, color: colores.texto }}>Mínimo por jugador</div>
         </div>
         <div role="group" aria-labelledby="equipos-club-drives-minimo" style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
           <button
@@ -91,7 +92,7 @@ function MinimoDeDrives({ minimo, maximo, onMinimo }: { minimo: number; maximo: 
             data-testid="drives-minimo"
             className="num"
             style={{
-              minWidth: '40px', textAlign: 'center', fontSize: '24px', fontWeight: 600, color: colores.texto,
+              minWidth: '40px', textAlign: 'center', fontSize: FONT_SIZE.stat, fontWeight: 600, color: colores.texto,
             }}
           >
             {minimo}
@@ -108,7 +109,7 @@ function MinimoDeDrives({ minimo, maximo, onMinimo }: { minimo: number; maximo: 
         </div>
       </div>
       {textoDelMinimo(minimo) && (
-        <div style={{ fontSize: '13px', color: colores.texto2, marginTop: '8px', lineHeight: 1.4 }}>
+        <div style={{ fontSize: FONT_SIZE.caption, color: colores.texto2, marginTop: '8px', lineHeight: 1.4 }}>
           {textoDelMinimo(minimo)}
         </div>
       )}

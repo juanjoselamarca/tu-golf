@@ -18,7 +18,7 @@ export const TITULO_REVISA_EL_JUEGO = 'Revisa el juego'
  * identidad), así que nadie puede sumarse después por el link a anotar su tarjeta.
  */
 export const MENSAJE_TIMBA_UN_CELULAR =
-  'Timba libre se anota en un solo celular: elige «Yo anoto por todos» y suma a los jugadores.'
+  'Timba libre se anota en un solo celular: suma a los jugadores y anota tú por todos («Yo, por todos»).'
 
 export interface JugadorDeTimbaNueva {
   nombre: string

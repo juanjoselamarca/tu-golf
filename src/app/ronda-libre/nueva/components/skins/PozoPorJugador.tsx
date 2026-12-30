@@ -7,6 +7,7 @@ import { conPozoEscrito } from '../../hooks/skins-del-formulario'
 import { colores, input } from '../estilos'
 import { NOTA_SKINS } from './catalogo'
 import { TituloDePerilla } from '../juego/controles'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export const MENSAJE_POZO_TOPE = `Máximo ${formatPesos(LIMITES_SKINS.pozoPorJugador.max)} por jugador.`
 
@@ -51,10 +52,10 @@ export function PozoPorJugador({ skins, onSkins }: { skins: ConfigSkins; onSkins
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
       <TituloDePerilla htmlFor="skins-pozo">Pozo por jugador</TituloDePerilla>
-      <span style={{ fontSize: '12px', color: colores.texto2, lineHeight: 1.4 }}>{NOTA_SKINS.pozo}</span>
+      <span style={{ fontSize: FONT_SIZE.caption, color: colores.texto2, lineHeight: 1.4 }}>{NOTA_SKINS.pozo}</span>
       <div style={{ position: 'relative' }}>
         <span aria-hidden="true" style={{
-          position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', fontSize: '16px', color: colores.texto2,
+          position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', fontSize: FONT_SIZE.body, color: colores.texto2,
         }}>$</span>
         <input
           ref={ref}
@@ -84,13 +85,13 @@ export function PozoPorJugador({ skins, onSkins }: { skins: ConfigSkins; onSkins
             onSkins(r.config)
           }}
           style={{
-            ...input, width: '100%', minHeight: '48px', paddingLeft: '28px', fontSize: '16px', fontVariantNumeric: 'tabular-nums',
+            ...input, width: '100%', minHeight: '48px', paddingLeft: '28px', fontSize: FONT_SIZE.body, fontVariantNumeric: 'tabular-nums',
             ...(sobreElTope ? { border: '2px solid var(--error-fg)' } : {}),
           }}
         />
       </div>
       {sobreElTope && (
-        <span id="skins-pozo-tope" role="status" style={{ fontSize: '12px', color: 'var(--error-fg)', lineHeight: 1.4 }}>
+        <span id="skins-pozo-tope" role="status" style={{ fontSize: FONT_SIZE.caption, color: 'var(--error-fg)', lineHeight: 1.4 }}>
           {MENSAJE_POZO_TOPE}
         </span>
       )}

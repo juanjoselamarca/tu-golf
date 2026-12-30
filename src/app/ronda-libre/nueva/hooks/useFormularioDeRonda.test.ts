@@ -2,6 +2,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 import type { RondaReciente } from '@/lib/data/ronda-libre-nueva'
+import { FORMATO_SKINS } from '@/golf/formats/skins/clave'
+import { FORMATO_PERSONALIZADO } from '@/golf/formats/personalizado/config'
 
 // Plan del usuario: lo controla cada test. El hook real lee la suscripción.
 const acceso = vi.hoisted(() => ({ loading: false, pro: false }))
@@ -12,10 +14,10 @@ vi.mock('@/hooks/useAccesoNeto', () => ({
 import { ID_DEL_CREADOR, useFormularioDeRonda } from './useFormularioDeRonda'
 
 const rondaVieja = (over: Partial<RondaReciente> = {}): RondaReciente => ({
-  course_name: 'Club de Golf Los Leones', cancha: { club: 'C.G. Los Leones', recorrido: null }, course_id: null, tees: 'blanco', holes: 18,
+  course_name: 'Club de Golf Los Leones', cancha: { club: 'C.G. Los Leones', recorrido: null }, course_id: null, tees: 'blanco', holes: 18, hoyo_inicio: 1, recorridos: [],
   formato_juego: 'match_play', modo_juego: 'neto', fecha: '2026-09-01', equiposDeClub: null, skins: null, jugadores: [
-    { nombre: 'Juanjo', handicap: 12.4, tees: null, esCreador: true },
-    { nombre: 'Nico', handicap: 8.1, tees: 'azul', esCreador: false },
+    { nombre: 'Juanjo', handicap: 12.4, tees: null, esCreador: true, perfilId: null },
+    { nombre: 'Nico', handicap: 8.1, tees: 'azul', esCreador: false, perfilId: null },
   ],
   ...over,
 })
@@ -101,12 +103,20 @@ describe('useFormularioDeRonda — quién anota se deriva del formato', () => {
     expect(result.current.rivalesEnJuego).toEqual([])
   })
 
-  it('"Yo anoto por todos" abre la primera tarjeta; "cada uno" la cierra si sigue en blanco', () => {
+  it('"Yo, por todos" viene marcada, pero solo pesa cuando hay alguien más con nombre', () => {
     const { result } = renderHook(() => useFormularioDeRonda())
-    act(() => result.current.elegirQuienAnota(true))
+    expect(result.current.anotaPorTodos).toBe(true)
+    act(() => result.current.agregarRival())
+    // Una fila en blanco no es gente: solo, la ronda va a su propio scorer (R4794T).
+    expect(result.current.llevaElScoreDelGrupo).toBe(false)
+    act(() => result.current.actualizarRival(0, 'nombre', 'Nico'))
     expect(result.current.llevaElScoreDelGrupo).toBe(true)
-    expect(result.current.rivales).toHaveLength(1)
+    expect(result.current.rivalesConNombre.map(r => r.nombre)).toEqual(['Nico'])
+  })
 
+  it('"cada uno en su celular" cierra las filas que siguen en blanco', () => {
+    const { result } = renderHook(() => useFormularioDeRonda())
+    act(() => result.current.agregarRival())
     act(() => result.current.elegirQuienAnota(false))
     expect(result.current.llevaElScoreDelGrupo).toBe(false)
     expect(result.current.rivales).toEqual([])
@@ -114,8 +124,7 @@ describe('useFormularioDeRonda — quién anota se deriva del formato', () => {
 
   it('"cada uno en su celular" guarda a los rivales escritos pero no los manda a la ronda', () => {
     const { result } = renderHook(() => useFormularioDeRonda())
-    act(() => result.current.elegirQuienAnota(true))
-    act(() => result.current.actualizarRival(0, 'nombre', 'Nico'))
+    act(() => result.current.agregarRival({ nombre: 'Nico' }))
     act(() => result.current.elegirQuienAnota(false))
     expect(result.current.rivales.map(r => r.nombre)).toEqual(['Nico'])
     expect(result.current.rivalesEnJuego).toEqual([])
@@ -292,19 +301,17 @@ describe('useFormularioDeRonda — formatos por equipo (R4794T, 07-nov-2026)', (
     expect(result.current.equipos[0].nombre).toBe('Nosotros')
   })
 
-  it('repetir una ronda de 4 en Scramble reparte 2+2 y deja al usuario en la cancha, con todo cargado', () => {
+  it('repetir una ronda de 4 en Scramble reparte 2+2, con todo cargado', () => {
     const { result } = renderHook(() => useFormularioDeRonda())
     act(() => result.current.repetirRonda(rondaVieja({
       formato_juego: 'scramble', modo_juego: 'gross',
       jugadores: [
-        { nombre: 'Juanjo', handicap: 12.4, tees: null, esCreador: true },
-        { nombre: 'Nico', handicap: 8.1, tees: 'azul', esCreador: false },
-        { nombre: 'Pedro', handicap: 20, tees: null, esCreador: false },
-        { nombre: 'Max', handicap: 5, tees: null, esCreador: false },
+        { nombre: 'Juanjo', handicap: 12.4, tees: null, esCreador: true, perfilId: null },
+        { nombre: 'Nico', handicap: 8.1, tees: 'azul', esCreador: false, perfilId: null },
+        { nombre: 'Pedro', handicap: 20, tees: null, esCreador: false, perfilId: null },
+        { nombre: 'Max', handicap: 5, tees: null, esCreador: false, perfilId: null },
       ],
     })))
-    // En la cancha: la fecha, los recorridos y la mitad de un 9 hoyos se eligen ahí.
-    expect(result.current.paso).toBe(1)
     expect(result.current.llevaElScoreDelGrupo).toBe(true)
     const [nico, pedro, max] = result.current.rivales.map(r => r.id)
     expect(result.current.equipos).toEqual([
@@ -327,7 +334,8 @@ describe('useFormularioDeRonda — formatos por equipo (R4794T, 07-nov-2026)', (
 
   it('en Stroke Play una tarjeta en blanco no pide nombre: no hay equipos que la esperen', () => {
     const { result } = renderHook(() => useFormularioDeRonda())
-    act(() => result.current.elegirQuienAnota(true))
+    act(() => result.current.agregarRival({ nombre: 'Nico' }))
+    act(() => result.current.agregarRival())
     expect(result.current.rivalesEnJuego.some(r => !r.nombre.trim())).toBe(true)
     expect(result.current.problemaDelFormulario).toBeNull()
   })
@@ -349,9 +357,9 @@ describe('useFormularioDeRonda — jugadores recientes', () => {
     act(() => result.current.repetirRonda(rondaVieja({
       formato_juego: 'stroke_play',
       jugadores: [
-        { nombre: 'Nico', handicap: 8.1, tees: 'azul', esCreador: false },
-        { nombre: 'Juanjo', handicap: 12.4, tees: null, esCreador: true },
-        { nombre: 'Pedro', handicap: null, tees: null, esCreador: false },
+        { nombre: 'Nico', handicap: 8.1, tees: 'azul', esCreador: false, perfilId: null },
+        { nombre: 'Juanjo', handicap: 12.4, tees: null, esCreador: true, perfilId: null },
+        { nombre: 'Pedro', handicap: null, tees: null, esCreador: false, perfilId: null },
       ],
     })))
     expect(result.current.rivales.map(r => [r.nombre, r.handicap, r.tees])).toEqual([
@@ -359,14 +367,13 @@ describe('useFormularioDeRonda — jugadores recientes', () => {
       ['Pedro', null, null],
     ])
     expect(result.current.llevaElScoreDelGrupo).toBe(true)
-    expect(result.current.paso).toBe(1)
   })
 
   it('repetir una ronda que jugó solo queda en "cada uno en su celular"', () => {
     const { result } = renderHook(() => useFormularioDeRonda())
     act(() => result.current.repetirRonda(rondaVieja({
       formato_juego: 'stroke_play',
-      jugadores: [{ nombre: 'Juanjo', handicap: 12.4, tees: null, esCreador: true }],
+      jugadores: [{ nombre: 'Juanjo', handicap: 12.4, tees: null, esCreador: true, perfilId: null }],
     })))
     expect(result.current.llevaElScoreDelGrupo).toBe(false)
     expect(result.current.rivales).toEqual([])
@@ -374,7 +381,7 @@ describe('useFormularioDeRonda — jugadores recientes', () => {
 
   it('un jugador reciente ocupa la tarjeta en blanco en vez de sumar otra', () => {
     const { result } = renderHook(() => useFormularioDeRonda())
-    act(() => result.current.elegirQuienAnota(true))
+    act(() => result.current.agregarRival())
     expect(result.current.rivales).toHaveLength(1)
     const idEnBlanco = result.current.rivales[0].id
 
@@ -388,11 +395,103 @@ describe('useFormularioDeRonda — jugadores recientes', () => {
 
   it('"+ Agregar jugador" siempre suma una tarjeta nueva, hasta el tope del formato', () => {
     const { result } = renderHook(() => useFormularioDeRonda())
-    act(() => result.current.elegirQuienAnota(true))
+    act(() => result.current.agregarRival())
     act(() => result.current.agregarRival())
     expect(result.current.rivales).toHaveLength(2)
     act(() => result.current.agregarRival())
     act(() => result.current.agregarRival())
     expect(result.current.rivales).toHaveLength(3)
+  })
+})
+
+describe('useFormularioDeRonda — HCP a mano', () => {
+  it('el creador y cada rival guardan su HCP a mano por separado, y null lo devuelve al índice', () => {
+    const { result } = renderHook(() => useFormularioDeRonda())
+    act(() => result.current.agregarRival({ nombre: 'Nico', handicap: 8.1 }))
+    const nico = result.current.rivales[0].id
+    act(() => result.current.ponerHcpManual(ID_DEL_CREADOR, 14))
+    act(() => result.current.ponerHcpManual(nico, 9))
+    expect(result.current.hcpManualDe(ID_DEL_CREADOR)).toBe(14)
+    expect(result.current.hcpManualDe(nico)).toBe(9)
+    // El índice escrito no se pisa: el HCP a mano es solo de esta ronda.
+    expect(result.current.rivales[0].handicap).toBe(8.1)
+    act(() => result.current.ponerHcpManual(nico, null))
+    expect(result.current.hcpManualDe(nico)).toBeNull()
+  })
+
+  it('una fila con solo el HCP a mano no es una fila en blanco: «cada uno en su celular» no la borra', () => {
+    const { result } = renderHook(() => useFormularioDeRonda())
+    act(() => result.current.agregarRival())
+    act(() => result.current.ponerHcpManual(result.current.rivales[0].id, 9))
+    act(() => result.current.elegirQuienAnota(false))
+    expect(result.current.rivales).toHaveLength(1)
+  })
+})
+
+describe('useFormularioDeRonda — precargar la última ronda', () => {
+  it('trae cancha, tee, hoyos, juego y hándicap, pero no a la gente', () => {
+    const { result } = renderHook(() => useFormularioDeRonda())
+    acceso.pro = true
+    act(() => result.current.precargarUltimaRonda(rondaVieja({ course_id: 'c-1', tees: 'azul', formato_juego: 'stroke_play', modo_juego: 'neto' })))
+    expect(result.current.cancha).toBe('Club de Golf Los Leones')
+    expect(result.current.courseId).toBe('c-1')
+    expect(result.current.tees).toBe('azul')
+    expect(result.current.hoyosElegidos).toBe(18)
+    expect(result.current.formato).toBe('stroke_play')
+    expect(result.current.modo).toBe('neto')
+    expect(result.current.rivales).toEqual([])
+    expect(result.current.shotgun).toBe(false)
+  })
+
+  it('una ronda de 9 por la segunda vuelta vuelve a la segunda vuelta', () => {
+    const { result } = renderHook(() => useFormularioDeRonda())
+    act(() => result.current.precargarUltimaRonda(rondaVieja({ holes: 9, hoyo_inicio: 10, formato_juego: 'stroke_play' })))
+    expect(result.current.hoyosElegidos).toBe(9)
+    expect(result.current.mitad).toBe('back')
+  })
+
+  it('repetir una ronda de 9 por la segunda vuelta también vuelve a la segunda vuelta', () => {
+    const { result } = renderHook(() => useFormularioDeRonda())
+    act(() => result.current.repetirRonda(rondaVieja({ holes: 9, hoyo_inicio: 10, formato_juego: 'stroke_play' })))
+    expect(result.current.hoyosElegidos).toBe(9)
+    expect(result.current.mitad).toBe('back')
+  })
+
+  it('repetir no hereda la salida simultánea que estaba elegida en la pantalla', () => {
+    const { result } = renderHook(() => useFormularioDeRonda())
+    act(() => result.current.elegirHoyoDeSalida(7))
+    expect(result.current.hoyoShotgun).toBe(7)
+    act(() => result.current.repetirRonda(rondaVieja({ holes: 18, hoyo_inicio: 1, formato_juego: 'stroke_play' })))
+    expect(result.current.shotgun).toBe(false)
+    expect(result.current.hoyoShotgun).toBe(1)
+  })
+
+  it('un Skins o una Timba no se precargan: queda la ronda individual', () => {
+    for (const formato_juego of [FORMATO_SKINS, FORMATO_PERSONALIZADO]) {
+      const { result } = renderHook(() => useFormularioDeRonda())
+      act(() => result.current.precargarUltimaRonda(rondaVieja({ formato_juego })))
+      expect(result.current.formato).toBe('stroke_play')
+    }
+  })
+
+  it('un Match Play se precarga con su rival abierto, en blanco', () => {
+    const { result } = renderHook(() => useFormularioDeRonda())
+    act(() => result.current.precargarUltimaRonda(rondaVieja()))
+    expect(result.current.formato).toBe('match_play')
+    expect(result.current.rivales.map(r => r.nombre)).toEqual([''])
+  })
+})
+
+describe('useFormularioDeRonda — los nueves de la ronda repetida', () => {
+  it('repetir o precargar los guarda con su cancha; elegir otra cancha a mano los suelta', () => {
+    const { result } = renderHook(() => useFormularioDeRonda())
+    act(() => result.current.repetirRonda(rondaVieja({ course_id: 'c1', holes: 9, recorridos: ['Sur'] })))
+    expect(result.current.nuevesRepetidos).toEqual({ courseId: 'c1', recorridos: ['Sur'] })
+    act(() => result.current.elegirCancha({ id: 'c2', nombre: 'Otra' }))
+    expect(result.current.nuevesRepetidos).toBeNull()
+    act(() => result.current.precargarUltimaRonda(rondaVieja({ course_id: 'c1', recorridos: ['Norte', 'Sur'] })))
+    expect(result.current.nuevesRepetidos).toEqual({ courseId: 'c1', recorridos: ['Norte', 'Sur'] })
+    act(() => result.current.limpiarCancha())
+    expect(result.current.nuevesRepetidos).toBeNull()
   })
 })

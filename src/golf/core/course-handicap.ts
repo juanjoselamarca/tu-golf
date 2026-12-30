@@ -175,6 +175,20 @@ export function resolverCourseHandicapDisplay(
 }
 
 /**
+ * `resolverCourseHandicapDisplay` antes del redondeo final: el mismo camino (18h, o el de 18h del mismo tee en una
+ * vuelta de 9; sin cancha creíble, el índice). Lo necesita la inversa del HCP visible (`indiceParaHcpVisible`) para
+ * elegir, entre los índices que dan el mismo HCP, el del centro del tramo.
+ */
+export function resolverCourseHandicapDisplaySinRedondear(
+  handicapIndex: number,
+  courseData9h: CourseData | null,
+  courseData18h: CourseData | null
+): number {
+  if (!courseData9h?.is9Hole) return resolverCourseHandicapSinRedondear(handicapIndex, courseData9h)
+  return resolverCourseHandicapSinRedondear(handicapIndex, courseData18h)
+}
+
+/**
  * Course handicap PARA MOSTRAR de un jugador de ronda libre. FUENTE ÚNICA.
  *
  * Envuelve `resolverCourseHandicapDisplay` con la parte incómoda: cuando la
@@ -692,6 +706,14 @@ export async function resolverCourseData(
       }
       // Si data insuficiente en children → caer al flujo single-course.
     }
+    // Un 9 en UN nueve no cae a la ficha del padre: su tee es de una combinación («azul_azul_blanca» para jugar
+    // Blanca) y su mitad de ida sería la de OTRO nueve (el rating de Azul), o la mitad del CR de 18. Sin el rating de
+    // ese nueve no hay número correcto: sin rating. Crear una ronda así en neto lo frena el gate
+    // (`evaluarCanchaDeRondaLibre`: «juega en Gross»); en una ronda ya creada, el scorer y los boards toman el camino
+    // seguro de siempre sin rating (índice, a la mitad en 9). También da null si la lectura de los nueves falla y el
+    // caller no la levanta (`lanzarSiFalla`): leer la ficha del padre tampoco daba el número correcto. Hoy
+    // (30-dic-2026) las tres canchas de recorridos de prod tienen el rating de cada nueve y nunca llegan acá.
+    if (recorridos.length === 1 && holes <= 9) return null
   }
 
   // La fila de `courses` se lee ANTES de decidir nada: su `par_total` es la

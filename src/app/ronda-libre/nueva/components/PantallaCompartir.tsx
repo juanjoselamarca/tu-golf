@@ -3,8 +3,10 @@
 import { Button } from '@/components/ui/Button'
 import { RoundCode } from '@/components/ui/RoundCode'
 import { Check } from '@/components/icons'
+import { canchaOficial } from '@/golf/courses/club-oficial'
 import { OpcionesParaCompartir, enlacesDeRondaLibre } from '@/components/ronda/OpcionesParaCompartir'
 import { colores } from './estilos'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   codigo: string
@@ -34,12 +36,13 @@ export function PantallaCompartir({ codigo, cancha, holes, llevaElScoreDelGrupo,
       <div style={{ maxWidth: '480px', margin: '0 auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Check size={24} strokeWidth={2} aria-hidden="true" style={{ color: colores.ok, flexShrink: 0 }} />
-          <h1 style={{ fontSize: '28px', fontWeight: 600, color: colores.texto, margin: 0, lineHeight: 1.2 }}>Ronda creada</h1>
+          <h1 style={{ fontSize: FONT_SIZE.h1, fontWeight: 600, color: colores.texto, margin: 0, lineHeight: 1.2 }}>Ronda creada</h1>
         </div>
         {/* Los hoyos vienen de la ronda que se acaba de crear: con "18 hoyos" fijo, quien creaba una vuelta de 9
             leía que había creado una de 18. */}
-        <div style={{ fontSize: '16px', color: colores.texto2, marginTop: '4px', overflowWrap: 'anywhere' }}>
-          {cancha} · {holes} hoyos
+        <div style={{ fontSize: FONT_SIZE.body, color: colores.texto2, marginTop: '4px', overflowWrap: 'anywhere' }}>
+          {/* El nombre oficial FedeGolf, el mismo de la tarjeta del club en la pantalla anterior («C.G. Los Leones»). */}
+          {canchaOficial(cancha)} · {holes} hoyos
         </div>
 
         {/* Con un solo celular anotando por todos no hay link para anotar: solo se invita a mirar. Las mismas
@@ -55,7 +58,7 @@ export function PantallaCompartir({ codigo, cancha, holes, llevaElScoreDelGrupo,
           marginTop: '24px', padding: '12px 16px', borderRadius: '12px',
           background: colores.tarjeta, border: `1px solid ${colores.borde}`,
         }}>
-          <div style={{ fontSize: '14px', color: colores.texto2 }}>Código</div>
+          <div style={{ fontSize: FONT_SIZE.small, color: colores.texto2 }}>Código</div>
           {/* Sin encogerse: el código partido en dos líneas se lee como dos códigos. */}
           <div style={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
             <RoundCode code={codigo} size="md" />

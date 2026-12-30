@@ -239,6 +239,10 @@ describe('Canario: Layout no importa componentes pesados que puedan bloquear', (
     const row = Number(bottomNav.match(/height: '(\d+)px'/)?.[1])
     expect(navbar).toContain(`<div aria-hidden style={{ order: 1, flexShrink: 0, height: 'calc(${row + 1}px + env(safe-area-inset-bottom, 0px))' }} />\n          <nav data-navbar="bottom"`)
     expect(css).toContain(`--bottom-nav-height: calc(${row + 1}px + env(safe-area-inset-bottom, 0px));`)
+    // The play button rises above the bar: bars that sit on the nav pad by exactly that (--bottom-nav-overhang).
+    const overhang = Number(bottomNav.match(/marginTop: '-(\d+)px'/)?.[1])
+    expect(overhang).toBeGreaterThan(0)
+    expect(css).toContain(`--bottom-nav-overhang: ${overhang}px;`)
   })
 
   it('never sizes a view by the whole screen: with the nav bars a short page scrolls into an empty strip', () => {

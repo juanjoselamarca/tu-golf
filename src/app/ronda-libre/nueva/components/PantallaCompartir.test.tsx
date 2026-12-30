@@ -37,7 +37,8 @@ describe('PantallaCompartir', () => {
   it('la cancha y los hoyos de la ronda creada', () => {
     pintar({ holes: 9 })
     expect(screen.getByRole('heading', { level: 1, name: 'Ronda creada' })).toBeTruthy()
-    expect(screen.getByText('Los Leones · 9 hoyos')).toBeTruthy()
+    // Con el nombre oficial FedeGolf, como la tarjeta del club: nunca recortado.
+    expect(screen.getByText('C.G. Los Leones · 9 hoyos')).toBeTruthy()
   })
 
   it('el botón dice qué hace quien lo toca', () => {

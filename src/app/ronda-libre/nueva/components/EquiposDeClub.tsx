@@ -9,6 +9,7 @@ import { NOMBRE_JUGADOR_DE_DRIVE_MAX } from '@/golf/formats/drives-scramble'
 import type { EquipoDeClubDelFormulario } from '../hooks/useEquiposDeClub'
 import { colores, etiqueta, input, inputQueBloquea, opcion } from './estilos'
 import { SelectorAnotarDrives } from './SelectorAnotarDrives'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /**
  * Las dos maneras de armar un scramble, dichas como las entiende un golfista: cada jugador con su índice (Golfers+
@@ -39,7 +40,7 @@ export function SelectorSoloEquipos({ soloEquipos, modo, onElegir }: {
 }) {
   return (
     <div style={{ marginBottom: '20px' }}>
-      <div id="como-se-arman-los-equipos" style={{ ...etiqueta, fontSize: '14px', fontWeight: 600, color: colores.texto }}>
+      <div id="como-se-arman-los-equipos" style={{ ...etiqueta, fontSize: FONT_SIZE.small, fontWeight: 600, color: colores.texto }}>
         ¿Cómo ingresas los equipos?
       </div>
       <div role="group" aria-labelledby="como-se-arman-los-equipos" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -60,10 +61,10 @@ export function SelectorSoloEquipos({ soloEquipos, modo, onElegir }: {
               }}
             >
               <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ display: 'block', fontSize: '16px', fontWeight: 600, color: activo ? colores.oroTexto : colores.texto }}>
+                <span style={{ display: 'block', fontSize: FONT_SIZE.body, fontWeight: 600, color: activo ? colores.oroTexto : colores.texto }}>
                   {op.titulo}
                 </span>
-                <span id={idDetalle} style={{ display: 'block', marginTop: '2px', fontSize: '13px', lineHeight: 1.35, color: colores.texto2 }}>
+                <span id={idDetalle} style={{ display: 'block', marginTop: '2px', fontSize: FONT_SIZE.caption, lineHeight: 1.35, color: colores.texto2 }}>
                   {modo === 'neto' ? op.neto : op.gross}
                 </span>
               </span>
@@ -111,7 +112,7 @@ export function SelectorQuienAnotaEquipos({ quienAnota, equipoDelCreador, onEleg
 }) {
   return (
     <div style={{ marginTop: '16px' }}>
-      <div id="equipos-club-quien-anota" style={{ ...etiqueta, fontSize: '14px', color: colores.texto }}>¿Quién anota?</div>
+      <div id="equipos-club-quien-anota" style={{ ...etiqueta, fontSize: FONT_SIZE.small, color: colores.texto }}>¿Quién anota?</div>
       <div role="group" aria-labelledby="equipos-club-quien-anota" style={{ display: 'flex', gap: '8px' }}>
         {OPCIONES_QUIEN_ANOTA.map(op => {
           const activo = quienAnota === op.valor
@@ -123,7 +124,7 @@ export function SelectorQuienAnotaEquipos({ quienAnota, equipoDelCreador, onEleg
               onClick={() => onElegir(op.valor)}
               style={{
                 ...opcion(activo), flex: 1, minHeight: '56px', padding: '10px 12px', textAlign: 'center',
-                fontSize: '14px', fontWeight: 600, lineHeight: 1.3, color: activo ? colores.oroTexto : colores.texto,
+                fontSize: FONT_SIZE.small, fontWeight: 600, lineHeight: 1.3, color: activo ? colores.oroTexto : colores.texto,
               }}
             >
               {op.titulo}
@@ -132,7 +133,7 @@ export function SelectorQuienAnotaEquipos({ quienAnota, equipoDelCreador, onEleg
         })}
       </div>
       {quienAnota === 'cada_equipo' && (
-        <div style={{ fontSize: '13px', color: colores.texto2, marginTop: '8px', lineHeight: 1.4, overflowWrap: 'anywhere' }}>
+        <div style={{ fontSize: FONT_SIZE.caption, color: colores.texto2, marginTop: '8px', lineHeight: 1.4, overflowWrap: 'anywhere' }}>
           Tú anotas «{equipoDelCreador}» y les mandas el link a los demás. La ronda se cierra sola cuando termina el último equipo.
         </div>
       )}
@@ -178,7 +179,7 @@ export function EquiposDeClub(props: Props) {
       {/* De dónde sale el hándicap ya lo dice la opción elegida arriba; el label dice que es opcional (se escribe
           en la ronda, bug 28-nov), el rango (0–N) va en el placeholder y la validación avisa si se escribe uno fuera. Con 2 o más equipos, quién anota lo dice esa elección (abajo). */}
       {props.equipos.length < 2 && (
-        <div style={{ fontSize: '13px', color: colores.texto2, marginBottom: '12px', lineHeight: 1.4 }}>
+        <div style={{ fontSize: FONT_SIZE.caption, color: colores.texto2, marginBottom: '12px', lineHeight: 1.4 }}>
           Anotas el equipo desde tu celular.
         </div>
       )}
@@ -216,7 +217,7 @@ export function EquiposDeClub(props: Props) {
                     style={{
                       minHeight: '44px', minWidth: '44px', padding: '0 8px', margin: '-8px -4px -8px 0',
                       background: 'transparent', border: 'none', cursor: 'pointer',
-                      fontSize: '13px', fontWeight: 500, color: colores.texto2,
+                      fontSize: FONT_SIZE.caption, fontWeight: 500, color: colores.texto2,
                     }}
                   >
                     Quitar
@@ -235,12 +236,12 @@ export function EquiposDeClub(props: Props) {
                 autoCapitalize="words"
                 enterKeyHint={esNeto ? 'next' : 'done'}
                 onChange={e => props.onRenombrar(i, e.target.value)}
-                style={{ ...input, width: '100%', minHeight: '48px', fontSize: '16px' }}
+                style={{ ...input, width: '100%', minHeight: '48px', fontSize: FONT_SIZE.body }}
               />
 
               {esNeto && (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', marginTop: '12px' }}>
-                  <label htmlFor={idHandicap} style={{ ...etiqueta, marginBottom: 0, fontSize: '14px', color: colores.texto }}>
+                  <label htmlFor={idHandicap} style={{ ...etiqueta, marginBottom: 0, fontSize: FONT_SIZE.small, color: colores.texto }}>
                     Hándicap <span style={{ fontWeight: 400, color: colores.texto2 }}>(puedes ponerlo después)</span>
                   </label>
                   <input
@@ -259,7 +260,7 @@ export function EquiposDeClub(props: Props) {
                     className="num"
                     style={{
                       ...input, width: '96px', height: '56px', minHeight: '56px', padding: '0 12px',
-                      fontSize: '18px', fontWeight: 600, textAlign: 'center',
+                      fontSize: FONT_SIZE.h2, fontWeight: 600, textAlign: 'center',
                       ...(invalido ? inputQueBloquea : {}),
                     }}
                   />
@@ -268,7 +269,7 @@ export function EquiposDeClub(props: Props) {
 
               {props.anotarDrives && (
                 <fieldset style={{ border: 'none', padding: 0, margin: '12px 0 0' }}>
-                  <legend style={{ ...etiqueta, padding: 0, fontSize: '14px', color: colores.texto }}>Jugadores</legend>
+                  <legend style={{ ...etiqueta, padding: 0, fontSize: FONT_SIZE.small, color: colores.texto }}>Jugadores</legend>
                   <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                     {equipo.jugadores.map((nombre, j) => (
                       <input
@@ -282,7 +283,7 @@ export function EquiposDeClub(props: Props) {
                         autoCapitalize="words"
                         enterKeyHint={j < equipo.jugadores.length - 1 ? 'next' : 'done'}
                         onChange={e => props.onJugador(i, j, e.target.value)}
-                        style={{ ...input, width: '100%', minWidth: 0, minHeight: '48px', fontSize: '16px' }}
+                        style={{ ...input, width: '100%', minWidth: 0, minHeight: '48px', fontSize: FONT_SIZE.body }}
                       />
                     ))}
                   </div>
@@ -300,13 +301,13 @@ export function EquiposDeClub(props: Props) {
           style={{
             width: '100%', marginTop: '12px', minHeight: '56px', background: 'transparent',
             border: `1px dashed ${colores.oro}`, color: colores.oroTexto, borderRadius: '12px',
-            cursor: 'pointer', fontSize: '16px', fontWeight: 600, textAlign: 'center',
+            cursor: 'pointer', fontSize: FONT_SIZE.body, fontWeight: 600, textAlign: 'center',
           }}
         >
           + Agregar equipo
         </button>
       ) : (
-        <div style={{ marginTop: '12px', fontSize: '13px', color: colores.texto2, textAlign: 'center' }}>
+        <div style={{ marginTop: '12px', fontSize: FONT_SIZE.caption, color: colores.texto2, textAlign: 'center' }}>
           {DETALLE_DEMASIADOS_EQUIPOS_DE_CLUB}
         </div>
       )}

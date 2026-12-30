@@ -3,6 +3,7 @@
 import { calcularDiferenciaHandicap } from '@/golf/formats'
 import { formatearHandicap } from '@/golf/handicap-index-range'
 import { colores } from './estilos'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Jugador {
   nombre: string
@@ -44,11 +45,11 @@ export function DiferenciaDeHandicap({ jugadorA, jugadorB, hoyos }: Props) {
       border: `1px solid ${colores.oroBorde}`,
       borderRadius: '12px',
     }}>
-      <div style={{ fontSize: '13px', fontWeight: 600, color: colores.oroTexto, marginBottom: '8px' }}>
+      <div style={{ fontSize: FONT_SIZE.caption, fontWeight: 600, color: colores.oroTexto, marginBottom: '8px' }}>
         Diferencia de handicap
       </div>
       {!listo ? (
-        <div style={{ fontSize: '13px', color: colores.texto2 }}>
+        <div style={{ fontSize: FONT_SIZE.caption, color: colores.texto2 }}>
           Carga el índice de los dos jugadores para ver la ventaja.
         </div>
       ) : (
@@ -66,7 +67,7 @@ function Detalle({ jugadorA, jugadorB, hoyos }: Props) {
   const receptor = strokesA > 0 ? jugadorA.nombre : jugadorB.nombre
 
   return (
-    <div style={{ fontSize: '13px', color: colores.texto2, lineHeight: 1.6 }}>
+    <div style={{ fontSize: FONT_SIZE.caption, color: colores.texto2, lineHeight: 1.6 }}>
       {ventaja === 0 ? (
         // En 9 hoyos dos HCP distintos pueden dar los mismos golpes: no se afirma
         // "mismo handicap" junto a dos HCP que no lo son.
@@ -85,7 +86,7 @@ function Detalle({ jugadorA, jugadorB, hoyos }: Props) {
       {(enNueve || ventaja > 0) && jugadorA.hcp != null && jugadorB.hcp != null && (
         <>
           <br />
-          <span style={{ fontSize: '11px', color: colores.texto3 }}>
+          <span style={{ fontSize: FONT_SIZE.caption, color: colores.texto3 }}>
             HCP cancha: {formatearHandicap(jugadorA.hcp)} ({jugadorA.nombre}) vs {formatearHandicap(jugadorB.hcp)} ({jugadorB.nombre})
           </span>
         </>

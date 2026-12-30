@@ -179,3 +179,56 @@ describe('useHandicapDeCancha — HCP visible vs golpes de la ronda', () => {
   }, 10000)
 })
 
+
+describe('useHandicapDeCancha — índice para un HCP a mano', () => {
+  it('sin cancha elegida, el índice es el HCP escrito', () => {
+    const { result } = renderHook(() => useHandicapDeCancha({ courseId: null, parTotal: null, holes: 18, recorridos: [], teesEnJuego: [] }))
+    expect(result.current.indiceParaHcp(14, 'Azul')).toEqual({ estado: 'listo', indice: 14 })
+  })
+
+  it('mientras la cancha carga, espera', () => {
+    cargarCourseData.mockImplementation(() => new Promise(() => {}))
+    const { result } = render(18)
+    expect(result.current.indiceParaHcp(14, 'Azul')).toEqual({ estado: 'cargando' })
+  })
+
+  it('con la cancha cargada, el índice derivado vuelve a mostrar el mismo HCP, en 18 y en 9', async () => {
+    for (const holes of [18, 9]) {
+      const { result } = render(holes)
+      await waitFor(() => expect(result.current.indiceParaHcp(17, 'Azul').estado).toBe('listo'))
+      const r = result.current.indiceParaHcp(17, 'Azul')
+      if (r.estado !== 'listo') throw new Error('no listo')
+      expect(result.current.hcpVisibleDe(r.indice, 'Azul')).toBe(17)
+    }
+  })
+
+  it('un HCP que ese tee no da (fuera del rango de índices) se rechaza', async () => {
+    const { result } = render(18)
+    await waitFor(() => expect(result.current.indiceParaHcp(17, 'Azul').estado).toBe('listo'))
+    expect(result.current.indiceParaHcp(90, 'Azul')).toEqual({ estado: 'fuera-de-rango' })
+  })
+
+  it('si la cancha no llega tras los reintentos, queda sin dato; «Reintentar» la vuelve a pedir', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      cargarCourseData.mockResolvedValue(null)
+      const { result } = render(18)
+      await vi.advanceTimersByTimeAsync(10_000)
+      await waitFor(() => expect(result.current.indiceParaHcp(17, 'Azul')).toEqual({ estado: 'sin-dato' }))
+      const llamadas = cargarCourseData.mock.calls.length
+
+      cargarCourseData.mockImplementation(async (_id: string, _tee: string, h: number) => (h <= 9 ? cd9 : cd18))
+      result.current.reintentarCarga()
+      await waitFor(() => expect(result.current.indiceParaHcp(17, 'Azul').estado).toBe('listo'))
+      expect(cargarCourseData.mock.calls.length).toBeGreaterThan(llamadas)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('la fórmula se muestra con los datos de 18 también en una ronda de 9', async () => {
+    const { result } = render(9)
+    await waitFor(() => expect(result.current.datosParaMostrar('Azul')).not.toBeNull())
+    expect(result.current.datosParaMostrar('Azul')).toEqual(cd18)
+  })
+})

@@ -336,7 +336,7 @@ export interface TeeDeLaRondaLibre {
  * FUENTE ÚNICA de los tees que OFRECE la ronda libre de una ficha: los propios sin el rojo de varones y, si la ficha no
  * tiene rojo propio (la ficha VARONES de FedeGolf), el rojo de la carta de DAMAS hermana («Rojo · Damas»), con su
  * rating real (`teesConRojoDeDamas`). Del resto de la hermana no se ofrece nada: sin tees propios, el asistente cae a
- * los tees genéricos (`SelectorTees`). La hermana solo se lee cuando hace falta. Lanza si esa lectura falla.
+ * los tees genéricos (la pastilla de tee de cada jugador). La hermana solo se lee cuando hace falta. Lanza si esa lectura falla.
  */
 export async function teesQueOfreceLaRondaLibre(
   supabase: MinimalClient,

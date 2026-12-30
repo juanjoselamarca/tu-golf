@@ -22,7 +22,7 @@ import {
 } from '@/golf/formats/drives-scramble'
 
 /**
- * Scramble rápido (plan docs/superpowers/plans/2026-11-23-scramble-rapido.md §3): el paso Jugadores de un
+ * Scramble rápido (plan docs/superpowers/plans/2026-11-23-scramble-rapido.md §3): la lista de jugadores de un
  * Scramble ofrece «Solo equipos», equipos con su nombre y el hándicap que les dio el club, sin jugadores.
  * Las reglas del modo (tope, rango, hoyos) son de `src/golf/ronda-libre/equipos-de-club.ts`; acá solo vive lo
  * que el usuario escribe y cómo viaja.
@@ -113,7 +113,7 @@ export function useEquiposDeClub({ formato, modo, holes, netoBloqueado, onModo }
    */
   const modoAntesDeSoloEquipos = useRef<ModoJuego | null>(null)
   /**
-   * El usuario tocó un modo (segmento Neto/Gross del paso Formato). Si eligió Gross a mano, «Solo equipos» lo respeta:
+   * El usuario tocó un modo (Neto/Gross de la sección Hándicap). Si eligió Gross a mano, «Solo equipos» lo respeta:
    * antes lo pasaba a Neto sin avisar (matriz de pruebas 27-nov, A3). El paso a Neto queda solo para el Gross de
    * entrada, el que nadie eligió: con el hándicap del club lo esperable es jugar neto.
    */
@@ -140,7 +140,7 @@ export function useEquiposDeClub({ formato, modo, holes, netoBloqueado, onModo }
   }
 
   /**
-   * El modo que elige el usuario en el paso Formato. Pasa siempre por acá y no directo a `onModo`: una elección
+   * El modo que elige el usuario en la sección Hándicap. Pasa siempre por acá y no directo a `onModo`: una elección
    * suya, aunque vuelva a Neto, reemplaza lo que «Solo equipos» guardó para devolver.
    */
   const elegirModo = (m: ModoJuego) => {

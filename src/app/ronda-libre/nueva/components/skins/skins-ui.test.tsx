@@ -1,87 +1,45 @@
 import { describe, it, expect, vi } from 'vitest'
 import { useState } from 'react'
-import { render, screen, fireEvent, within, cleanup } from '@testing-library/react'
-import { FilaSkins } from './FilaSkins'
+import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import { ArmarSkins } from './ArmarSkins'
 import { MENSAJE_POZO_TOPE } from './PozoPorJugador'
-import { ResumenSkins } from './ResumenSkins'
-import { skinsPorDefecto, PROBLEMA_SKINS_CARGANDO } from '../../hooks/skins-del-formulario'
-import { FilaTimbaLibre } from '../timba/FilaTimbaLibre'
-
-describe('FilaSkins (candado)', () => {
-  it('sin permiso: "Próximamente", aria-disabled y tocarla no hace nada', () => {
-    const onElegir = vi.fn()
-    render(<FilaSkins puedeElegir={false} activa={false} onElegir={onElegir} />)
-    const fila = screen.getByRole('button', { name: /^Skins/ })
-    expect(fila.getAttribute('aria-disabled')).toBe('true')
-    expect(fila.textContent).toContain('Próximamente')
-    fireEvent.click(fila)
-    expect(onElegir).not.toHaveBeenCalled()
-    expect(screen.queryByRole('dialog')).toBeNull()
-  })
-
-  it('el mismo candado que la Timba (misma marca y mismo bloqueo)', () => {
-    render(<>
-      <FilaTimbaLibre puedeElegir={false} activa={false} onElegir={vi.fn()} />
-      <FilaSkins puedeElegir={false} activa={false} onElegir={vi.fn()} />
-    </>)
-    const timba = screen.getByRole('button', { name: /^Timba libre/ })
-    const skins = screen.getByRole('button', { name: /^Skins/ })
-    expect(timba.getAttribute('style')).toBe(skins.getAttribute('style'))
-    expect(timba.getAttribute('aria-disabled')).toBe(skins.getAttribute('aria-disabled'))
-  })
-
-  it('la "i" explica el juego a todos; con permiso, elegible y sin "Próximamente"', () => {
-    const onElegir = vi.fn()
-    const { rerender } = render(<FilaSkins puedeElegir={false} activa={false} onElegir={onElegir} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Cómo se juega Skins' }))
-    const banner = screen.getByRole('dialog', { name: 'Skins' })
-    expect(banner.textContent).toContain('Si empatan, nadie lo gana')
-    expect(banner.textContent).toContain('Próximamente')
-    fireEvent.click(within(banner).getByRole('button', { name: 'Cerrar' }))
-
-    rerender(<FilaSkins puedeElegir activa={false} onElegir={onElegir} />)
-    const fila = screen.getByRole('button', { name: /^Skins/ })
-    expect(fila.getAttribute('aria-disabled')).toBeNull()
-    expect(fila.textContent).not.toContain('Próximamente')
-    fireEvent.click(fila)
-    expect(onElegir).toHaveBeenCalledOnce()
-  })
-})
+import { skinsPorDefecto } from '../../hooks/skins-del-formulario'
 
 describe('ArmarSkins', () => {
   const armar = (over: Partial<Parameters<typeof ArmarSkins>[0]> = {}) => {
     const onSkins = vi.fn()
-    const onModo = vi.fn()
-    render(<ArmarSkins skins={skinsPorDefecto()} onSkins={onSkins} modo="neto" onModo={onModo} holes={18} {...over} />)
-    return { onSkins, onModo }
+    render(<ArmarSkins skins={skinsPorDefecto()} onSkins={onSkins} modo="neto" holes={18} {...over} />)
+    return { onSkins }
   }
+  const abrirMasReglas = () => fireEvent.click(screen.getByRole('button', { name: /^Más reglas/ }))
 
-  it('una línea de explicación por perilla, con el copy del spec', () => {
+  it('a la vista solo el pozo; lo demás en «Más reglas», con el copy del spec', () => {
     armar()
+    const antes = document.body.textContent ?? ''
+    expect(antes).toContain('Pozo por jugador')
+    expect(antes).not.toContain('Si empatan el último hoyo')
+    abrirMasReglas()
     const t = document.body.textContent ?? ''
-    for (const texto of ['18 hoyos', 'Pozo por jugador', 'Si empatan el último hoyo', 'Validación', '% de hándicap', 'Puntos especiales']) {
-      expect(t).toContain(texto)
-    }
+    for (const texto of ['Si empatan el último hoyo', 'Validación', 'Puntos especiales']) expect(t).toContain(texto)
   })
 
-  it('% de hándicap solo en neto', () => {
-    armar({ modo: 'gross' })
+  it('sin % de hándicap ni modo: 100 % siempre y el modo lo elige la ronda', () => {
+    armar()
+    abrirMasReglas()
     expect(screen.queryByRole('group', { name: '% de hándicap' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '80 %' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Modo' })).toBeNull()
   })
 
   it('cada perilla cambia la config', () => {
-    const { onSkins, onModo } = armar()
-    fireEvent.click(screen.getByRole('button', { name: 'Gross' }))
-    expect(onModo).toHaveBeenCalledWith('gross')
+    const { onSkins } = armar()
+    abrirMasReglas()
     fireEvent.click(screen.getByRole('button', { name: 'Se pierde' }))
     expect(onSkins.mock.lastCall?.[0].empateUltimoHoyo).toBe('se_pierde')
     fireEvent.click(screen.getByRole('switch', { name: 'Validación' }))
     expect(onSkins.mock.lastCall?.[0].validacion).toBe(true)
     fireEvent.change(screen.getByLabelText('Pozo por jugador'), { target: { value: '20.000' } })
     expect(onSkins.mock.lastCall?.[0].pozoPorJugador).toBe(20000)
-    fireEvent.click(screen.getByRole('button', { name: '80 %' }))
-    expect(onSkins.mock.lastCall?.[0].hcpPct).toBe(80)
   })
 
   it('el pozo se ve con miles chilenos', () => {
@@ -104,7 +62,7 @@ describe('ArmarSkins', () => {
   it('editar el pozo por el medio deja el cursor tras el mismo dígito aunque se mueva el punto de miles', () => {
     function Controlado() {
       const [skins, setSkins] = useState({ ...skinsPorDefecto(), pozoPorJugador: 10000 })
-      return <ArmarSkins skins={skins} onSkins={setSkins} modo="neto" onModo={() => {}} holes={18} />
+      return <ArmarSkins skins={skins} onSkins={setSkins} modo="neto" holes={18} />
     }
     /** Como el navegador: el texto nuevo y el cursor ya puestos cuando llega el evento (setter nativo: React lo ve). */
     const teclear = (el: HTMLInputElement, valor: string, cursor: number) => {
@@ -140,57 +98,19 @@ describe('ArmarSkins', () => {
 
   it('validación: par neto en neto, par en gross; puntos «del pozo» solo si hay pozo', () => {
     armar({ modo: 'gross' })
+    abrirMasReglas()
     expect(document.body.textContent).toContain('hace par o mejor en el siguiente')
     expect(document.body.textContent).not.toContain('par neto')
     expect(document.body.textContent).toContain('Cada uno vale 1 skin.')
     cleanup()
     armar({ skins: { ...skinsPorDefecto(), pozoPorJugador: 5000 } })
+    abrirMasReglas()
     expect(document.body.textContent).toContain('hace par neto o mejor en el siguiente')
     expect(document.body.textContent).toContain('Cada uno vale 1 skin del pozo.')
   })
 
-  it('los seis porcentajes en una grilla de 3 columnas iguales', () => {
-    armar()
-    const grilla = screen.getByRole('button', { name: '100 %' }).parentElement as HTMLElement
-    expect(grilla.style.display).toBe('grid')
-    expect(grilla.style.gridTemplateColumns).toBe('repeat(3, minmax(0, 1fr))')
-  })
-
-  it('27 hoyos: lo dice en rojo, sin dejar avanzar acá', () => {
+  it('27 hoyos: lo dice en rojo, a la vista', () => {
     armar({ holes: 27 })
-    expect(document.body.textContent).toContain('Skins se juega en 18 o 9 hoyos')
-  })
-})
-
-describe('ResumenSkins', () => {
-  it('reglas y pozo total; un bloqueo se ve en grande', () => {
-    render(<ResumenSkins
-      skins={{ ...skinsPorDefecto(), pozoPorJugador: 10000 }} modo="neto" jugadores={4}
-      problema={{ titulo: 'Revisa el skins', detalle: 'Ross no tiene hándicap.' }}
-    />)
-    const t = document.body.textContent ?? ''
-    expect(t).toContain('Neto al 100 %')
-    expect(t).toContain('$10.000 · $40.000 en total')
-    expect(screen.getByRole('alert').textContent).toContain('Ross no tiene hándicap.')
-  })
-
-  it('lectura fallida: «Reintentar» (≥ 44 px) dentro del aviso, y lo llama', () => {
-    const onReintentar = vi.fn()
-    render(
-      <ResumenSkins
-        skins={skinsPorDefecto()} modo="neto" jugadores={2} onReintentar={onReintentar}
-        problema={{ titulo: 'Revisa el skins', detalle: 'Revisa tu señal e intenta de nuevo.', esError: true }}
-      />,
-    )
-    const boton = within(screen.getByRole('alert')).getByRole('button', { name: 'Reintentar' })
-    expect(parseInt(boton.style.minHeight, 10)).toBeGreaterThanOrEqual(44)
-    fireEvent.click(boton)
-    expect(onReintentar).toHaveBeenCalledTimes(1)
-  })
-
-  it('mientras calcula no muestra un bloqueo', () => {
-    render(<ResumenSkins skins={skinsPorDefecto()} modo="gross" jugadores={2} problema={PROBLEMA_SKINS_CARGANDO} />)
-    expect(screen.queryByRole('alert')).toBeNull()
-    expect(document.body.textContent).toContain('Sin plata')
+    expect(screen.getByRole('alert').textContent).toContain('Skins se juega en 18 o 9 hoyos')
   })
 })

@@ -35,7 +35,7 @@ export function problemaParaCrearLaTimba(
   return r.ok ? null : { titulo: TITULO_REVISA_EL_JUEGO, detalle: r.error }
 }
 
-/** Lo que frena el paso Jugadores: todo menos las parejas, que se eligen en Confirmar. */
+/** Lo que frena mientras se arma la lista de jugadores: todo menos las parejas, que se eligen en la sección de la Timba. */
 export function problemaDeLaTimbaEnJugadores(
   timba: TimbaDelFormulario, jugadores: readonly JugadorDeLaTimba[], holes: number, modo: ModoJuego, courseId: string | null,
   adminMode: boolean, filasSinNombre = 0,

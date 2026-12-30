@@ -9,6 +9,7 @@ import {
   resolverCourseHandicapDisplay,
   type CourseData,
 } from '@/golf/core/course-handicap'
+import { indiceParaHcpVisible } from '@/golf/core/indice-desde-course-handicap'
 
 interface Args {
   courseId: string | null
@@ -45,7 +46,24 @@ export interface HandicapDeCancha {
    * (`resolverCourseHandicapDisplay`), así el número no cambia al crear la ronda.
    */
   hcpVisibleDe: PorIndiceYTee
+  /**
+   * «HCP a mano»: el índice que, con este tee y en esta ronda, MUESTRA exactamente ese HCP (la inversa de
+   * `hcpVisibleDe`, con los mismos datos). Tres estados que no son el mismo: el dato todavía no llega; no llegó
+   * (corte de señal o cancha sin el dato, que no se distinguen: derivar ahí jugaría con otro número que el servidor);
+   * o ningún índice del rango WHS da ese HCP con este tee.
+   */
+  indiceParaHcp: (hcp: number, tee: string | null | undefined) => IndiceParaHcp
+  /** Los datos con que se calcula el HCP visible de este tee (para mostrar la fórmula); `null` si no hay. */
+  datosParaMostrar: (tee: string | null | undefined) => CourseData | null
+  /** Vuelve a pedir el dato de la cancha que no llegó (el «Reintentar» de un HCP a mano en `sin-dato`). */
+  reintentarCarga: () => void
 }
+
+export type IndiceParaHcp =
+  | { estado: 'listo'; indice: number }
+  | { estado: 'cargando' }
+  | { estado: 'sin-dato' }
+  | { estado: 'fuera-de-rango' }
 
 /** Lo que se carga por tee: el CourseData con que se puntúa y el de 18h para mostrar. */
 interface DatosDelTee {
@@ -181,11 +199,7 @@ export function useHandicapDeCancha({
       for (const [tee, datos] of cargados) {
         const clave = `${claveDeCancha}|${tee}`
         cache.current.set(clave, datos)
-        // Un corte de señal no lanza: Supabase devuelve `null`. Por eso "faltó el
-        // dato" es un vacío donde debería haber uno: sin datos de la vuelta, o
-        // una vuelta de 9 de un solo recorrido sin su tee de 18.
-        const incompleto = datos.deLaRonda === null
-          || (datos.deLaRonda.is9Hole === true && !tieneRecorridos && datos.paraMostrar === null)
+        const incompleto = estaIncompleto(datos, tieneRecorridos)
         const pendientes = reintentar.current.get(clave)
         // 1ª falla: quedan MAX_REINTENTOS. Completo o reintentos agotados: se borra.
         const quedan = incompleto ? (pendientes === undefined ? MAX_REINTENTOS : pendientes - 1) : 0
@@ -234,5 +248,50 @@ export function useHandicapDeCancha({
   // `version` sólo existe para que el render siguiente lea la caché ya llena.
   void version
 
-  return { golpesDe, hcpVisibleDe }
+  const indiceParaHcp = (hcp: number, tee: string | null | undefined): IndiceParaHcp => {
+    // Sin cancha elegida no hay nada que cargar: lo visible es el índice, y la vuelta también.
+    if (!courseId) {
+      const indice = indiceParaHcpVisible(hcp, null, null)
+      return indice == null ? { estado: 'fuera-de-rango' } : { estado: 'listo', indice }
+    }
+    const clave = `${claveDeCancha}|${(tee || '').toLowerCase()}`
+    const datos = cache.current.get(clave)
+    if (!datos || (reintentar.current.get(clave) ?? 0) > 0) return { estado: 'cargando' }
+    // Incompleto (sin la vuelta, o una vuelta de 9 sin su 18): el HCP de acá y el del marcador podrían no coincidir.
+    if (estaIncompleto(datos, recorridos.length > 0)) return { estado: 'sin-dato' }
+    const indice = indiceParaHcpVisible(hcp, datos.deLaRonda, datos.paraMostrar)
+    return indice == null ? { estado: 'fuera-de-rango' } : { estado: 'listo', indice }
+  }
+
+  const datosParaMostrar = (tee: string | null | undefined): CourseData | null => {
+    if (!courseId) return null
+    const datos = cache.current.get(`${claveDeCancha}|${(tee || '').toLowerCase()}`)
+    if (!datos?.deLaRonda) return null
+    return datos.deLaRonda.is9Hole ? datos.paraMostrar : datos.deLaRonda
+  }
+
+  const reintentarCarga = () => {
+    for (const [clave, datos] of cache.current) {
+      if (clave.startsWith(`${claveDeCancha}|`) && estaIncompleto(datos, recorridos.length > 0)) {
+        cache.current.delete(clave)
+        reintentar.current.delete(clave)
+        noAntesDe.current.delete(clave)
+        if (courseId) {
+          const clave18h = `${courseId}|${clave.slice(claveDeCancha.length + 1)}|18`
+          if (cache18h.current.get(clave18h) == null) cache18h.current.delete(clave18h)
+        }
+      }
+    }
+    setReintento(r => r + 1)
+  }
+
+  return { golpesDe, hcpVisibleDe, indiceParaHcp, datosParaMostrar, reintentarCarga }
+}
+
+/**
+ * Un corte de señal no lanza: Supabase devuelve `null`. Por eso "faltó el dato" es un vacío donde debería haber uno:
+ * sin datos de la vuelta, o una vuelta de 9 de un solo recorrido sin su tee de 18.
+ */
+function estaIncompleto(datos: DatosDelTee, tieneRecorridos: boolean): boolean {
+  return datos.deLaRonda === null || (datos.deLaRonda.is9Hole === true && !tieneRecorridos && datos.paraMostrar === null)
 }

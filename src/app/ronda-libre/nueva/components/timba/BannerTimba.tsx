@@ -8,6 +8,7 @@ import {
 import { PUNTITOS_DEL_CATALOGO } from '@/golf/formats/personalizado'
 import { BannerDeJuego } from '../juego/BannerDeJuego'
 import { caption } from '../juego/controles'
+import { FONT_SIZE } from '@/lib/font-size'
 
 
 interface Props {
@@ -28,12 +29,12 @@ export function BannerTimba({ abierto, onCerrar, proximamente }: Props) {
             borderBottom: i < PLANTILLAS_DEL_CATALOGO.length - 1 ? '1px solid var(--border)' : 'none',
           }}>
             <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '2px' }}>
-              <span style={{ fontSize: '15px', fontWeight: 600 }}>{nombreEnBanner(p)}</span>
-              <span style={{ fontSize: '13px', color: 'var(--text-2)' }}>{bajadaDePlantilla(p)}</span>
+              <span style={{ fontSize: FONT_SIZE.body, fontWeight: 600 }}>{nombreEnBanner(p)}</span>
+              <span style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }}>{bajadaDePlantilla(p)}</span>
             </div>
             <span
               aria-label={`${jugadoresDePlantilla(p).replace('–', ' a ')} jugadores`}
-              style={{ fontFamily: 'var(--font-dm-mono), monospace', fontSize: '13px', color: 'var(--text-2)' }}
+              style={{ fontFamily: 'var(--font-dm-mono), monospace', fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }}
             >
               {jugadoresDePlantilla(p)}
             </span>
@@ -44,12 +45,12 @@ export function BannerTimba({ abierto, onCerrar, proximamente }: Props) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: '8px' }}>
           <span style={caption}>Puntos especiales</span>
-          <span style={{ fontSize: '12px', color: 'var(--text-2)' }}>en cualquier juego</span>
+          <span style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }}>en cualquier juego</span>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
           {PUNTITOS_DEL_CATALOGO.map(t => (
             <span key={t} style={{
-              fontSize: '13px', fontWeight: 600, color: 'var(--text-2)', border: '1px solid var(--border)',
+              fontSize: FONT_SIZE.caption, fontWeight: 600, color: 'var(--text-2)', border: '1px solid var(--border)',
               borderRadius: '14px', padding: '5px 10px',
             }}>
               + {NOMBRE_PUNTITO[t]}
@@ -64,8 +65,8 @@ export function BannerTimba({ abierto, onCerrar, proximamente }: Props) {
       }}>
         <SlidersHorizontal size={22} strokeWidth={1.6} aria-hidden="true" style={{ color: 'var(--text-2)', flexShrink: 0 }} />
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-          <span style={{ fontSize: '15px', fontWeight: 600 }}>{nombreEnBanner('personalizado_total')}</span>
-          <span style={{ fontSize: '13px', color: 'var(--text-2)' }}>{bajadaDePlantilla('personalizado_total')}</span>
+          <span style={{ fontSize: FONT_SIZE.body, fontWeight: 600 }}>{nombreEnBanner('personalizado_total')}</span>
+          <span style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }}>{bajadaDePlantilla('personalizado_total')}</span>
         </div>
       </div>
     </BannerDeJuego>

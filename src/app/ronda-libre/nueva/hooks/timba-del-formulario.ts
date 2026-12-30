@@ -1,7 +1,7 @@
 /**
  * La Timba libre dentro del asistente de nueva ronda (funciones puras).
  *
- * La config se arma en el paso Formato, cuando todavía no se sabe quiénes juegan; las parejas y el sorteo
+ * La config se arma al elegir el juego, a veces antes de saber quiénes juegan; las parejas y el sorteo
  * dependen de los jugadores y se eligen en Confirmar. Por eso acá se guardan por IDENTIDAD del formulario (como
  * los equipos, `equipos-del-formulario.ts`) y se traducen a índices recién al enviar: agregar, quitar o
  * reordenar a un rival no puede correr a nadie de pareja (contrato de la spec, cláusula 2).
@@ -94,9 +94,9 @@ export interface JugadorDeLaTimba { id: string; nombre: string; indice: number |
 /**
  * Lo que impide crear la Timba, con el validador canónico (`validarJuegoPersonalizado`, el mismo de la API).
  *
- * `conParejas: false` es para el paso Jugadores: las parejas y el sorteo se eligen DESPUÉS, en Confirmar, así que
- * ahí no pueden frenar. Se validan con unas parejas cualquiera para que el resto (cantidad de jugadores,
- * hándicap para neto, hoyos) sí avise en el paso donde se arregla.
+ * `conParejas: false` es para avisar mientras se arma la lista de jugadores: las parejas y el sorteo se eligen
+ * después, en la sección de la Timba, así que no pueden frenar antes. Se validan con unas parejas cualquiera para que el resto (cantidad de jugadores,
+ * hándicap para neto, hoyos) sí avise donde se arregla.
  */
 export function problemaDeLaTimba(
   timba: TimbaDelFormulario,

@@ -15,7 +15,7 @@ export interface SearchResult {
  *
  * Reutiliza el endpoint `/api/profiles/search` y la misma lógica de debounce
  * que `useProfileSearch` del panel de organizador, pero sin state de
- * selección (eso lo maneja `TarjetaDeRival` vía `onCampo`).
+ * selección (eso lo maneja quien la usa: `ListaDeJugadores`, o `TarjetaDeRival` en «Editar Skins»).
  */
 export function usePlayerSearch(query: string) {
   const [results, setResults] = useState<SearchResult[]>([])
