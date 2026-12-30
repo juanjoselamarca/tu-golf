@@ -231,7 +231,8 @@ export default function PlanesPage() {
             <div
               style={{
                 position: 'absolute',
-                top: 3,
+                top: '50%',
+                transform: 'translateY(-50%)',
                 left: yearly ? 25 : 3,
                 width: 20,
                 height: 20,
