@@ -29,6 +29,7 @@ import {
 } from './equipos-del-formulario'
 import { nombreDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
 import { fechaLocal } from './fecha-de-la-ronda'
+import type { NuevesRepetidos } from './useSetupDeCancha'
 
 /** El aviso único de "falta escribir un nombre" del asistente (formatos de equipo y Timba libre). */
 export function problemaPorNombresQueFaltan(cuantos: number): ProblemaDeLaRonda | null {
@@ -148,6 +149,9 @@ export function useFormularioDeRonda() {
 
   const [cancha, setCancha] = useState('')
   const [courseId, setCourseId] = useState<string | null>(null)
+  // Los nueves de la ronda que se precargó o repitió, amarrados a su cancha: el setup de esa cancha los usa al llegar
+  // en vez de los dos primeros del catálogo (`useSetupDeCancha`). Elegir otra cancha a mano los suelta.
+  const [nuevesRepetidos, setNuevesRepetidos] = useState<NuevesRepetidos | null>(null)
   const [tees, setTees] = useState('blanco')
   const [fecha, setFecha] = useState(() => fechaLocal(new Date()))
 
@@ -355,6 +359,7 @@ export function useFormularioDeRonda() {
   const precargarUltimaRonda = (r: RondaReciente) => {
     setCancha(r.course_name)
     setCourseId(r.course_id)
+    setNuevesRepetidos(r.course_id ? { courseId: r.course_id, recorridos: r.recorridos } : null)
     setTees(r.tees)
     elegirHoyos(r.holes === 9 ? 9 : 18)
     if (r.holes === 9) setMitad(r.hoyo_inicio === 10 ? 'back' : 'front')
@@ -366,11 +371,13 @@ export function useFormularioDeRonda() {
   const elegirCancha = (nueva: { id: string | null; nombre: string }) => {
     setCancha(nueva.nombre)
     setCourseId(nueva.id)
+    setNuevesRepetidos(null)
   }
 
   const limpiarCancha = () => {
     setCancha('')
     setCourseId(null)
+    setNuevesRepetidos(null)
   }
 
   /**
@@ -409,6 +416,7 @@ export function useFormularioDeRonda() {
   const repetirRonda = (r: RondaReciente) => {
     setCancha(r.course_name)
     setCourseId(r.course_id)
+    setNuevesRepetidos(r.course_id ? { courseId: r.course_id, recorridos: r.recorridos } : null)
     setTees(r.tees)
     elegirHoyos(r.holes === 9 ? 9 : 18)
     // Timba libre y Skins no son formatos del formulario (su juego se arma de nuevo): se repite la ronda individual base.
@@ -442,7 +450,7 @@ export function useFormularioDeRonda() {
   const filasSinNombre = rivalesEnJuego.length - rivalesConNombre.length
 
   return {
-    cancha, courseId, elegirCancha, limpiarCancha,
+    cancha, courseId, elegirCancha, limpiarCancha, nuevesRepetidos,
     tees, setTees,
     fecha, setFecha,
     formato, elegirFormato, esFormatoDeEquipo,

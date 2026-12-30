@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { captureError } from '@/lib/error-tracking'
 import {
   fetchSetupDeCancha,
@@ -8,8 +8,16 @@ import {
   type SetupDeCancha,
 } from '@/lib/data/ronda-libre-nueva'
 
+/** Los nueves de una ronda repetida o precargada, para la cancha en que se jugó. */
+export interface NuevesRepetidos {
+  courseId: string
+  recorridos: string[]
+}
+
 interface Args {
   courseId: string | null
+  /** Si son de esta cancha, se eligen al llegar en vez de los dos primeros del catálogo. */
+  nuevesRepetidos?: NuevesRepetidos | null
 }
 
 export interface EstadoDeCancha extends SetupDeCancha {
@@ -41,8 +49,11 @@ interface Cargado {
  * pisaría antes de que llegue la buena. Limpiar en el efecto no alcanza: los
  * demás efectos de ese mismo render ya leyeron el valor viejo.
  */
-export function useSetupDeCancha({ courseId }: Args): EstadoDeCancha {
+export function useSetupDeCancha({ courseId, nuevesRepetidos = null }: Args): EstadoDeCancha {
   const [cargado, setCargado] = useState<Cargado | null>(null)
+  // Leído al llegar la cancha, no como dependencia: cambiarlo no vuelve a pedir la cancha.
+  const repetidos = useRef(nuevesRepetidos)
+  repetidos.current = nuevesRepetidos
   const [recorridosElegidos, setRecorridosElegidos] = useState<string[]>([])
   const [intento, setIntento] = useState(0)
 
@@ -54,12 +65,7 @@ export function useSetupDeCancha({ courseId }: Args): EstadoDeCancha {
       .then(nuevo => {
         if (cancelado) return
         setCargado({ courseId, setup: nuevo, error: false })
-        // Por defecto se juegan los dos primeros recorridos: son los 18 hoyos
-        // más comunes de la cancha y dejan al usuario con una ronda válida sin
-        // tener que elegir. Con menos de dos no hay combinación posible.
-        setRecorridosElegidos(
-          nuevo.loops.length >= 2 ? nuevo.loops.slice(0, 2).map(l => l.recorrido) : [],
-        )
+        setRecorridosElegidos(nuevesAlLlegar(nuevo.loops.map(l => l.recorrido), courseId, repetidos.current))
       })
       .catch(err => {
         if (cancelado) return
@@ -85,4 +91,17 @@ export function useSetupDeCancha({ courseId }: Args): EstadoDeCancha {
     error: vigente && cargado.error,
     reintentar,
   }
+}
+
+/**
+ * Los nueves que quedan elegidos al llegar una cancha. Si es la de una ronda repetida, los de esa ronda (los que la
+ * cancha todavía tiene, en su orden; sin repetir). Si no, o si ya no queda ninguno, los dos primeros del catálogo: son
+ * los 18 hoyos más comunes y dejan una ronda válida sin elegir. Con menos de dos recorridos no hay nada que elegir.
+ */
+export function nuevesAlLlegar(catalogo: string[], courseId: string, repetidos: NuevesRepetidos | null): string[] {
+  if (catalogo.length < 2) return []
+  const deLaRonda = repetidos?.courseId === courseId
+    ? repetidos.recorridos.filter((r, i, todos) => catalogo.includes(r) && todos.indexOf(r) === i).slice(0, 2)
+    : []
+  return deLaRonda.length > 0 ? deLaRonda : catalogo.slice(0, 2)
 }

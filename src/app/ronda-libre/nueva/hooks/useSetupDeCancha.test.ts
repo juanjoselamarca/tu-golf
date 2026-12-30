@@ -10,7 +10,7 @@ vi.mock('@/lib/data/ronda-libre-nueva', async importOriginal => ({
 }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 
-import { useSetupDeCancha } from './useSetupDeCancha'
+import { nuevesAlLlegar, useSetupDeCancha } from './useSetupDeCancha'
 import { useTeesCoherentes } from './useTeesCoherentes'
 import type { RivalDelCreador } from './useFormularioDeRonda'
 
@@ -135,5 +135,38 @@ describe('repetir una ronda en otra cancha (useSetupDeCancha + useTeesCoherentes
     const antes = { tee: result.current.tee, rival: result.current.rivales[0].tees }
     await act(async () => {})
     expect({ tee: result.current.tee, rival: result.current.rivales[0].tees }).toEqual(antes)
+  })
+})
+
+describe('nuevesAlLlegar — repetir una ronda en una cancha de recorridos', () => {
+  const catalogo = ['Este', 'Norte', 'Sur']
+
+  it('sin ronda repetida, o de otra cancha: los dos primeros del catálogo', () => {
+    expect(nuevesAlLlegar(catalogo, 'c1', null)).toEqual(['Este', 'Norte'])
+    expect(nuevesAlLlegar(catalogo, 'c1', { courseId: 'c2', recorridos: ['Sur'] })).toEqual(['Este', 'Norte'])
+  })
+
+  it('la ronda repetida de esta cancha trae sus nueves, en su orden (un 9 en Sur no queda en Este)', () => {
+    expect(nuevesAlLlegar(catalogo, 'c1', { courseId: 'c1', recorridos: ['Sur'] })).toEqual(['Sur'])
+    expect(nuevesAlLlegar(catalogo, 'c1', { courseId: 'c1', recorridos: ['Sur', 'Este'] })).toEqual(['Sur', 'Este'])
+  })
+
+  it('nueves que la cancha ya no tiene o repetidos no pasan; si no queda ninguno, el catálogo', () => {
+    expect(nuevesAlLlegar(catalogo, 'c1', { courseId: 'c1', recorridos: ['Oeste', 'Sur', 'Sur'] })).toEqual(['Sur'])
+    expect(nuevesAlLlegar(catalogo, 'c1', { courseId: 'c1', recorridos: ['Oeste'] })).toEqual(['Este', 'Norte'])
+    expect(nuevesAlLlegar(catalogo, 'c1', { courseId: 'c1', recorridos: [] })).toEqual(['Este', 'Norte'])
+  })
+
+  it('con menos de dos recorridos no hay nada que elegir', () => {
+    expect(nuevesAlLlegar(['Único'], 'c1', { courseId: 'c1', recorridos: ['Único'] })).toEqual([])
+  })
+})
+
+describe('useSetupDeCancha — la ronda repetida elige sus nueves al llegar la cancha', () => {
+  it('9 hoyos en Sur: al cargar quedan [Sur], no los dos primeros', async () => {
+    fetchSetupDeCancha.mockResolvedValue(setupCon(['blanco_sur_este'], ['Este', 'Norte', 'Sur']))
+    const { result } = renderHook(() => useSetupDeCancha({ courseId: 'c1', nuevesRepetidos: { courseId: 'c1', recorridos: ['Sur'] } }))
+    await waitFor(() => expect(result.current.cargando).toBe(false))
+    expect(result.current.recorridosElegidos).toEqual(['Sur'])
   })
 })

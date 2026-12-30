@@ -104,6 +104,17 @@ describe('ListaDeJugadores', () => {
     expect(ultimoForm?.rivales[0]).toMatchObject({ nombre: 'Carla Soto', handicap: 18.2, tees: 'Blanco' })
   })
 
+  it('Esc cierra las sugerencias y seguir escribiendo las vuelve a abrir', () => {
+    render(<Lista />)
+    campo(2).focus()
+    fireEvent.focus(campo(2))
+    expect(screen.queryByRole('option', { name: /Carla Soto/ })).toBeTruthy()
+    fireEvent.keyDown(campo(2), { key: 'Escape' })
+    expect(screen.queryByRole('option', { name: /Carla Soto/ })).toBeNull()
+    fireEvent.change(campo(2), { target: { value: 'Ca' } })
+    expect(screen.queryByRole('option', { name: /Carla Soto/ })).toBeTruthy()
+  })
+
   it('con el campo vacío y enfocado se ofrecen los recordados; elegir uno trae su índice y su tee', () => {
     render(<Lista />)
     fireEvent.focus(campo(2))

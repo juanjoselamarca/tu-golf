@@ -318,7 +318,7 @@ function FilaDeRival(props: {
             enterKeyHint="done"
             placeholder={`Jugador ${props.numero}`}
             value={nombre}
-            onChange={e => { setActiva(null); onNombre(e.target.value) }}
+            onChange={e => { setActiva(null); setEnfocado(true); onNombre(e.target.value) }}
             onKeyDown={onTecla}
             onFocus={() => { recienElegida.current = false; setEnfocado(true) }}
             onBlur={() => {

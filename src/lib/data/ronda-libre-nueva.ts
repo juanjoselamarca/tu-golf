@@ -39,6 +39,8 @@ export interface RondaReciente {
   holes: number
   /** Hoyo de salida: en una ronda de 9 dice qué vuelta se jugó (1 = la primera, 10 = la segunda). */
   hoyo_inicio: number
+  /** Los nueves jugados, en orden, en una cancha de recorridos (27/36 hoyos); vacío en las demás. */
+  recorridos: string[]
   formato_juego: string | null
   modo_juego: string | null
   fecha: string
@@ -190,7 +192,7 @@ export async function fetchRondasRecientes(
   const supabase = createClient()
   const { data, error } = await supabase
     .from('rondas_libres')
-    .select('course_name, course_id, ficha:courses!rondas_libres_course_id_fkey(nombre, fedegolf_club_id), tees, holes, hoyo_inicio, formato_juego, modo_juego, reglas_juego, fecha, ronda_libre_jugadores(nombre, user_id, handicap, tees), ronda_equipos(nombre, handicap_origen)')
+    .select('course_name, course_id, ficha:courses!rondas_libres_course_id_fkey(nombre, fedegolf_club_id), tees, holes, hoyo_inicio, recorridos, formato_juego, modo_juego, reglas_juego, fecha, ronda_libre_jugadores(nombre, user_id, handicap, tees), ronda_equipos(nombre, handicap_origen)')
     .eq('creador_id', userId)
     .eq('estado', 'finalizada')
     .order('fecha', { ascending: false })
@@ -227,6 +229,7 @@ export async function fetchRondasRecientes(
     tees: sinRojoHeredado(r.tees) ?? TEE_SUGERIDO_POR_DEFECTO,
     holes: r.holes,
     hoyo_inicio: r.hoyo_inicio ?? 1,
+    recorridos: Array.isArray(r.recorridos) ? (r.recorridos as unknown[]).filter((x): x is string => typeof x === 'string') : [],
     formato_juego: r.formato_juego,
     modo_juego: r.modo_juego,
     fecha: r.fecha,

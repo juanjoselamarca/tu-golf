@@ -140,3 +140,19 @@ describe('fetchRondasRecientes — el club sale de la ficha, no del nombre guard
     }
   })
 })
+
+describe('fetchRondasRecientes — los nueves de una cancha de recorridos', () => {
+  const fila = (over: Record<string, unknown>) => ({
+    course_name: 'Brisas', course_id: 'c1', tees: 'blanco', holes: 9, hoyo_inicio: 1, modo_juego: 'gross',
+    fecha: '2026-11-20', ronda_libre_jugadores: [], ronda_equipos: [], ...over,
+  })
+
+  it('los pide y los trae en orden; sin recorridos (o algo ilegible) queda vacío', async () => {
+    respuesta.actual = {
+      data: [fila({ recorridos: ['Sur'] }), fila({ recorridos: ['Norte', 'Este'] }), fila({ recorridos: null }), fila({ recorridos: 'Sur' })],
+      error: null,
+    }
+    expect((await fetchRondasRecientes('u1')).map(r => r.recorridos)).toEqual([['Sur'], ['Norte', 'Este'], [], []])
+    expect(columnasPedidas.actual).toContain('recorridos')
+  })
+})

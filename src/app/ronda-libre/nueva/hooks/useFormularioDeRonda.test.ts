@@ -14,7 +14,7 @@ vi.mock('@/hooks/useAccesoNeto', () => ({
 import { ID_DEL_CREADOR, useFormularioDeRonda } from './useFormularioDeRonda'
 
 const rondaVieja = (over: Partial<RondaReciente> = {}): RondaReciente => ({
-  course_name: 'Club de Golf Los Leones', cancha: { club: 'C.G. Los Leones', recorrido: null }, course_id: null, tees: 'blanco', holes: 18, hoyo_inicio: 1,
+  course_name: 'Club de Golf Los Leones', cancha: { club: 'C.G. Los Leones', recorrido: null }, course_id: null, tees: 'blanco', holes: 18, hoyo_inicio: 1, recorridos: [],
   formato_juego: 'match_play', modo_juego: 'neto', fecha: '2026-09-01', equiposDeClub: null, skins: null, jugadores: [
     { nombre: 'Juanjo', handicap: 12.4, tees: null, esCreador: true, perfilId: null },
     { nombre: 'Nico', handicap: 8.1, tees: 'azul', esCreador: false, perfilId: null },
@@ -463,5 +463,19 @@ describe('useFormularioDeRonda — precargar la última ronda', () => {
     act(() => result.current.precargarUltimaRonda(rondaVieja()))
     expect(result.current.formato).toBe('match_play')
     expect(result.current.rivales.map(r => r.nombre)).toEqual([''])
+  })
+})
+
+describe('useFormularioDeRonda — los nueves de la ronda repetida', () => {
+  it('repetir o precargar los guarda con su cancha; elegir otra cancha a mano los suelta', () => {
+    const { result } = renderHook(() => useFormularioDeRonda())
+    act(() => result.current.repetirRonda(rondaVieja({ course_id: 'c1', holes: 9, recorridos: ['Sur'] })))
+    expect(result.current.nuevesRepetidos).toEqual({ courseId: 'c1', recorridos: ['Sur'] })
+    act(() => result.current.elegirCancha({ id: 'c2', nombre: 'Otra' }))
+    expect(result.current.nuevesRepetidos).toBeNull()
+    act(() => result.current.precargarUltimaRonda(rondaVieja({ course_id: 'c1', recorridos: ['Norte', 'Sur'] })))
+    expect(result.current.nuevesRepetidos).toEqual({ courseId: 'c1', recorridos: ['Norte', 'Sur'] })
+    act(() => result.current.limpiarCancha())
+    expect(result.current.nuevesRepetidos).toBeNull()
   })
 })
