@@ -365,10 +365,12 @@ export async function resolverHandicapsDelScorer(
 
 /**
  * Lo que el scorer sin sesión obtiene de la vista pública (`handicapsPublicosDelScorer`). `null`: todavía no se
- * puede (sin señal, 503, el servidor tampoco pudo armar el neto o la respuesta aún no trae a todos): bruto con aviso
- * y se relee.
+ * puede (sin señal, 503, el servidor tampoco pudo armar el neto): bruto con aviso y se relee. `NO_COINCIDE`: la
+ * respuesta es de otra versión de la ronda que la que tiene este teléfono (una de las dos está vieja): también bruto,
+ * y quien relee vuelve a leer la ronda antes de comparar de nuevo.
  */
-export type HandicapsPublicosDelScorer = { hcpMap: Record<string, number>; hcpAMostrar: HcpAMostrar } | null
+export const NO_COINCIDE = 'no-coincide' as const
+export type HandicapsPublicosDelScorer = { hcpMap: Record<string, number>; hcpAMostrar: HcpAMostrar } | typeof NO_COINCIDE | null
 
 /** Lo que entra al hándicap que puntúa (`courseHandicapsDeRonda`), de la ronda y de cada fila. */
 type InsumosDelHandicap = Pick<RondaLibre, 'course_id' | 'tees' | 'holes' | 'hoyo_inicio' | 'recorridos' | 'hcp_pct' | 'modo_juego' | 'formato_juego'> & {
@@ -397,7 +399,8 @@ export function mismosInsumosDelHandicap(local: InsumosDelHandicap, publica: Ins
  * Sin neto en la respuesta (`vista.soloBruto`: el servidor no lo pudo armar, o una respuesta de un deploy anterior aún
  * en el CDN): `null`, nunca 0 golpes. Tampoco se toma una respuesta armada con otros insumos que la ronda que este
  * teléfono acaba de leer (`mismosInsumosDelHandicap`): el CDN la guarda hasta ~40 s y el creador pudo corregir un
- * hándicap, un tee o el % en el tee del 1; el scorer la relee hasta que coincida (Fable PR2 P1).
+ * hándicap, un tee o el % en el tee del 1. Devuelve `NO_COINCIDE` y quien relee vuelve a leer también la ronda (la vieja
+ * puede ser la de este teléfono) hasta que coincidan (Fable PR2 P1 y v2).
  */
 export async function handicapsPublicosDelScorer(
   ronda: InsumosDelHandicap & Pick<RondaLibre, 'codigo' | 'modo_juego' | 'formato_juego' | 'ronda_libre_jugadores'>,
@@ -405,7 +408,7 @@ export async function handicapsPublicosDelScorer(
 ): Promise<HandicapsPublicosDelScorer> {
   const res = await cargar(ronda.codigo)
   if (res.status !== 'ok' || res.vista?.soloBruto) return null
-  if (!mismosInsumosDelHandicap(ronda, res.ronda)) return null
+  if (!mismosInsumosDelHandicap(ronda, res.ronda)) return NO_COINCIDE
   return {
     hcpMap: hcpQuePuntuaEnElScorer(ronda, res.courseHcpMap, new Set(res.sinIndice)),
     // `/live` leyó el perfil de todos: quien sigue en `sinIndice` no tiene índice.

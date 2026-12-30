@@ -16,6 +16,8 @@ import { faltaIndiceDePerfil } from '@/golf/ronda-libre/permisos'
 import {
   resolverHandicapsDelScorer,
   handicapsPublicosDelScorer,
+  fetchRondaLibreParaScorer,
+  NO_COINCIDE,
   esperaParaReleerLaEscala,
   type HandicapsPublicosDelScorer,
 } from '@/lib/data/ronda-libre-scorer'
@@ -94,7 +96,7 @@ export function useHandicapsDelScorer(): HandicapsDelScorerEstado {
     /** Ya se aplicaron los derivados de `/live`: mandan sobre lo local, también sobre una relectura de la escala. */
     let conPublicos = false
     const aplicarPublicos = (pub: HandicapsPublicosDelScorer): boolean => {
-      if (!pub) return false
+      if (!pub || pub === NO_COINCIDE) return false
       conPublicos = true
       setPlayerHcp(pub.hcpMap)
       setHcpAMostrar(() => pub.hcpAMostrar)
@@ -102,10 +104,25 @@ export function useHandicapsDelScorer(): HandicapsDelScorerEstado {
       return true
     }
 
-    /** Una lectura de `/live`: true si hay que volver a intentarlo. Lo que llega de una carga anulada no se aplica. */
+    /** La versión de la ronda contra la que se compara `/live`: la de la apertura, o la que se releyó después. */
+    let rondaVigente = r
+    /**
+     * Una lectura de `/live`: true si hay que volver a intentarlo. Lo que llega de una carga anulada no se aplica. Si
+     * `/live` es de otra versión de la ronda, la ronda se relee y se compara con esa (el creador pudo corregir algo
+     * después de abrir este scorer: sin releerla, ninguna respuesta coincidiría nunca; Fable PR2 v2 P2).
+     */
     const tomarPublicos = async (): Promise<boolean> => {
-      const pub = await handicapsPublicosDelScorer(r)
-      return vigente() && !aplicarPublicos(pub)
+      let pub = await handicapsPublicosDelScorer(rondaVigente)
+      if (!vigente()) return false
+      if (pub === NO_COINCIDE) {
+        const carga = await fetchRondaLibreParaScorer(createClient(), r.codigo)
+        if (!vigente()) return false
+        if (carga.estado !== 'ok') return true
+        rondaVigente = carga.ronda
+        pub = await handicapsPublicosDelScorer(rondaVigente)
+        if (!vigente()) return false
+      }
+      return !aplicarPublicos(pub)
     }
 
     // En paralelo: la lectura pública no suma su plazo al de abrir el scorer.

@@ -9,6 +9,7 @@ import { ESPERA_PUBLICOS_AL_ABRIR_MS, useHandicapsDelScorer } from './useHandica
 const m = vi.hoisted(() => ({
   local: vi.fn(),
   publicos: vi.fn(),
+  releerRonda: vi.fn(),
   /** Las `leer` de cada relectura armada, para dispararlas a mano. */
   relecturas: [] as Array<() => Promise<boolean>>,
 }))
@@ -16,6 +17,7 @@ vi.mock('@/lib/data/ronda-libre-scorer', async (orig) => ({
   ...(await orig<typeof import('@/lib/data/ronda-libre-scorer')>()),
   resolverHandicapsDelScorer: m.local,
   handicapsPublicosDelScorer: m.publicos,
+  fetchRondaLibreParaScorer: m.releerRonda,
 }))
 vi.mock('@/lib/red/relectura-con-espera', () => ({
   crearRelecturaConEspera: ({ leer }: { leer: () => Promise<boolean> }) => {
@@ -38,6 +40,7 @@ const publicos = { hcpMap: { p1: 9 }, hcpAMostrar: () => 10 }
 beforeEach(() => {
   m.local.mockReset()
   m.publicos.mockReset()
+  m.releerRonda.mockReset()
   m.relecturas = []
 })
 
@@ -84,6 +87,29 @@ describe('useHandicapsDelScorer', () => {
     expect(result.current.playerHcp).toEqual({ p1: 9 })
   })
 
+  // Fable PR2 v2 P2: comparar siempre contra la ronda de la apertura dejaba el scorer en bruto para siempre si el
+  // creador corregía algo después de abrirlo.
+  it('la ronda cambió después de abrir el scorer: se relee y `/live` se compara con la versión nueva', async () => {
+    m.local.mockResolvedValue(local(0))
+    m.publicos.mockResolvedValueOnce(null)
+    const { result } = renderHook(() => useHandicapsDelScorer())
+    await act(() => result.current.cargar(supabase, ronda(), 72, false))
+    expect(result.current.netoNoDisponible).toBe(true)
+    const nueva = { ...ronda(), hcp_pct: 90 } as unknown as RondaLibre
+    m.publicos.mockImplementation(async (r: RondaLibre) => (r === nueva ? publicos : 'no-coincide'))
+    m.releerRonda.mockResolvedValueOnce({ estado: 'sin_conexion' })
+    let otraVez = false
+    await act(async () => { otraVez = await m.relecturas[0]() })
+    expect(otraVez).toBe(true)
+    expect(result.current.netoNoDisponible).toBe(true)
+    m.releerRonda.mockResolvedValueOnce({ estado: 'ok', ronda: nueva })
+    await act(async () => { otraVez = await m.relecturas[0]() })
+    expect(otraVez).toBe(false)
+    expect(result.current.netoNoDisponible).toBe(false)
+    expect(result.current.playerHcp).toEqual({ p1: 9 })
+    // La vuelta siguiente ya compara con la nueva, sin releer la ronda.
+    expect(m.releerRonda).toHaveBeenCalledTimes(2)
+  })
   it('gross sin sesión: no hace falta ningún índice', async () => {
     m.local.mockResolvedValue(local(0))
     const { result } = renderHook(() => useHandicapsDelScorer())
