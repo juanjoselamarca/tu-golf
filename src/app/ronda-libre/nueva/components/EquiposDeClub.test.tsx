@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Scramble rápido en el asistente: «Con jugadores» | «Solo equipos» en el paso Jugadores y el resumen de Confirmar.
+// Scramble rápido en «Nueva ronda»: «Con jugadores» | «Solo equipos» (`SoloEquiposDeClub`) y el pie con el botón (`PieDeLaRonda`).
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'

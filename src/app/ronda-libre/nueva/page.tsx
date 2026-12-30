@@ -7,7 +7,7 @@ import { teesDeLosRecorridos } from '@/golf/courses/tees-de-recorridos'
 import { HCP_PCT_DEFAULT } from '@/golf/core/playing-handicap'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { admiteEquiposDeClub } from '@/golf/ronda-libre/equipos-de-club'
-import { esMultiRecorrido, formaDeLaRonda } from '@/golf/ronda-libre/forma-de-la-ronda'
+import { completarNueves, esMultiRecorrido, formaDeLaRonda, nuevesQueFaltan, recorridosDeLaRonda } from '@/golf/ronda-libre/forma-de-la-ronda'
 import { AvisoDeRepetir } from './components/AvisoDeRepetir'
 import { BotonReintentar } from './components/BotonReintentar'
 import { DiferenciaDeHandicap } from './components/DiferenciaDeHandicap'
@@ -25,7 +25,8 @@ import { SeccionHoyos } from './components/pantalla/SeccionHoyos'
 import { SeccionJuego } from './components/pantalla/SeccionJuego'
 import { SoloEquiposDeClub } from './components/pantalla/SoloEquiposDeClub'
 import { ParejasDeLaTimba } from './components/timba/ParejasDeLaTimba'
-import { conHcpAMano } from './hooks/hcp-a-mano'
+import { conHcpAMano, hcpManualDeLaRonda } from './hooks/hcp-a-mano'
+import type { ProblemaDeLaRonda } from '@/golf/ronda-libre/validar-nueva-ronda'
 import { jugadoresRecordados } from './hooks/sugerencias-de-jugador'
 import { textoDelCta } from './hooks/texto-del-cta'
 import { queSePrecarga } from './hooks/precarga-de-la-ronda'
@@ -55,13 +56,16 @@ export default function NuevaRondaLibrePage() {
   const permisoDeJuego = estadoDelPermiso === 'si'
   const timba = useTimbaDeLaRonda(permisoDeJuego)
   const setup = useSetupDeCancha({ courseId: form.courseId })
-  const tees = teesDeLosRecorridos(setup.tees, setup.recorridosElegidos)
+  // Los nueves que se juegan, en orden y cortados al botón 18 / 9: todo lo que sigue lee estos, no lo tocado.
+  const recorridos = recorridosDeLaRonda(setup.loops, setup.recorridosElegidos, form.hoyosElegidos)
+  const faltanNueves = nuevesQueFaltan(setup.loops, setup.recorridosElegidos, form.hoyosElegidos)
+  const tees = teesDeLosRecorridos(setup.tees, recorridos)
 
   // Sólo los rivales que van a la ronda: en "cada uno en su celular" los que el usuario haya escrito quedan guardados
   // pero no viajan ni se validan.
   useTeesCoherentes({
     tees: setup.tees,
-    recorridos: setup.recorridosElegidos,
+    recorridos,
     teeGlobal: form.tees,
     generoDelCreador: creador.genero,
     onTeeGlobal: form.setTees,
@@ -86,7 +90,7 @@ export default function NuevaRondaLibrePage() {
   // Forma de la ronda: una sola respuesta a "cuántos hoyos y desde cuál", para el HCP, el botón y el payload.
   const forma = formaDeLaRonda({
     loops: setup.loops,
-    loopsElegidos: setup.recorridosElegidos,
+    loopsElegidos: recorridos,
     hoyosElegidos: form.hoyosElegidos,
     mitad: form.mitad,
     shotgun: form.shotgun,
@@ -114,11 +118,12 @@ export default function NuevaRondaLibrePage() {
     parTotal: setup.details?.par_total ?? null,
     holes: forma.holes,
     hoyoInicio: forma.hoyoInicio,
-    recorridos: setup.recorridosElegidos,
+    recorridos,
     teesEnJuego: jugadoresBase.flatMap(j => (j.tees ? [j.tees] : [])),
   })
-  // «HCP a mano»: la única puerta del índice con que se juega. Todo lo que sigue lee estos jugadores.
-  const hcpAMano = conHcpAMano(jugadoresBase, form.hcpManualDe, handicap.indiceParaHcp)
+  // «HCP a mano»: la única puerta del índice con que se juega. Todo lo que sigue lee estos jugadores. Solo en neto:
+  // en gross no hay hándicap, y un HCP escrito antes de pasar a gross no puede cambiar el índice que se guarda.
+  const hcpAMano = conHcpAMano(jugadoresBase, hcpManualDeLaRonda(form.modo, form.hcpManualDe), handicap.indiceParaHcp)
   const jugadores = hcpAMano.jugadores
 
   // Skins: valida con el MISMO validador y el mismo contexto (CH y SI de la cancha) que la API.
@@ -126,7 +131,7 @@ export default function NuevaRondaLibrePage() {
     courseId: form.courseId,
     holes: forma.holes,
     hoyoInicio: forma.hoyoInicio,
-    recorridos: setup.recorridosElegidos,
+    recorridos,
     tees: form.tees,
     jugadores: jugadores.map(j => ({ nombre: j.nombre, indice: j.indice, tees: j.tees })),
     modo: form.modo,
@@ -172,7 +177,7 @@ export default function NuevaRondaLibrePage() {
     modo: form.modo,
     fecha: form.fecha,
     forma,
-    recorridos: setup.recorridosElegidos,
+    recorridos,
     llevaElScoreDelGrupo: form.llevaElScoreDelGrupo,
     timba: juegoTimba,
     skins: skins.paraEnviar,
@@ -181,7 +186,10 @@ export default function NuevaRondaLibrePage() {
     anotarDrivesEquiposDeClub: club.anotarDrivesParaEnviar,
     drivesMinimoEquiposDeClub: club.drivesMinimoParaEnviar,
   })
-  const problemaQueFrena = repetir.bloqueoDeCrear ?? problemaDelFormulario ?? hcpAMano.problema ?? problemaTimbaJugadores
+  const problemaDeNueves: ProblemaDeLaRonda | null = faltanNueves === 0 ? null : faltanNueves === 1
+    ? { titulo: 'Falta un nueve', detalle: 'Toca el otro nueve que juegan.' }
+    : { titulo: 'Faltan los nueves', detalle: 'Tócalos en el orden en que los juegan.' }
+  const problemaQueFrena = repetir.bloqueoDeCrear ?? problemaDeNueves ?? problemaDelFormulario ?? hcpAMano.problema ?? problemaTimbaJugadores
     ?? skins.problemaEnJugadores ?? problema
   const cta = textoDelCta({ hayCancha: !!form.cancha, creando, problema: problemaQueFrena, hoyoInicio: forma.hoyoInicio })
   const reintentar = problemaQueFrena != null && problemaQueFrena === hcpAMano.problema && hcpAMano.reintentable
@@ -215,7 +223,6 @@ export default function NuevaRondaLibrePage() {
   }
 
   const hayCancha = !!form.cancha
-  const hayGente = form.rivales.some(r => r.nombre.trim())
   // El tee del creador es el de la ronda: los que lo heredaban quedan con el que tenían (cada fila muestra el suyo y no
   // cambia porque se tocó otra).
   const cambiarTeeDelCreador = (tee: string) => {
@@ -267,7 +274,11 @@ export default function NuevaRondaLibrePage() {
               recorridosElegidos={setup.recorridosElegidos}
               onElegirRecorridos={setup.setRecorridosElegidos}
               hoyosElegidos={form.hoyosElegidos}
-              onElegirHoyos={form.elegirHoyos}
+              onElegirHoyos={n => {
+                // De 9 a 18 en una cancha de recorridos se suma el siguiente nueve: la ronda sigue lista sin otro toque.
+                if (n === 18 && esMultiRecorrido(setup.loops)) setup.setRecorridosElegidos(completarNueves(setup.loops, setup.recorridosElegidos))
+                form.elegirHoyos(n)
+              }}
               mitad={form.mitad}
               onElegirMitad={form.elegirMitad}
               holes={forma.holes}
@@ -353,7 +364,7 @@ export default function NuevaRondaLibrePage() {
                   <ParejasDeLaTimba timba={timba.timba} onTimba={timba.setTimba} jugadores={jugadoresDeLaTimba} holes={forma.holes} />
                 )}
 
-                {form.preguntaQuienAnota && hayGente && (
+                {form.preguntaQuienAnota && form.hayGente && (
                   <Seccion id="nueva-ronda-quien-anota" titulo="¿Quién anota?">
                     <OpcionesEnFila<'yo' | 'cada-uno'>
                       tituloId="nueva-ronda-quien-anota"

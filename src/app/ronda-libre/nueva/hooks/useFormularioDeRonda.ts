@@ -447,7 +447,7 @@ export function useFormularioDeRonda() {
     fecha, setFecha,
     formato, elegirFormato, esFormatoDeEquipo,
     modo, setModo, netoBloqueado,
-    llevaElScoreDelGrupo, preguntaQuienAnota, anotaPorTodos, elegirQuienAnota,
+    llevaElScoreDelGrupo, preguntaQuienAnota, anotaPorTodos, elegirQuienAnota, hayGente,
     rivales, rivalesEnJuego, rivalesConNombre, filasSinNombre, agregarRival, actualizarRival, quitarRival,
     problemaDelFormulario,
     repetirRonda,

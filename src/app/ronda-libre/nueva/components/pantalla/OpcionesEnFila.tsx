@@ -18,7 +18,8 @@ interface Props<T extends string> {
   /** Id del título del grupo (`aria-labelledby`). */
   tituloId: string
   opciones: ReadonlyArray<OpcionEnFila<T>>
-  valor: T | null
+  /** La elegida; un arreglo cuando se eligen varias (los nueves de una cancha de recorridos). */
+  valor: T | null | readonly T[]
   onElegir: (valor: T) => void
   onDeshabilitada?: (valor: T) => void
   /** Columnas fijas (las opciones de una fila miden lo mismo). Por defecto, una por opción. */
@@ -38,7 +39,7 @@ export function OpcionesEnFila<T extends string>({ tituloId, opciones, valor, on
       style={{ display: 'grid', gridTemplateColumns: `repeat(${columnas ?? opciones.length}, minmax(0, 1fr))`, gap: 8 }}
     >
       {opciones.map(o => {
-        const elegida = !o.deshabilitada && o.valor === valor
+        const elegida = !o.deshabilitada && (Array.isArray(valor) ? valor.includes(o.valor) : o.valor === valor)
         return (
           <button
             key={o.valor}

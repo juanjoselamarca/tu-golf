@@ -118,8 +118,10 @@ function Contenido(props: Props & { jugador: JugadorDeLaHoja }) {
 
   const elegirModoDelHcp = (mano: boolean) => {
     setAMano(mano)
-    // Volver al índice borra el HCP a mano: si quedara guardado, la ronda seguiría jugando con él.
-    if (!mano) props.onHcpManual(null)
+    // Volver al índice borra el HCP a mano: si quedara guardado, la ronda seguiría jugando con él. Volver a «HCP a
+    // mano» lo manda de nuevo: el campo conserva lo escrito y la ronda tiene que jugar con lo que se ve.
+    if (mano) onTextoHcp(textoHcp)
+    else props.onHcpManual(null)
   }
 
   return (
@@ -239,7 +241,8 @@ function Contenido(props: Props & { jugador: JugadorDeLaHoja }) {
           {datos && jugador.indice != null && (
             <>
               <span style={{ fontSize: 14, color: 'var(--text-2)', fontVariantNumeric: 'tabular-nums' }}>
-                {formatearIndice(jugador.indice)} × {numeroDeCarta(datos.slope)} ÷ 113 + ({numeroDeCarta(datos.courseRating)} − {numeroDeCarta(datos.par)})
+                {/* En la cuenta un plus resta: «+2.0» se escribe (−2.0), o la fórmula leída da otro número. */}
+                {jugador.indice < 0 ? `(−${formatearIndice(-jugador.indice)})` : formatearIndice(jugador.indice)} × {numeroDeCarta(datos.slope)} ÷ 113 + ({numeroDeCarta(datos.courseRating)} − {numeroDeCarta(datos.par)})
               </span>
               <span style={{ fontSize: 13, color: 'var(--text-3)' }}>
                 índice × slope ÷ 113 + (rating − par). Fórmula del WHS, con los datos de FedeGolf.

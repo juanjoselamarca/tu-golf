@@ -1,10 +1,9 @@
 import { describe, it, expect, vi } from 'vitest'
 import { useState } from 'react'
-import { render, screen, fireEvent, within, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, cleanup } from '@testing-library/react'
 import { ArmarSkins } from './ArmarSkins'
 import { MENSAJE_POZO_TOPE } from './PozoPorJugador'
-import { ResumenSkins } from './ResumenSkins'
-import { skinsPorDefecto, PROBLEMA_SKINS_CARGANDO } from '../../hooks/skins-del-formulario'
+import { skinsPorDefecto } from '../../hooks/skins-del-formulario'
 
 describe('ArmarSkins', () => {
   const armar = (over: Partial<Parameters<typeof ArmarSkins>[0]> = {}) => {
@@ -113,38 +112,5 @@ describe('ArmarSkins', () => {
   it('27 hoyos: lo dice en rojo, a la vista', () => {
     armar({ holes: 27 })
     expect(screen.getByRole('alert').textContent).toContain('Skins se juega en 18 o 9 hoyos')
-  })
-})
-
-describe('ResumenSkins', () => {
-  it('reglas y pozo total; un bloqueo se ve en grande', () => {
-    render(<ResumenSkins
-      skins={{ ...skinsPorDefecto(), pozoPorJugador: 10000 }} modo="neto" jugadores={4}
-      problema={{ titulo: 'Revisa el skins', detalle: 'Ross no tiene hándicap.' }}
-    />)
-    const t = document.body.textContent ?? ''
-    expect(t).toContain('Neto al 100 %')
-    expect(t).toContain('$10.000 · $40.000 en total')
-    expect(screen.getByRole('alert').textContent).toContain('Ross no tiene hándicap.')
-  })
-
-  it('lectura fallida: «Reintentar» (≥ 44 px) dentro del aviso, y lo llama', () => {
-    const onReintentar = vi.fn()
-    render(
-      <ResumenSkins
-        skins={skinsPorDefecto()} modo="neto" jugadores={2} onReintentar={onReintentar}
-        problema={{ titulo: 'Revisa el skins', detalle: 'Revisa tu señal e intenta de nuevo.', esError: true }}
-      />,
-    )
-    const boton = within(screen.getByRole('alert')).getByRole('button', { name: 'Reintentar' })
-    expect(parseInt(boton.style.minHeight, 10)).toBeGreaterThanOrEqual(44)
-    fireEvent.click(boton)
-    expect(onReintentar).toHaveBeenCalledTimes(1)
-  })
-
-  it('mientras calcula no muestra un bloqueo', () => {
-    render(<ResumenSkins skins={skinsPorDefecto()} modo="gross" jugadores={2} problema={PROBLEMA_SKINS_CARGANDO} />)
-    expect(screen.queryByRole('alert')).toBeNull()
-    expect(document.body.textContent).toContain('Sin plata')
   })
 })

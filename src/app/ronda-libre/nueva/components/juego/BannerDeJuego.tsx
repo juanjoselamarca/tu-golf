@@ -29,7 +29,7 @@ interface Props {
   children: ReactNode
 }
 
-/** Hoja informativa de un juego (lo que abre la "i" de `FilaJuegoConCandado`): cabecera común y el contenido del juego. */
+/** Hoja informativa de un juego (la abre `SeccionJuego` al tocar Timba o Skins): cabecera común y el contenido del juego. */
 export function BannerDeJuego({ abierto, onCerrar, titulo, subtitulo, proximamente, children }: Props) {
   return (
     <BottomSheet abierto={abierto} onCerrar={onCerrar} etiqueta={titulo}>

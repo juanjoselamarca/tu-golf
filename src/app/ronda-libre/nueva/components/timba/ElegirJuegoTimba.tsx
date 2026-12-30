@@ -50,7 +50,8 @@ export function ElegirJuegoTimba({ timba, onTimba, modo, holes }: Props) {
         <FraseDelJuego config={config} holes={holes} onConfig={cambiar} />
       </section>
 
-      <MasReglas resumen={esParejas ? 'ejemplo, puntos especiales, hándicap, parejas' : 'ejemplo, puntos especiales, hándicap'}>
+      {/* El hándicap de la Timba solo existe en neto: en gross ni se nombra (lo elegido queda por si vuelve a neto). */}
+      <MasReglas resumen={['ejemplo', 'puntos especiales', ...(modo === 'neto' ? ['hándicap'] : []), ...(esParejas ? ['parejas'] : [])].join(', ')}>
         <div style={{ background: colores.fondo, borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
           <span style={{ fontSize: '12px', fontWeight: 600, color: colores.texto2 }}>
             Ejemplo{modo === 'neto' ? ' (sin contar hándicap)' : ''}
@@ -74,16 +75,17 @@ export function ElegirJuegoTimba({ timba, onTimba, modo, holes }: Props) {
           />
         </section>
 
-        <Opciones
-          titulo="Hándicap en neto"
-          nota={modo === 'gross' ? 'Aplica solo si juegan neto.' : undefined}
-          valor={config.handicap}
-          opciones={[
-            { valor: 'diferencia_mas_bajo', etiqueta: 'Diferencia del más bajo' },
-            { valor: 'completo', etiqueta: 'Completo' },
-          ]}
-          onCambiar={h => cambiar({ ...config, handicap: h })}
-        />
+        {modo === 'neto' && (
+          <Opciones
+            titulo="Hándicap en neto"
+            valor={config.handicap}
+            opciones={[
+              { valor: 'diferencia_mas_bajo', etiqueta: 'Diferencia del más bajo' },
+              { valor: 'completo', etiqueta: 'Completo' },
+            ]}
+            onCambiar={h => cambiar({ ...config, handicap: h })}
+          />
+        )}
         {esParejas && (
           <Opciones
             titulo="Puntos de la pareja"

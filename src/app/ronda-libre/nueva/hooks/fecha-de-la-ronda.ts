@@ -1,3 +1,5 @@
+import { fechaCorta } from '@/lib/fecha-chile'
+
 /** Una fecha local como «2026-12-30» (no `toISOString`: en Chile, de noche, ya es mañana en UTC). */
 export function fechaLocal(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -17,9 +19,6 @@ export function fechasElegibles(hoy: Date): string[] {
   return fechas
 }
 
-const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
-const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic']
-
 function diasDesdeHoy(fecha: string, hoy: Date): number | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fecha)
   if (!m) return null
@@ -34,10 +33,7 @@ export function nombreDelDia(fecha: string, hoy: Date): string {
   if (dias === 0) return 'Hoy'
   if (dias === -1) return 'Ayer'
   if (dias === 1) return 'Mañana'
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(fecha)
-  if (!m) return fecha
-  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
-  return `${DIAS[d.getDay()]} ${d.getDate()} ${MESES[d.getMonth()]}`
+  return fechaCorta(fecha) ?? fecha
 }
 
 /** La línea de la fecha: «Se juega hoy», «Se juega mañana», «Se jugó ayer», «Se jugó el lun 28 dic». */

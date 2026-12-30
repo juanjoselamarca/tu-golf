@@ -106,16 +106,31 @@ describe('SeccionHoyos', () => {
     expect(screen.getByText('Salida simultánea · empiezan en el hoyo 7')).toBeTruthy()
   })
 
-  it('cancha de 27: solo combinaciones de dos recorridos, cada una con sus hoyos y su par', () => {
+  const loops27 = ['Este', 'Norte', 'Sur'].map(recorrido => ({ recorrido, holes: 9, par: 36 })) as never[]
+  const nueves = () => within(screen.getByRole('group', { name: 'Recorrido' })).getAllByRole('button')
+
+  it('cancha de 27 con 18 (boceto 14): primero 18 · 9, después los nueves en el orden en que se juegan', () => {
     const onElegirRecorridos = vi.fn()
-    const loops = ['Norte', 'Sur', 'Este'].map(recorrido => ({ recorrido, holes: 9, par: 36 })) as never[]
-    render(<SeccionHoyos {...base} esMultiRecorrido loops={loops} onElegirRecorridos={onElegirRecorridos} hoyosElegidos={18} onElegirHoyoDeSalida={vi.fn()} />)
-    const opciones = within(screen.getAllByRole('group')[0]).getAllByRole('button')
-    expect(opciones.map(o => o.textContent)).toEqual([
-      'Norte + Sur18 hoyos · par 72', 'Norte + Este18 hoyos · par 72', 'Sur + Este18 hoyos · par 72',
-    ])
-    fireEvent.click(opciones[2])
-    expect(onElegirRecorridos).toHaveBeenCalledWith(['Sur', 'Este'])
+    render(<SeccionHoyos {...base} esMultiRecorrido loops={loops27} recorridosElegidos={['Norte', 'Este']} onElegirRecorridos={onElegirRecorridos} hoyosElegidos={18} onElegirHoyoDeSalida={vi.fn()} />)
+    expect(screen.getByRole('button', { name: '18 hoyos' }).getAttribute('aria-pressed')).toBe('true')
+    // El orden lo da lo tocado, no el catálogo: Norte es el 1 al 9.
+    expect(nueves().map(o => o.textContent)).toEqual(['Este10 al 18', 'Norte1 al 9', 'Sur'])
+    expect(nueves().map(o => o.getAttribute('aria-pressed'))).toEqual(['true', 'true', 'false'])
+    expect(screen.getByText('Empiezan en el hoyo 1')).toBeTruthy()
+    fireEvent.click(nueves()[2])
+    expect(onElegirRecorridos).toHaveBeenCalledWith(['Norte', 'Sur'])
+  })
+
+  it('cancha de 27 con 9: un nueve, sin hoyos en la segunda línea ni salida simultánea', () => {
+    const onElegirRecorridos = vi.fn()
+    // Precargó dos nueves, pero con 9 hoyos se juega el primero.
+    render(<SeccionHoyos {...base} esMultiRecorrido loops={loops27} recorridosElegidos={['Sur', 'Este']} onElegirRecorridos={onElegirRecorridos} hoyosElegidos={9} holes={9} onElegirHoyoDeSalida={vi.fn()} />)
+    expect(nueves().map(o => o.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true'])
+    expect(nueves().map(o => o.textContent)).toEqual(['Este', 'Norte', 'Sur'])
+    expect(screen.queryByRole('button', { name: /salida simultánea/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^1ª vuelta/ })).toBeNull()
+    fireEvent.click(nueves()[1])
+    expect(onElegirRecorridos).toHaveBeenCalledWith(['Norte'])
   })
 })
 

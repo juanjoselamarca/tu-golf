@@ -29,8 +29,8 @@ const RECORDADA: SugerenciaDeJugador = {
 let ultimoForm: ReturnType<typeof useFormularioDeRonda> | null = null
 
 /** La lista con el hook real del formulario, como la arma la página. */
-function Lista({ modo = 'neto', hcpVisibleDe = (i: number | null | undefined) => (i == null ? null : Math.round(i)) }: {
-  modo?: ModoJuego; hcpVisibleDe?: (i: number | null | undefined, t: string | null | undefined) => number | null
+function Lista({ modo = 'neto', indiceDelCreador = 12.4, hcpVisibleDe = (i: number | null | undefined) => (i == null ? null : Math.round(i)) }: {
+  modo?: ModoJuego; indiceDelCreador?: number; hcpVisibleDe?: (i: number | null | undefined, t: string | null | undefined) => number | null
 }) {
   const form = useFormularioDeRonda()
   ultimoForm = form
@@ -41,7 +41,7 @@ function Lista({ modo = 'neto', hcpVisibleDe = (i: number | null | undefined) =>
       esFormatoDeEquipo={form.esFormatoDeEquipo}
       tees={TEES}
       teeGlobal="Azul"
-      creador={{ id: 'yo', nombre: 'Ana Pérez', indice: 12.4 }}
+      creador={{ id: 'yo', nombre: 'Ana Pérez', indice: indiceDelCreador }}
       rivales={form.rivales}
       equipos={form.equipos}
       ocultarRivales={false}
@@ -90,6 +90,18 @@ describe('ListaDeJugadores', () => {
     fireEvent.change(campo(2), { target: { value: '' } })
     fireEvent.blur(campo(2))
     expect(ultimoForm?.rivales).toHaveLength(0)
+  })
+
+  it('con teclado: ↓ marca la sugerencia sin sacar el foco del campo y Enter la elige', () => {
+    render(<Lista />)
+    campo(2).focus()
+    fireEvent.focus(campo(2))
+    fireEvent.keyDown(campo(2), { key: 'ArrowDown' })
+    const opcion = screen.getByRole('option', { name: /Carla Soto/ })
+    expect(campo(2).getAttribute('aria-activedescendant')).toBe(opcion.id)
+    expect(opcion.getAttribute('aria-selected')).toBe('true')
+    fireEvent.keyDown(campo(2), { key: 'Enter' })
+    expect(ultimoForm?.rivales[0]).toMatchObject({ nombre: 'Carla Soto', handicap: 18.2, tees: 'Blanco' })
   })
 
   it('con el campo vacío y enfocado se ofrecen los recordados; elegir uno trae su índice y su tee', () => {
@@ -157,6 +169,17 @@ describe('ListaDeJugadores', () => {
     // Volver al índice borra el HCP a mano.
     fireEvent.click(within(hoja).getByRole('button', { name: 'Tu índice' }))
     expect(ultimoForm?.hcpManualDe(ID_DEL_CREADOR)).toBeNull()
+    // Volver a «HCP a mano»: el campo sigue diciendo 15 y la ronda vuelve a jugar con 15, no con el HCP del motor.
+    fireEvent.click(within(hoja).getByRole('button', { name: 'HCP a mano' }))
+    expect((within(hoja).getByLabelText('HCP en esta ronda') as HTMLInputElement).value).toBe('15')
+    expect(ultimoForm?.hcpManualDe(ID_DEL_CREADOR)).toBe(15)
+  })
+
+  it('con un índice plus, la fórmula lo escribe como lo que es en la cuenta: (−2.0)', () => {
+    render(<Lista indiceDelCreador={-2} />)
+    fireEvent.click(screen.getByRole('button', { name: /^HCP de Ana Pérez/ }))
+    const hoja = screen.getByRole('dialog', { name: 'Datos de Ana Pérez' })
+    expect(hoja.textContent).toContain('(−2.0) × 130 ÷ 113 + (72.1 − 72)')
   })
 
   it('gross: sin tee ni HCP en las filas; el lápiz del rival abre su teléfono y «Quitar»', () => {

@@ -1,6 +1,15 @@
 import { formatearHandicap } from '@/golf/handicap-index-range'
 import type { ProblemaDeLaRonda } from '@/golf/ronda-libre/validar-nueva-ronda'
 import type { IndiceParaHcp } from './useHandicapDeCancha'
+import type { ModoJuego } from '@/golf/core/rules'
+
+/**
+ * El HCP a mano que cuenta en la ronda: solo en neto. En gross no hay hándicap; lo escrito queda guardado en el
+ * formulario por si vuelve a neto, pero no cambia el índice que se guarda ni lo que leen el match, Skins o la Timba.
+ */
+export function hcpManualDeLaRonda(modo: ModoJuego, hcpManualDe: (id: string) => number | null): (id: string) => number | null {
+  return modo === 'neto' ? hcpManualDe : () => null
+}
 
 /**
  * «HCP a mano» (solo esta ronda): el creador escribe el HCP de un jugador y la ronda juega con el índice que, con su

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { conHcpAMano } from './hcp-a-mano'
+import { conHcpAMano, hcpManualDeLaRonda } from './hcp-a-mano'
 import type { IndiceParaHcp } from './useHandicapDeCancha'
 
 const juan = { id: 'c', nombre: 'Juan', indice: 12.4, tees: 'blanco' }
@@ -41,5 +41,17 @@ describe('conHcpAMano', () => {
   it('el HCP del creador también se puede poner a mano', () => {
     const r = conHcpAMano([juan], () => 20, () => ({ estado: 'listo', indice: 17.1 }))
     expect(r.jugadores[0]).toMatchObject({ indice: 17.1, hcpManual: 20 })
+  })
+})
+
+describe('hcpManualDeLaRonda', () => {
+  it('en gross el HCP escrito no cambia el índice que se guarda (ni se consulta la cancha)', () => {
+    const r = conHcpAMano([juan, diego], hcpManualDeLaRonda('gross', () => 20), () => { throw new Error('no se consulta') })
+    expect(r.jugadores.map(j => [j.indice, j.hcpManual])).toEqual([[12.4, null], [null, null]])
+    expect(r.problema).toBeNull()
+  })
+
+  it('en neto sí cuenta', () => {
+    expect(hcpManualDeLaRonda('neto', () => 20)('c')).toBe(20)
   })
 })

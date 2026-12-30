@@ -16,7 +16,8 @@ export function PieDeLaRonda({ cta, creando, onCrear, extra }: { cta: EstadoDelC
       // Sobre la barra inferior de la app, como el pie de «Crear torneo» (`DraftFooter`): con bottom 0 la barra lo
       // tapaba y el botón solo se veía al llegar al final. Sin barra, el safe-area lo saca de la zona del gesto.
       position: 'sticky', bottom: 'var(--bottom-nav-height)', zIndex: 5, margin: '0 -16px',
-      padding: '12px 16px max(12px, calc(12px + env(safe-area-inset-bottom, 0px) - var(--bottom-nav-height)))',
+      // Abajo, además, lo que sobresale el botón redondo de «Jugar»: tapaba la línea que explica por qué no se puede.
+      padding: '12px 16px max(calc(12px + var(--bottom-nav-overhang)), calc(12px + env(safe-area-inset-bottom, 0px) - var(--bottom-nav-height)))',
       background: 'var(--bg)', borderTop: '1px solid var(--border)',
       display: 'flex', flexDirection: 'column', gap: 6,
     }}>

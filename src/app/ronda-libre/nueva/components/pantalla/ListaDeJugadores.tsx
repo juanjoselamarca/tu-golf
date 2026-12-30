@@ -249,6 +249,24 @@ function FilaDeRival(props: {
         nombresEnLaRonda: props.nombresEnLaRonda, perfilesEnLaRonda: props.perfilesEnLaRonda,
       })
     : []
+  // Con teclado: ↑/↓ recorren las sugerencias sin sacar el foco del campo, Enter elige, Esc las cierra.
+  const [activa, setActiva] = useState<number | null>(null)
+  const idActiva = activa != null && activa < sugerencias.length ? `${idLista}-${activa}` : undefined
+  const onTecla = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (!sugerencias.length) return
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      const paso = e.key === 'ArrowDown' ? 1 : -1
+      setActiva(a => (a == null || a >= sugerencias.length ? (paso === 1 ? 0 : sugerencias.length - 1) : (a + paso + sugerencias.length) % sugerencias.length))
+    } else if (e.key === 'Enter' && idActiva) {
+      e.preventDefault()
+      vincular(sugerencias[activa as number])
+      setActiva(null)
+    } else if (e.key === 'Escape') {
+      setActiva(null)
+      setEnfocado(false)
+    }
+  }
   const parecida = !enfocado && !vinculado && rival && !searching ? cuentaQueCalza(nombre, cuentas, props.perfilesEnLaRonda) : null
   const preguntaSiEs = parecida && descartada !== parecida.id ? parecida : null
 
@@ -300,10 +318,12 @@ function FilaDeRival(props: {
             enterKeyHint="done"
             placeholder={`Jugador ${props.numero}`}
             value={nombre}
-            onChange={e => onNombre(e.target.value)}
+            onChange={e => { setActiva(null); onNombre(e.target.value) }}
+            onKeyDown={onTecla}
             onFocus={() => { recienElegida.current = false; setEnfocado(true) }}
             onBlur={() => {
               setEnfocado(false)
+              setActiva(null)
               const elegida = recienElegida.current
               recienElegida.current = false
               if (!elegida && rival && !rival.nombre.trim()) props.onVaciar?.()
@@ -311,6 +331,7 @@ function FilaDeRival(props: {
             role="combobox"
             aria-expanded={sugerencias.length > 0}
             aria-controls={idLista}
+            aria-activedescendant={idActiva}
             aria-autocomplete="list"
             style={campoDeNombre}
           />
@@ -321,17 +342,19 @@ function FilaDeRival(props: {
       debajo={
         <>
           <ul id={idLista} role="listbox" aria-label="Sugerencias" style={{ margin: 0, padding: 0, listStyle: 'none', display: sugerencias.length ? 'block' : 'none' }}>
-            {sugerencias.map(s => (
+            {sugerencias.map((s, i) => (
               <li key={s.clave} role="presentation">
                 <button
+                  id={`${idLista}-${i}`}
                   type="button"
                   role="option"
-                  aria-selected={false}
+                  aria-selected={`${idLista}-${i}` === idActiva}
                   {...sinRobarElFoco}
                   onClick={() => { vincular(s); (document.activeElement as HTMLElement | null)?.blur() }}
                   style={{
                     appearance: 'none', width: '100%', minHeight: 52, padding: '6px 0 6px 50px', textAlign: 'left',
-                    border: 'none', borderTop: '1px solid var(--border)', background: 'transparent', cursor: 'pointer',
+                    border: 'none', borderTop: '1px solid var(--border)', cursor: 'pointer',
+                    background: `${idLista}-${i}` === idActiva ? 'var(--bg-surface)' : 'transparent',
                     fontFamily: 'inherit', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 2,
                   }}
                 >

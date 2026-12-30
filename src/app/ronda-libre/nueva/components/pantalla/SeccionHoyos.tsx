@@ -2,9 +2,9 @@
 
 import { useState } from 'react'
 import { BottomSheet } from '@/components/ui/BottomSheet'
-import { botonDeOroStyle, opcionSueltaStyle } from '@/app/organizador/nuevo/pasos/estilos'
+import { botonDeOroStyle, opcionSueltaStyle, tituloDeGrupoStyle } from '@/app/organizador/nuevo/pasos/estilos'
 import type { CourseLoop } from '@/lib/data/ronda-libre-nueva'
-import type { MitadDeCancha } from '@/golf/ronda-libre/forma-de-la-ronda'
+import { recorridosDeLaRonda, tocarNueve, type MitadDeCancha } from '@/golf/ronda-libre/forma-de-la-ronda'
 import { OpcionesEnFila } from './OpcionesEnFila'
 import { LineaConCambiar, Seccion } from './Seccion'
 
@@ -24,71 +24,61 @@ interface Props {
 }
 
 /**
- * Clave de una combinación de recorridos: en minúscula y ordenados, para que «Sur + Norte» y «Norte + Sur» sean la
- * misma. Solo compara; el tee de la combinación lo busca `teeEsDeLosRecorridos`.
+ * La segunda línea de cada nueve con 18 hoyos: qué hoyos de la ronda es («1 al 9», «10 al 18»), según el orden en
+ * que se tocaron. Sin línea mientras no está elegido, y con 9 hoyos (es el único).
  */
-function claveDe(recorridos: string[]): string {
-  return recorridos.map(r => r.toLowerCase()).sort().join('_')
-}
-
-/** Las combinaciones de dos recorridos de una cancha de 27 o 36 hoyos, en el orden del catálogo. */
-export function combinacionesDeRecorridos(loops: CourseLoop[]) {
-  const combos: { recorridos: string[]; holes: number; par: number; clave: string }[] = []
-  for (let i = 0; i < loops.length; i++) {
-    for (let j = i + 1; j < loops.length; j++) {
-      const recorridos = [loops[i].recorrido, loops[j].recorrido]
-      combos.push({ recorridos, holes: loops[i].holes + loops[j].holes, par: loops[i].par + loops[j].par, clave: claveDe(recorridos) })
-    }
-  }
-  return combos
+function hoyosDelNueve(loops: CourseLoop[], elegidos: readonly string[], recorrido: string): string | undefined {
+  const idx = elegidos.indexOf(recorrido)
+  if (idx < 0) return undefined
+  const hoyosDe = (r: string) => loops.find(l => l.recorrido === r)?.holes ?? 9
+  const desde = elegidos.slice(0, idx).reduce((suma, r) => suma + hoyosDe(r), 0) + 1
+  return `${desde} al ${desde + hoyosDe(recorrido) - 1}`
 }
 
 /**
- * Cuántos hoyos y desde dónde. Cancha de 18: «18 · 9» y, con 9, la vuelta. Cancha de 27 o 36: la combinación de
- * recorridos (cada una ya son 18). La salida simultánea es una línea que casi nadie toca, solo con la ronda completa:
- * en 9, la vuelta elegida ya dice dónde se empieza.
+ * Cuántos hoyos y desde dónde (boceto 14). Primero «18 · 9», en todas las canchas. Cancha de 18: con 9, la vuelta.
+ * Cancha de 27 o 36: «Recorrido» con sus nueves, que se tocan en el orden en que se juegan (dos para 18, uno para 9).
+ * La salida simultánea es una línea que casi nadie toca, solo con 18: en 9, la vuelta o el nueve ya dicen dónde se
+ * empieza.
  */
 export function SeccionHoyos(p: Props) {
   const [eligiendoSalida, setEligiendoSalida] = useState(false)
-  const conSalida = p.esMultiRecorrido || p.hoyosElegidos === 18
+  const conSalida = p.hoyosElegidos === 18
+  const elegidos = recorridosDeLaRonda(p.loops, p.recorridosElegidos, p.hoyosElegidos)
 
   return (
-    <Seccion id="nueva-ronda-hoyos" titulo={p.esMultiRecorrido ? 'Recorrido' : 'Hoyos'}>
+    <Seccion id="nueva-ronda-hoyos" titulo="Hoyos">
+      <OpcionesEnFila
+        tituloId="nueva-ronda-hoyos"
+        opciones={[{ valor: '18', texto: '18 hoyos' }, { valor: '9', texto: '9 hoyos' }]}
+        valor={String(p.hoyosElegidos) as '18' | '9'}
+        onElegir={v => p.onElegirHoyos(v === '9' ? 9 : 18)}
+      />
       {p.esMultiRecorrido ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <h3 id="nueva-ronda-recorrido" style={{ ...tituloDeGrupoStyle, marginTop: 4 }}>Recorrido</h3>
+          <OpcionesEnFila
+            tituloId="nueva-ronda-recorrido"
+            columnas={Math.min(p.loops.length, 4)}
+            opciones={p.loops.map(l => ({
+              valor: l.recorrido,
+              texto: l.recorrido,
+              detalle: p.hoyosElegidos === 18 ? hoyosDelNueve(p.loops, elegidos, l.recorrido) : undefined,
+            }))}
+            valor={elegidos}
+            onElegir={r => p.onElegirRecorridos(tocarNueve(elegidos, r, p.hoyosElegidos))}
+          />
+        </div>
+      ) : p.hoyosElegidos === 9 && (
         <OpcionesEnFila
           tituloId="nueva-ronda-hoyos"
-          columnas={1}
-          opciones={combinacionesDeRecorridos(p.loops).map(c => ({
-            valor: c.clave,
-            texto: c.recorridos.join(' + '),
-            detalle: `${c.holes} hoyos · par ${c.par}`,
-          }))}
-          valor={p.recorridosElegidos.length === 2 ? claveDe(p.recorridosElegidos) : null}
-          onElegir={clave => {
-            const combo = combinacionesDeRecorridos(p.loops).find(c => c.clave === clave)
-            if (combo) p.onElegirRecorridos(combo.recorridos)
-          }}
+          opciones={[
+            { valor: 'front', texto: '1ª vuelta', detalle: '1 al 9' },
+            { valor: 'back', texto: '2ª vuelta', detalle: '10 al 18' },
+          ]}
+          valor={p.mitad}
+          onElegir={p.onElegirMitad}
         />
-      ) : (
-        <>
-          <OpcionesEnFila
-            tituloId="nueva-ronda-hoyos"
-            opciones={[{ valor: '18', texto: '18 hoyos' }, { valor: '9', texto: '9 hoyos' }]}
-            valor={String(p.hoyosElegidos) as '18' | '9'}
-            onElegir={v => p.onElegirHoyos(v === '9' ? 9 : 18)}
-          />
-          {p.hoyosElegidos === 9 && (
-            <OpcionesEnFila
-              tituloId="nueva-ronda-hoyos"
-              opciones={[
-                { valor: 'front', texto: '1ª vuelta', detalle: '1 al 9' },
-                { valor: 'back', texto: '2ª vuelta', detalle: '10 al 18' },
-              ]}
-              valor={p.mitad}
-              onElegir={p.onElegirMitad}
-            />
-          )}
-        </>
       )}
 
       {conSalida && (

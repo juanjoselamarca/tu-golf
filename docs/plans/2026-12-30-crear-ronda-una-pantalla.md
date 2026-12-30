@@ -92,7 +92,7 @@ Construido en `chore/ronda-libre-toques-claude`. Diferencias con el plan, decidi
   `ListaDeJugadores` + `FilaDeJugador` + `HojaDelHandicap`, `SeccionEquipos`, `LineaDeFecha`, `PieDeLaRonda`,
   `SoloEquiposDeClub`); `page.tsx` arma los hooks y las secciones, sin pantalla intermedia.
 - Se quedan `TarjetaDeRival` y `SelectorDeTeeDelJugador`: los usa «Editar Skins» de la ronda en juego.
-- «Tus últimas rondas» (repetir) se queda, bajo el buscador de la cancha: se leen 10 rondas para recordar
+- «Tus últimas rondas» (repetir) se queda, sobre el buscador de la cancha: se leen 10 rondas para recordar
   invitados y se muestran 3.
 - Abre con la última ronda (`queSePrecarga`): la ronda entera si la cancha recordada es la misma (o no hay), solo la
   cancha si la recordada es otra. Se decide cuando ya llegó todo lo del creador; mientras, la tarjeta del club se ve
@@ -101,3 +101,17 @@ Construido en `chore/ronda-libre-toques-claude`. Diferencias con el plan, decidi
 - Fecha = línea «Se juega hoy · Cambiar» con hoja de −7 a +1 días.
 - Toques medidos (e2e `crear-ronda-toques`, cuenta sin índice): A solo 9 → 3, B con tres amigos 15 → 6, C repetir
   8 → 5.
+
+Tras la primera vuelta de revisión (3 revisores Opus, noche del 30-dic):
+
+- Cancha de 27 o 36 vuelve al boceto 14: «18 · 9» siempre primero y «Recorrido» con los nueves, tocados en el orden
+  en que se juegan (el primero es el 1 al 9). La primera versión ofrecía pares sin orden y sin 9 hoyos.
+  Reglas en `src/golf/ronda-libre/forma-de-la-ronda.ts` (`recorridosDeLaRonda`, `tocarNueve`, `completarNueves`);
+  con un nueve pendiente la ronda no se crea («Falta un nueve»).
+- El HCP a mano cuenta solo en neto (`hcpManualDeLaRonda`). Volver a «HCP a mano» en la hoja vuelve a mandar lo escrito.
+- HCP a mano y WHS: el índice que lo produce se guarda como el declarado de la ronda, y el tope WHS usa el declarado
+  (`indiceParaTope`: «el que el jugador usó ese día»). Es la misma regla de antes, cuando el creador escribía su
+  índice a mano. Separar «HCP de juego» de «índice para el historial» pide una columna nueva: es decisión de producto.
+- La pantalla queda usable a los 5 s aunque una lectura no vuelva (`PLAZO_PARA_CARGAR_MS`).
+- El pie deja el espacio de lo que sobresale el botón «Jugar» de la barra (`--bottom-nav-overhang`, con canario).
+- Sugerencias de jugador con teclado (↑/↓/Enter/Esc, `aria-activedescendant`).

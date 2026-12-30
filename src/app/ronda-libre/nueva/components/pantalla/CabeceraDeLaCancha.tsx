@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import CourseSelector from '@/components/CourseSelector'
 import { EscudoDelClub } from '@/components/mi-golf/resumen/piezas'
-import { clubOficial, monogramaDelClub } from '@/golf/courses/club-oficial'
+import { clubOficial, monogramaDelClub, nombreConRecorrido } from '@/golf/courses/club-oficial'
 import { logoDelClub } from '@/golf/courses/logos-de-clubes'
 import type { RondaReciente } from '@/lib/data/ronda-libre-nueva'
 import type { EstadoDeCancha } from '../../hooks/useSetupDeCancha'
@@ -24,13 +24,14 @@ interface Props {
 
 /**
  * La cancha, arriba de todo: la tarjeta del club de «Crear torneo» (escudo, nombre oficial FedeGolf, «Cambiar»). Sin
- * cancha, o al tocar «Cambiar», «Tus últimas rondas» para repetir una y el buscador con el cursor.
+ * cancha, o al tocar «Cambiar», «Tus últimas rondas» para repetir una y el buscador (con el cursor solo tras «Cambiar»).
  */
 export function CabeceraDeLaCancha({ cancha, cargando, setup, onElegirCancha, rondasRecientes, onRepetir }: Props) {
   const [buscando, setBuscando] = useState(false)
   const abierto = buscando || !cancha
 
-  // Sin cancha (o al tocar «Cambiar»), el cursor queda en el buscador: escribir es lo único que falta.
+  // Al tocar «Cambiar», el cursor queda en el buscador: escribir es lo único que falta. Al abrir sin cancha no: en el
+  // celular el teclado taparía «Tus últimas rondas», que suele ser el toque más corto.
   useEffect(() => {
     if (!buscando) return
     document.querySelector<HTMLInputElement>('#nueva-ronda-cancha input[aria-label="Buscar cancha"]')?.focus({ preventScroll: true })
@@ -88,7 +89,8 @@ export function CabeceraDeLaCancha({ cancha, cargando, setup, onElegirCancha, ro
 function TarjetaDelClub({ nombre, onCambiar }: { nombre: string; onCambiar: () => void }) {
   // Nombre oficial FedeGolf del club (nunca recortado) y su escudo; sin logo cargado, el monograma.
   const club = clubOficial(nombre)
-  const titulo = club.recorrido ? `${club.nombre} · ${club.recorrido}` : club.nombre
+  // «Club (recorrido)», como en todo texto que lee un jugador (`nombreConRecorrido`).
+  const titulo = nombreConRecorrido(club.nombre, club.recorrido)
   return (
     <div data-testid="nueva-ronda-club" style={{
       display: 'flex', alignItems: 'center', gap: 12, minHeight: 64, padding: '8px 4px 8px 12px', borderRadius: 16,

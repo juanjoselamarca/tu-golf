@@ -19,6 +19,8 @@ const CLAVE_ULTIMA_CANCHA = 'gp_last_course'
  * vuelven a jugar quedaba fuera. «Repetir» muestra solo las primeras (`RONDAS_PARA_REPETIR`).
  */
 const RONDAS_PARA_RECORDAR = 10
+/** Lo máximo que la pantalla espera la sesión, el perfil y las rondas recientes antes de quedar usable. */
+export const PLAZO_PARA_CARGAR_MS = 5000
 
 export interface UltimaCancha {
   id: string
@@ -87,6 +89,9 @@ export function useCreadorDeRonda(): CreadorDeRonda {
 
   useEffect(() => {
     let cancelado = false
+    // Con mala señal en la cancha, una lectura puede no volver nunca: pasado el plazo la pantalla queda usable igual
+    // (se elige la cancha a mano). Lo que llegue después se muestra; solo la precarga de la última ronda no espera.
+    const plazo = setTimeout(() => { if (!cancelado) setCargado(true) }, PLAZO_PARA_CARGAR_MS)
 
     const cargar = async () => {
       const supabase = createClient()
@@ -152,7 +157,7 @@ export function useCreadorDeRonda(): CreadorDeRonda {
       if (!cancelado) setCargado(true)
     })
 
-    return () => { cancelado = true }
+    return () => { cancelado = true; clearTimeout(plazo) }
   }, [router])
 
   return { userId, nombre, indice, genero, setIndice, rondasRecientes, ultimaCancha, cargado }
