@@ -340,9 +340,8 @@ export default function PlanesPage() {
             ))}
           </ul>
 
-          {plan === 'gratis' && <PlanActual />}
-          {/* Mientras carga se reserva el alto del botón: la sección Pro no salta. */}
-          {plan === 'cargando' && <div style={{ height: 48, marginTop: 24 }} />}
+          {/* Sin botón se reserva su alto: la sección Pro no salta al resolverse el plan. */}
+          {plan === 'gratis' ? <PlanActual /> : <div style={{ height: 48, marginTop: 24 }} />}
         </section>
 
         {/* ── Hairline separator ── */}

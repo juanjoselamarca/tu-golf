@@ -7,7 +7,7 @@ const toast = vi.hoisted(() => ({ showError: vi.fn(), showWarning: vi.fn(), show
 const listar = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/useToast', () => ({ useToast: () => toast }))
 vi.mock('@/hooks/useConfirmModal', () => ({
-  useConfirmModal: () => ({ confirm: vi.fn(), pedirTexto: async () => '', modalProps: {} }),
+  useConfirmModal: () => ({ confirm: async () => true, pedirTexto: async () => '', modalProps: {} }),
 }))
 vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
@@ -42,6 +42,18 @@ describe('usePlayers · sin conexión', () => {
     expect(toast.showError).toHaveBeenCalledWith('Sin conexión', 'Revisa si Ana ya aparece inscrito antes de reintentar.')
     expect(alInscribir).not.toHaveBeenCalled()
     expect(hook.current.players).toEqual([{ id: 'p9' }])
+  })
+
+  it.each([
+    ['retirar (WD)', true, 'Revisa el estado de este jugador antes de reintentar.'],
+    ['eliminar la inscripción', false, 'Revisa si este jugador sigue inscrito antes de reintentar.'],
+  ])('%s: avisa, relee la lista y devuelve false', async (_n, enJuego, aviso) => {
+    const hook = montar()
+    let hecho: boolean | undefined
+    await act(async () => { hecho = await hook.current.withdrawPlayer('p1', enJuego) })
+    expect(hecho).toBe(false)
+    expect(toast.showError).toHaveBeenCalledWith('Sin conexión', aviso)
+    expect(listar).toHaveBeenCalledTimes(2)
   })
 
   it('descalificar: avisa y no dice que quedó hecho', async () => {

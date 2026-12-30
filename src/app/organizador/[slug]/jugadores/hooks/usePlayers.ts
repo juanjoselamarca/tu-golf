@@ -55,7 +55,7 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
       // Antes un error de lectura vaciaba la lista ("0 jugadores"). Se conserva
       // la última lista buena y se avisa.
       void captureError(err, { context: 'organizador-jugadores.listar', level: 'warning', meta: { tournamentId: tournament.id } })
-      showError('No se pudo actualizar', 'No pudimos recargar la lista de jugadores. Recarga la página.')
+      showError('No se pudo actualizar', 'No pudimos recargar la lista de jugadores. Recarga la página cuando tengas señal.')
     }
   }
 
@@ -207,7 +207,8 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
         })
       } catch (err) {
         void captureError(err, { context: 'organizador-jugadores.retirar', level: 'error', meta: { playerId } })
-        showError('Error', 'No se pudo retirar al jugador. Revisa tu conexión.')
+        showError('Sin conexión', `Revisa el estado de ${playerName} antes de reintentar.`)
+        await fetchPlayers()
         return false
       }
       const data = (await res.json().catch(() => ({}))) as RespuestaDelRetiro
@@ -224,7 +225,8 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
         res = await fetch(`/api/torneos/${tournament.slug}/players/${playerId}/inscripcion`, { method: 'DELETE' })
       } catch (err) {
         void captureError(err, { context: 'organizador-jugadores.eliminar', level: 'error', meta: { playerId } })
-        showError('Error', 'No se pudo eliminar la inscripción. Revisa tu conexión.')
+        showError('Sin conexión', `Revisa si ${playerName} sigue inscrito antes de reintentar.`)
+        await fetchPlayers()
         return false
       }
       const data = (await res.json().catch(() => ({}))) as { error?: string; llaveDesarmada?: boolean }
