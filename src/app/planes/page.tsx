@@ -5,6 +5,8 @@ import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { MasterCodeActivator } from '@/components/billing/MasterCodeActivator'
 import { addToast } from '@/hooks/useToast'
+import { useEntitlement } from '@/hooks/useEntitlement'
+import { esPlanPago } from '@/golf/billing/nombre-de-plan'
 import { destinoDeVolverDePlanes } from '@/lib/planes-url'
 import { FONT_SIZE } from '@/lib/font-size'
 
@@ -67,10 +69,47 @@ function VolverLink() {
   return <Link href={destinoDeVolverDePlanes(volver)} style={VOLVER_STYLE}>← Volver</Link>
 }
 
+/** Marca la tarjeta del plan que el usuario tiene hoy. */
+function PlanActual() {
+  return (
+    <button
+      disabled
+      style={{
+        width: '100%',
+        height: 48,
+        marginTop: 24,
+        borderRadius: 8,
+        border: '1px solid var(--surface-border-strong)',
+        background: 'transparent',
+        color: TEXT_SECONDARY,
+        fontFamily: DM_SANS,
+        fontSize: FONT_SIZE.body,
+        fontWeight: 400,
+        cursor: 'default',
+        letterSpacing: '0.01em',
+      }}
+    >
+      Plan actual
+    </button>
+  )
+}
+
+/**
+ * Qué tarjeta lleva «Plan actual»: la del plan REAL. Antes estaba fija en Gratis, también para quien ya era PRO.
+ * `null` = cargando o no se pudo leer: ninguna tarjeta lo afirma. Un plan pago cancelado o en pausa no da acceso
+ * (`allowed`), así que cuenta como Gratis.
+ */
+function usePlanActual(): 'gratis' | 'pago' | null {
+  const { tier, allowed } = useEntitlement('coach-plan')
+  if (tier === null) return null
+  return esPlanPago(tier) && allowed ? 'pago' : 'gratis'
+}
+
 /* ─── component ─── */
 
 export default function PlanesPage() {
   const [yearly, setYearly] = useState(true)
+  const plan = usePlanActual()
 
   return (
     <div
@@ -298,25 +337,7 @@ export default function PlanesPage() {
             ))}
           </ul>
 
-          <button
-            disabled
-            style={{
-              width: '100%',
-              height: 48,
-              marginTop: 24,
-              borderRadius: 8,
-              border: '1px solid var(--surface-border-strong)',
-              background: 'transparent',
-              color: TEXT_SECONDARY,
-              fontFamily: DM_SANS,
-              fontSize: FONT_SIZE.body,
-              fontWeight: 400,
-              cursor: 'default',
-              letterSpacing: '0.01em',
-            }}
-          >
-            Plan actual
-          </button>
+          {plan === 'gratis' && <PlanActual />}
         </section>
 
         {/* ── Hairline separator ── */}
@@ -425,37 +446,41 @@ export default function PlanesPage() {
             ))}
           </ul>
 
-          <button
-            onClick={() => addToast({ type: 'info', title: 'Próximamente', message: 'Estamos preparando el sistema de pagos. Te avisaremos cuando esté listo.' })}
-            style={{
-              width: '100%',
-              height: 52,
-              marginTop: 28,
-              borderRadius: 8,
-              border: 'none',
-              background: GOLD,
-              color: '#070d18',
-              fontFamily: DM_SANS,
-              fontSize: FONT_SIZE.body,
-              fontWeight: 500,
-              cursor: 'pointer',
-              letterSpacing: '0.01em',
-              minHeight: 52,
-            }}
-          >
-            Probar 14 días gratis
-          </button>
-          <p
-            style={{
-              fontSize: FONT_SIZE.caption,
-              color: TEXT_SECONDARY,
-              textAlign: 'center',
-              margin: 0,
-              marginTop: 12,
-            }}
-          >
-            Sin tarjeta · cancelas cuando quieras
-          </p>
+          {plan === 'pago' ? <PlanActual /> : (
+            <>
+              <button
+                onClick={() => addToast({ type: 'info', title: 'Próximamente', message: 'Estamos preparando el sistema de pagos. Te avisaremos cuando esté listo.' })}
+                style={{
+                  width: '100%',
+                  height: 52,
+                  marginTop: 28,
+                  borderRadius: 8,
+                  border: 'none',
+                  background: GOLD,
+                  color: '#070d18',
+                  fontFamily: DM_SANS,
+                  fontSize: FONT_SIZE.body,
+                  fontWeight: 500,
+                  cursor: 'pointer',
+                  letterSpacing: '0.01em',
+                  minHeight: 52,
+                }}
+              >
+                Probar 14 días gratis
+              </button>
+              <p
+                style={{
+                  fontSize: FONT_SIZE.caption,
+                  color: TEXT_SECONDARY,
+                  textAlign: 'center',
+                  margin: 0,
+                  marginTop: 12,
+                }}
+              >
+                Sin tarjeta · cancelas cuando quieras
+              </p>
+            </>
+          )}
         </section>
 
         {/* ── Founding Member ── */}
