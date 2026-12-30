@@ -31,7 +31,8 @@ function usePagina(inicial: { courseId: string | null; tee: string; rivalTee: st
   const [courseId, setCourseId] = useState(inicial.courseId)
   const [tee, setTee] = useState(inicial.tee)
   const [rivales, setRivales] = useState([rival(inicial.rivalTee)])
-  const setup = useSetupDeCancha({ courseId })
+  const [nuevesRepetidos, setNuevesRepetidos] = useState<{ courseId: string; recorridos: string[] } | null>(null)
+  const setup = useSetupDeCancha({ courseId, nuevesRepetidos, hoyos: 18 })
   const onTeeGlobal = vi.fn(setTee)
   useTeesCoherentes({
     tees: setup.tees,
@@ -48,7 +49,13 @@ function usePagina(inicial: { courseId: string | null; tee: string; rivalTee: st
     setTee(t)
     setRivales([rival(rivalTee)])
   }
-  return { setup, tee, rivales, repetir }
+  /** Repetir una ronda de la MISMA cancha (ya cargada): tee, rival y nueves en el mismo batch. */
+  const repetirAca = (t: string, rivalTee: string | null, recorridos: string[]) => {
+    setTee(t)
+    setRivales([rival(rivalTee)])
+    setNuevesRepetidos({ courseId: courseId ?? '', recorridos })
+  }
+  return { setup, tee, rivales, repetir, repetirAca }
 }
 
 beforeEach(() => fetchSetupDeCancha.mockReset())
@@ -166,7 +173,9 @@ describe('nuevesAlLlegar — repetir una ronda en una cancha de recorridos', () 
 describe('useSetupDeCancha — la ronda repetida elige sus nueves al llegar la cancha', () => {
   it('9 hoyos en Sur: al cargar quedan [Sur], no los dos primeros', async () => {
     fetchSetupDeCancha.mockResolvedValue(setupCon(['blanco_sur_este'], ['Este', 'Norte', 'Sur']))
-    const { result } = renderHook(() => useSetupDeCancha({ courseId: 'c1', nuevesRepetidos: { courseId: 'c1', recorridos: ['Sur'] }, hoyos: 9 }))
+    // Estable entre renders, como el estado del formulario: cada objeto nuevo es un «repetir» nuevo.
+    const sur = { courseId: 'c1', recorridos: ['Sur'] }
+    const { result } = renderHook(() => useSetupDeCancha({ courseId: 'c1', nuevesRepetidos: sur, hoyos: 9 }))
     await waitFor(() => expect(result.current.cargando).toBe(false))
     expect(result.current.recorridosElegidos).toEqual(['Sur'])
   })
@@ -196,8 +205,26 @@ describe('useSetupDeCancha — repetir en la cancha ya cargada y pasar a 18 ante
 
   it('una ronda de 9 repetida y el usuario ya en 18 cuando llega la cancha: se completa con el siguiente nueve', async () => {
     fetchSetupDeCancha.mockResolvedValue(setupCon(['blanco_sur_este'], ['Este', 'Norte', 'Sur']))
-    const { result } = renderHook(() => useSetupDeCancha({ courseId: 'c1', nuevesRepetidos: { courseId: 'c1', recorridos: ['Norte'] }, hoyos: 18 }))
+    // Estable entre renders, como el estado del formulario: cada objeto nuevo es un «repetir» nuevo.
+    const norte = { courseId: 'c1', recorridos: ['Norte'] }
+    const { result } = renderHook(() => useSetupDeCancha({ courseId: 'c1', nuevesRepetidos: norte, hoyos: 18 }))
     await waitFor(() => expect(result.current.cargando).toBe(false))
     expect(result.current.recorridosElegidos).toEqual(['Norte', 'Este'])
+  })
+})
+
+describe('repetir una ronda en la cancha ya cargada (useSetupDeCancha + useTeesCoherentes)', () => {
+  it('el tee de la ronda repetida no se corrige contra los nueves de antes (Norte-Este no tiene negro)', async () => {
+    fetchSetupDeCancha.mockResolvedValueOnce(
+      setupCon(['blanco_norte_este', 'negro_sur_oeste', 'blanco_sur_oeste', 'azul_sur_oeste'], ['Este', 'Norte', 'Oeste', 'Sur']),
+    )
+    const { result } = renderHook(() => usePagina({ courseId: 'A', tee: 'blanco_norte_este', rivalTee: null }))
+    await waitFor(() => expect(result.current.setup.recorridosElegidos).toEqual(['Este', 'Norte']))
+
+    act(() => result.current.repetirAca('negro_sur_oeste', 'azul_sur_oeste', ['Sur', 'Oeste']))
+    expect(result.current.setup.recorridosElegidos).toEqual(['Sur', 'Oeste'])
+    expect(result.current.tee).toBe('negro_sur_oeste')
+    expect(result.current.rivales[0].tees).toBe('azul_sur_oeste')
+    expect(fetchSetupDeCancha).toHaveBeenCalledTimes(1)
   })
 })

@@ -18,7 +18,8 @@ interface Args {
   courseId: string | null
   /**
    * Si son de esta cancha, se eligen al llegar en vez de los dos primeros del catálogo; si la cancha ya estaba
-   * cargada, al repetir (cada repetir trae un objeto nuevo).
+   * cargada, al repetir (cada repetir trae un objeto nuevo). Tiene que ser estable entre renders (estado del
+   * formulario, `useFormularioDeRonda`): un objeto nuevo en cada render sería un «repetir» en cada render.
    */
   nuevesRepetidos?: NuevesRepetidos | null
   /** Hoyos elegidos: con 18 y un solo nueve repetido, se completa con el siguiente. */
@@ -56,13 +57,14 @@ interface Cargado {
  */
 export function useSetupDeCancha({ courseId, nuevesRepetidos = null, hoyos = 18 }: Args): EstadoDeCancha {
   const [cargado, setCargado] = useState<Cargado | null>(null)
-  // Leídos al llegar la cancha, no como dependencia: cambiarlos no vuelve a pedir la cancha.
+  // Leídos al llegar la cancha (en el `.then`, siempre después de este efecto), no como dependencia: cambiarlos no
+  // vuelve a pedir la cancha.
   const repetidos = useRef(nuevesRepetidos)
-  repetidos.current = nuevesRepetidos
   const hoyosRef = useRef(hoyos)
-  hoyosRef.current = hoyos
-  // La ronda repetida cuyos nueves ya se aplicaron: se aplica una sola vez, después manda lo que toque el usuario.
-  const aplicados = useRef<NuevesRepetidos | null>(null)
+  useEffect(() => {
+    repetidos.current = nuevesRepetidos
+    hoyosRef.current = hoyos
+  }, [nuevesRepetidos, hoyos])
   const [recorridosElegidos, setRecorridosElegidos] = useState<string[]>([])
   const [intento, setIntento] = useState(0)
 
@@ -74,7 +76,6 @@ export function useSetupDeCancha({ courseId, nuevesRepetidos = null, hoyos = 18 
       .then(nuevo => {
         if (cancelado) return
         setCargado({ courseId, setup: nuevo, error: false })
-        aplicados.current = repetidos.current
         setRecorridosElegidos(nuevesAlLlegar(nuevo.loops.map(l => l.recorrido), courseId, repetidos.current, hoyosRef.current))
       })
       .catch(err => {
@@ -87,13 +88,19 @@ export function useSetupDeCancha({ courseId, nuevesRepetidos = null, hoyos = 18 
     return () => { cancelado = true }
   }, [courseId, intento])
 
-  // Repetir una ronda de la cancha que ya está cargada no vuelve a pedirla: sus nueves se aplican acá.
-  useEffect(() => {
-    if (!nuevesRepetidos || aplicados.current === nuevesRepetidos) return
-    if (!cargado || cargado.error || cargado.courseId !== courseId || nuevesRepetidos.courseId !== courseId) return
-    aplicados.current = nuevesRepetidos
-    setRecorridosElegidos(nuevesAlLlegar(cargado.setup.loops.map(l => l.recorrido), courseId, nuevesRepetidos, hoyosRef.current))
-  }, [nuevesRepetidos, cargado, courseId])
+  // Repetir una ronda de la cancha que ya está cargada no vuelve a pedirla: sus nueves se aplican acá, DURANTE el
+  // render (ajustar estado cuando cambia una prop) y no en un efecto. React vuelve a renderizar antes de correr los
+  // efectos, así que `useTeesCoherentes` nunca ve el tee de la ronda repetida junto a los nueves de antes: con un
+  // efecto, ese commit intermedio corregía el tee a otro color (blanco) y la ronda repetida quedaba con otro tee.
+  const [repetidosVistos, setRepetidosVistos] = useState(nuevesRepetidos)
+  if (nuevesRepetidos !== repetidosVistos) {
+    setRepetidosVistos(nuevesRepetidos)
+    const deEstaCancha = !!nuevesRepetidos && !!courseId && nuevesRepetidos.courseId === courseId
+    // Si la cancha todavía no llega, no se hace nada: el fetch los lee al llegar (`repetidos.current`).
+    if (deEstaCancha && cargado?.courseId === courseId && !cargado.error) {
+      setRecorridosElegidos(nuevesAlLlegar(cargado.setup.loops.map(l => l.recorrido), courseId, nuevesRepetidos, hoyos))
+    }
+  }
 
   const reintentar = useCallback(() => {
     setCargado(null)
