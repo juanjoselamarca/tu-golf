@@ -1,6 +1,7 @@
 'use client'
 
 import { colores } from './estilos'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /**
  * Aviso de «Repetir ronda» con un Skins: «Confirmando el Skins…» mientras llega el permiso, o que no se pudo
@@ -19,7 +20,7 @@ export function AvisoDeRepetir(props: {
 }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '0 0 16px' }}>
-      <p role="status" style={{ flex: 1, minWidth: 0, fontSize: '14px', lineHeight: 1.45, color: colores.texto2, margin: 0 }}>
+      <p role="status" style={{ flex: 1, minWidth: 0, fontSize: FONT_SIZE.small, lineHeight: 1.45, color: colores.texto2, margin: 0 }}>
         {props.texto}
       </p>
       {props.confirmando ? (
@@ -29,7 +30,7 @@ export function AvisoDeRepetir(props: {
           style={{
             minHeight: '44px', flexShrink: 0, padding: '0 14px', borderRadius: '10px',
             background: 'transparent', border: `1px solid ${colores.borde}`, color: colores.texto,
-            fontSize: '14px', fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap',
+            fontSize: FONT_SIZE.small, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap',
           }}
         >
           Cancelar el Skins
@@ -41,7 +42,7 @@ export function AvisoDeRepetir(props: {
           aria-label="Descartar aviso"
           style={{
             minWidth: '44px', minHeight: '44px', flexShrink: 0, display: 'grid', placeItems: 'center',
-            background: 'transparent', border: 'none', color: colores.texto2, fontSize: '18px', cursor: 'pointer',
+            background: 'transparent', border: 'none', color: colores.texto2, fontSize: FONT_SIZE.h2, cursor: 'pointer',
           }}
         >
           <span aria-hidden="true">✕</span>

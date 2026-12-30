@@ -4,6 +4,7 @@ import type { CSSProperties, ReactNode } from 'react'
 import { Pencil } from '@/components/icons'
 import { swatchDeTee } from '@/golf/courses/tee-colors'
 import { formatearHandicap } from '@/golf/handicap-index-range'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** Iniciales para el círculo de la fila («Ana Rojas» → «AR»); sin nombre, el número del jugador. */
 export function inicialesDe(nombre: string, numero: number): string {
@@ -20,9 +21,9 @@ export function Avatar({ texto, vacio = false }: { texto: string; vacio?: boolea
       style={{
         flex: 'none', width: 40, height: 40, borderRadius: '50%',
         display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-        fontSize: 14, fontWeight: 700, letterSpacing: 0.3,
+        fontSize: FONT_SIZE.small, fontWeight: 700, letterSpacing: 0.3,
         color: vacio ? 'var(--text-3)' : 'var(--brand-on-bg)',
-        background: vacio ? 'transparent' : 'rgba(196,153,42,0.12)',
+        background: vacio ? 'transparent' : 'var(--status-open-bg)',
         border: vacio ? '1px dashed var(--border-md)' : 'none',
       }}
     >
@@ -52,8 +53,8 @@ export function PildoraDeTee({ tee, nombre, onTocar, etiqueta }: {
       style={{
         ...botonSinEstilo,
         display: 'inline-flex', alignItems: 'center', gap: 6, minHeight: 44, padding: '0 10px',
-        borderRadius: 999, background: 'transparent', fontSize: 14, fontWeight: 600,
-        color: falta ? 'var(--error-fg)' : 'var(--text-2)',
+        borderRadius: 999, background: 'transparent', fontSize: FONT_SIZE.body, fontWeight: 600,
+        color: falta ? 'var(--error-fg)' : 'var(--text)',
         border: falta ? '1.5px solid var(--error-fg)' : '1px solid var(--border)',
       }}
     >
@@ -94,9 +95,9 @@ export function CajaDelHcp({ indice, hcp, aMano, onTocar, etiqueta }: {
         position: 'relative', width: 64, height: 48, borderRadius: 10,
         display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
         fontVariantNumeric: 'tabular-nums',
-        fontSize: sinIndice ? 13 : 18, fontWeight: sinIndice ? 600 : 700,
+        fontSize: sinIndice ? FONT_SIZE.caption : FONT_SIZE.h2, fontWeight: sinIndice ? 600 : 700,
         color: sinIndice ? 'var(--brand-on-bg)' : 'var(--text)',
-        background: aMano ? 'rgba(196,153,42,0.12)' : 'var(--bg-surface)',
+        background: aMano ? 'var(--status-open-bg)' : 'var(--bg-surface)',
         border: sinIndice ? '1.5px dashed var(--brand-gold)' : aMano ? '1.5px solid var(--brand)' : '1px solid var(--border-md)',
       }}
     >

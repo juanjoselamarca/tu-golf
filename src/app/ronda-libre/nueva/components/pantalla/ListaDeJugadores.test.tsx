@@ -30,8 +30,9 @@ const RECORDADA: SugerenciaDeJugador = {
 let ultimoForm: ReturnType<typeof useFormularioDeRonda> | null = null
 
 /** La lista con el hook real del formulario, como la arma la página. */
-function Lista({ modo = 'neto', indiceDelCreador = 12.4, hcpVisibleDe = (i: number | null | undefined) => (i == null ? null : Math.round(i)) }: {
-  modo?: ModoJuego; indiceDelCreador?: number; hcpVisibleDe?: (i: number | null | undefined, t: string | null | undefined) => number | null
+function Lista({ modo = 'neto', holes = 18, indiceDelCreador = 12.4, hcpVisibleDe = (i: number | null | undefined) => (i == null ? null : Math.round(i)) }: {
+  modo?: ModoJuego; holes?: number; indiceDelCreador?: number
+  hcpVisibleDe?: (i: number | null | undefined, t: string | null | undefined) => number | null
 }) {
   const form = useFormularioDeRonda()
   // En un efecto, no en el render: el test lee el último estado ya confirmado.
@@ -39,6 +40,7 @@ function Lista({ modo = 'neto', indiceDelCreador = 12.4, hcpVisibleDe = (i: numb
   return (
     <ListaDeJugadores
       modo={modo}
+      holes={holes}
       formato={form.formato}
       esFormatoDeEquipo={form.esFormatoDeEquipo}
       tees={TEES}
@@ -171,7 +173,7 @@ describe('ListaDeJugadores', () => {
     fireEvent.click(screen.getByRole('button', { name: /^HCP de Ana Pérez/ }))
     const hoja = screen.getByRole('dialog', { name: 'Datos de Ana Pérez' })
     expect(hoja.textContent).toContain('12.4 × 130 ÷ 113 + (72.1 − 72)')
-    expect(hoja.textContent).toContain('Fórmula del WHS, con los datos de FedeGolf.')
+    expect(hoja.textContent).toContain('Fórmula del WHS.')
     fireEvent.click(within(hoja).getByRole('button', { name: 'HCP a mano' }))
     fireEvent.change(within(hoja).getByLabelText('HCP en esta ronda'), { target: { value: '15' } })
     expect(ultimoForm?.hcpManualDe(ID_DEL_CREADOR)).toBe(15)
@@ -186,6 +188,38 @@ describe('ListaDeJugadores', () => {
     fireEvent.click(within(hoja).getByRole('button', { name: 'HCP a mano' }))
     expect((within(hoja).getByLabelText('HCP en esta ronda') as HTMLInputElement).value).toBe('15')
     expect(ultimoForm?.hcpManualDe(ID_DEL_CREADOR)).toBe(15)
+  })
+
+  it('en 9 hoyos la hoja dice que el HCP es a 18 y que se recibe la mitad', () => {
+    render(<Lista holes={9} />)
+    fireEvent.click(screen.getByRole('button', { name: /^HCP de Ana Pérez/ }))
+    const hoja = screen.getByRole('dialog', { name: 'Datos de Ana Pérez' })
+    expect(within(hoja).getByText('HCP a 18 hoyos')).toBeTruthy()
+    expect(hoja.textContent).toContain('En 9 hoyos recibe la mitad.')
+    fireEvent.click(within(hoja).getByRole('button', { name: 'HCP a mano' }))
+    expect(within(hoja).getByLabelText('HCP a 18 hoyos')).toBeTruthy()
+  })
+
+  it('«Listo» no cierra con un HCP a mano mal escrito: espera a que se corrija', () => {
+    render(<Lista />)
+    fireEvent.click(screen.getByRole('button', { name: /^HCP de Ana Pérez/ }))
+    const hoja = screen.getByRole('dialog', { name: 'Datos de Ana Pérez' })
+    fireEvent.click(within(hoja).getByRole('button', { name: 'HCP a mano' }))
+    fireEvent.change(within(hoja).getByLabelText('HCP en esta ronda'), { target: { value: '12.5' } })
+    expect((screen.getByRole('button', { name: 'Listo' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(within(hoja).getByLabelText('HCP en esta ronda'), { target: { value: '12' } })
+    expect((screen.getByRole('button', { name: 'Listo' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('«Sí, es él» con una cuenta sin índice no borra el índice ya escrito', () => {
+    busqueda.resultados = [{ id: 'p9', name: 'Pedro Lagos', indice: null, genero: 'M' }]
+    render(<Lista />)
+    campo(2).focus()
+    fireEvent.change(campo(2), { target: { value: 'pedro lagos' } })
+    act(() => { ultimoForm?.actualizarRival(0, 'handicap', 14.2) })
+    fireEvent.blur(campo(2))
+    fireEvent.click(screen.getByRole('button', { name: 'Sí, es él' }))
+    expect(ultimoForm?.rivales[0]).toMatchObject({ profileId: 'p9', tipo: 'cuenta', handicap: 14.2 })
   })
 
   it('con un índice plus, la fórmula lo escribe como lo que es en la cuenta: (−2.0)', () => {

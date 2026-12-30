@@ -27,11 +27,14 @@ import { Avatar, BotonEditar, CajaDelHcp, FilaDeJugador, inicialesDe, PildoraDeT
 import { HojaDelHandicap, type JugadorDeLaHoja } from './HojaDelHandicap'
 import { nombresDeTees } from './nombre-de-tee'
 import { botonDeTextoStyle, Seccion } from './Seccion'
+import { FONT_SIZE } from '@/lib/font-size'
 
 type CampoDeRival = <K extends keyof RivalDelCreador>(idx: number, campo: K, valor: RivalDelCreador[K]) => void
 
 interface Props {
   modo: ModoJuego
+  /** Hoyos de la ronda (la hoja del HCP dice «a 18 hoyos» en una de 9). */
+  holes: number
   formato: FormatoJuego
   esFormatoDeEquipo: boolean
   /** Los tees de los recorridos de la ronda. */
@@ -103,7 +106,7 @@ export function ListaDeJugadores(props: Props) {
           hcp={hcp}
           aMano={aMano}
           onTocar={abrir}
-          etiqueta={indice == null && !aMano ? `Agregar el índice de ${nombre}` : `HCP de ${nombre}: ${hcp == null ? 'sin dato' : formatearHandicap(hcp)}. Editar`}
+          etiqueta={indice == null && !aMano ? `Agregar el índice de ${nombre}` : `HCP de ${nombre}: ${hcp == null ? 'sin dato' : formatearHandicap(hcp)}${aMano ? ', a mano' : ''}. Editar`}
         />
       </>
     )
@@ -131,13 +134,13 @@ export function ListaDeJugadores(props: Props) {
     <Seccion
       id="nueva-ronda-jugadores"
       titulo="Jugadores"
-      accion={neto ? <span aria-hidden style={{ width: 64, textAlign: 'center', fontSize: 13, fontWeight: 600, color: 'var(--text-3)' }}>HCP</span> : undefined}
+      accion={neto ? <span aria-hidden style={{ width: 64, textAlign: 'center', fontSize: FONT_SIZE.caption, fontWeight: 600, color: 'var(--text-3)' }}>HCP</span> : undefined}
     >
       <ul style={{ margin: 0, padding: 0, borderTop: '1px solid var(--border)' }}>
         <FilaDeJugador
           avatar={<Avatar texto={inicialesDe(props.creador.nombre, 1)} />}
           nombre={
-            <span style={{ fontSize: 17, fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>
+            <span style={{ fontSize: FONT_SIZE.body, fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>
               {props.creador.nombre || 'Tú'} <span style={{ fontWeight: 400, color: 'var(--text-2)' }}>(tú)</span>
             </span>
           }
@@ -177,7 +180,7 @@ export function ListaDeJugadores(props: Props) {
       </ul>
 
       {props.ocultarRivales && (
-        <p style={{ margin: 0, fontSize: 14, lineHeight: 1.45, color: 'var(--text-2)' }}>
+        <p style={{ margin: 0, fontSize: FONT_SIZE.small, lineHeight: 1.45, color: 'var(--text-2)' }}>
           Otros jugadores pueden unirse compartiendo el enlace después de crear la ronda.
         </p>
       )}
@@ -187,6 +190,7 @@ export function ListaDeJugadores(props: Props) {
         onCerrar={() => setEditando(null)}
         jugador={jugadorEnLaHoja}
         modo={props.modo}
+        holes={props.holes}
         tees={props.tees}
         hcpVisibleDe={props.hcpVisibleDe}
         datosParaMostrar={props.datosParaMostrar}
@@ -208,7 +212,7 @@ export function ListaDeJugadores(props: Props) {
 
 const campoDeNombre: CSSProperties = {
   width: '100%', minHeight: 44, padding: '0 2px', border: 'none', outline: 'none', background: 'transparent',
-  fontFamily: 'inherit', fontSize: 17, fontWeight: 600, color: 'var(--text)',
+  fontFamily: 'inherit', fontSize: FONT_SIZE.body, fontWeight: 600, color: 'var(--text)',
 }
 
 const sinRobarElFoco = {
@@ -277,8 +281,9 @@ function FilaDeRival(props: {
       return
     }
     props.onCampo('nombre', s.nombre)
-    props.onCampo('handicap', s.indice)
-    props.onCampo('hcpManual', null)
+    // Vincular a la cuenta no borra lo ya escrito: el índice de la cuenta manda si lo tiene; si no, queda el que se
+    // escribió. Un HCP a mano es decisión del que crea la ronda y se respeta.
+    props.onCampo('handicap', s.indice ?? rival.handicap ?? null)
     if (s.tee) props.onCampo('tees', s.tee)
     props.onCampo('profileId', s.perfilId)
     props.onCampo('genero', s.genero)
@@ -335,7 +340,7 @@ function FilaDeRival(props: {
             aria-autocomplete="list"
             style={campoDeNombre}
           />
-          {vinculado && <span style={{ display: 'block', fontSize: 13, color: 'var(--text-2)' }}>Cuenta Golfers+</span>}
+          {vinculado && <span style={{ display: 'block', fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }}>Cuenta Golfers+</span>}
         </>
       }
       derecha={props.derecha}
@@ -358,23 +363,23 @@ function FilaDeRival(props: {
                     fontFamily: 'inherit', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 2,
                   }}
                 >
-                  <span style={{ fontSize: 16, fontWeight: 600, color: 'var(--text)' }}>{s.nombre}</span>
-                  {detalleDe(s) && <span style={{ fontSize: 13, color: 'var(--text-2)' }}>{detalleDe(s)}</span>}
+                  <span style={{ fontSize: FONT_SIZE.body, fontWeight: 600, color: 'var(--text)' }}>{s.nombre}</span>
+                  {detalleDe(s) && <span style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }}>{detalleDe(s)}</span>}
                 </button>
               </li>
             ))}
           </ul>
           {preguntaSiEs && (
             <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 4, padding: '0 0 8px 50px' }}>
-              <span style={{ fontSize: 14, color: 'var(--text-2)' }}>¿Es {preguntaSiEs.name}?</span>
+              <span style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>¿Es {preguntaSiEs.name}?</span>
               <button
                 type="button"
                 onClick={() => vincular({ nombre: preguntaSiEs.name, indice: preguntaSiEs.indice, tee: null, perfilId: preguntaSiEs.id, genero: preguntaSiEs.genero ?? null })}
-                style={{ ...botonDeTextoStyle, fontSize: 14 }}
+                style={{ ...botonDeTextoStyle, fontSize: FONT_SIZE.small }}
               >
                 {preguntaSiEs.genero === 'F' ? 'Sí, es ella' : 'Sí, es él'}
               </button>
-              <button type="button" onClick={() => setDescartada(preguntaSiEs.id)} style={{ ...botonDeTextoStyle, fontSize: 14, color: 'var(--text-2)' }}>
+              <button type="button" onClick={() => setDescartada(preguntaSiEs.id)} style={{ ...botonDeTextoStyle, fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>
                 No
               </button>
             </div>

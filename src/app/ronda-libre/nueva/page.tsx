@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { teesDeLosRecorridos } from '@/golf/courses/tees-de-recorridos'
+import { teeIgualODelMismoColor, teesDeLosRecorridos } from '@/golf/courses/tees-de-recorridos'
 import { HCP_PCT_DEFAULT } from '@/golf/core/playing-handicap'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { admiteEquiposDeClub } from '@/golf/ronda-libre/equipos-de-club'
@@ -32,6 +32,7 @@ import { textoDelCta } from './hooks/texto-del-cta'
 import { queSePrecarga } from './hooks/precarga-de-la-ronda'
 import { configParaEnviar } from './hooks/timba-del-formulario'
 import { useCreadorDeRonda, recordarUltimaCancha } from './hooks/useCreadorDeRonda'
+import { destinoAlCrear } from './hooks/destino-al-crear'
 import { useCrearRonda, jugadoresDeLaRonda } from './hooks/useCrearRonda'
 import { useEquiposDeClub } from './hooks/useEquiposDeClub'
 import { teeDelRival, useFormularioDeRonda } from './hooks/useFormularioDeRonda'
@@ -42,6 +43,7 @@ import { useSetupDeCancha } from './hooks/useSetupDeCancha'
 import { useSkinsDeLaRonda } from './hooks/useSkinsDeLaRonda'
 import { useTeesCoherentes } from './hooks/useTeesCoherentes'
 import { problemaDeLaTimbaEnJugadores, problemaParaCrearLaTimba, useTimbaDeLaRonda } from './hooks/useTimbaDeLaRonda'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /**
  * Nueva ronda, en una pantalla: cancha → hoyos → juego → hándicap → jugadores → «Ir al hoyo N». Todo viene elegido
@@ -196,10 +198,26 @@ export default function NuevaRondaLibrePage() {
     ? handicap.reintentarCarga
     : skins.reintentarSiMuestra(problemaQueFrena)
 
-  // «Ronda creada» abre desde arriba: sin esto heredaba el scroll de la pantalla y su título quedaba fuera de la vista.
+  const destino = creada
+    ? destinoAlCrear(creada.codigo, {
+        llevaElScoreDelGrupo: form.llevaElScoreDelGrupo, unCelularPorEquipo: club.unCelularPorEquipo, hayGente: form.hayGente,
+      })
+    : null
   useEffect(() => {
-    if (creada) window.scrollTo({ top: 0 })
+    if (!creada) return
+    // La cancha de la ronda creada es la que se recuerda: si no, una elegida a mano hace semanas le ganaría a la última
+    // ronda al abrir (`queSePrecarga`).
+    if (form.courseId) recordarUltimaCancha({ id: form.courseId, nombre: form.cancha })
+    // «Ir al hoyo N» lleva al hoyo; `replace`: «atrás» desde el scorer no vuelve a un formulario ya enviado.
+    if (destino) router.replace(destino)
+    // «Ronda creada» abre desde arriba: sin esto heredaba el scroll de la pantalla y su título quedaba fuera de la vista.
+    else window.scrollTo({ top: 0 })
+    // Una sola vez, al crear: `creada` no vuelve a cambiar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [creada])
+
+  // Mientras navega al scorer, nada: ni el formulario ya enviado ni «Ronda creada».
+  if (creada && destino) return null
 
   if (creada) {
     return (
@@ -240,10 +258,10 @@ export default function NuevaRondaLibrePage() {
     <div style={{ background: colores.fondo, flex: '1 0 auto', padding: '20px 16px 0' }}>
       <div style={{ maxWidth: 600, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 28 }}>
         <div>
-          <Link href="/dashboard" style={{ color: colores.texto2, fontSize: 14, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>
+          <Link href="/dashboard" style={{ color: colores.texto2, fontSize: FONT_SIZE.small, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>
             ← Dashboard
           </Link>
-          <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: 30, color: colores.texto, margin: '4px 0 0', fontWeight: 700 }}>
+          <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: FONT_SIZE.h1, color: colores.texto, margin: '4px 0 0', fontWeight: 700 }}>
             Nueva ronda
           </h1>
         </div>
@@ -319,6 +337,7 @@ export default function NuevaRondaLibrePage() {
               <>
                 <ListaDeJugadores
                   modo={form.modo}
+                  holes={forma.holes}
                   formato={form.formato}
                   esFormatoDeEquipo={form.esFormatoDeEquipo}
                   tees={tees}
@@ -327,7 +346,7 @@ export default function NuevaRondaLibrePage() {
                   rivales={form.rivales}
                   equipos={form.equipos}
                   ocultarRivales={form.preguntaQuienAnota && !form.anotaPorTodos}
-                  recordados={jugadoresRecordados(creador.rondasRecientes, t => tees.some(x => x.nombre.toLowerCase() === t.toLowerCase()))}
+                  recordados={jugadoresRecordados(creador.rondasRecientes, t => teeIgualODelMismoColor(tees.map(x => x.nombre), t))}
                   hcpManualDe={form.hcpManualDe}
                   onHcpManual={form.ponerHcpManual}
                   hcpVisibleDe={handicap.hcpVisibleDe}

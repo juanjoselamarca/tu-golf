@@ -7,6 +7,7 @@ import type { CourseLoop } from '@/lib/data/ronda-libre-nueva'
 import { recorridosDeLaRonda, tocarNueve, type MitadDeCancha } from '@/golf/ronda-libre/forma-de-la-ronda'
 import { OpcionesEnFila } from './OpcionesEnFila'
 import { LineaConCambiar, Seccion } from './Seccion'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   esMultiRecorrido: boolean
@@ -88,11 +89,11 @@ export function SeccionHoyos(p: Props) {
       )}
 
       <BottomSheet abierto={eligiendoSalida} onCerrar={() => setEligiendoSalida(false)} etiqueta="¿En qué hoyo empiezan?">
-        <h2 style={{ margin: '0 0 6px', fontSize: 20, fontWeight: 600, color: 'var(--text)' }}>¿En qué hoyo empiezan?</h2>
-        <p style={{ margin: '0 0 16px', fontSize: 15, color: 'var(--text-2)' }}>
+        <h2 style={{ margin: '0 0 6px', fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text)' }}>¿En qué hoyo empiezan?</h2>
+        <p style={{ margin: '0 0 16px', fontSize: FONT_SIZE.body, color: 'var(--text-2)' }}>
           Salida simultánea: cada grupo parte en un hoyo distinto.
         </p>
-        <div role="group" aria-label="Hoyo de salida" style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 8 }}>
+        <div role="group" aria-label="Hoyo de salida" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(48px, 1fr))', gap: 8 }}>
           {Array.from({ length: Math.max(p.holes, 1) }, (_, i) => i + 1).map(h => (
             <button
               key={h}

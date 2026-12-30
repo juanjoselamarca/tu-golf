@@ -10,6 +10,7 @@ import { nombreOJugadorN } from '@/lib/nombre-de-jugador'
 import { destinoParaMover } from '../../hooks/equipos-del-formulario'
 import { ID_DEL_CREADOR, type EquipoDeLaRonda, type RivalDelCreador } from '../../hooks/useFormularioDeRonda'
 import { LineaConCambiar, botonDeTextoStyle } from './Seccion'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   formato: FormatoJuego
@@ -57,7 +58,7 @@ export function SeccionEquipos(props: Props) {
         etiqueta="Equipos"
         pie={<button type="button" onClick={() => setAbierta(false)} style={botonDeOroStyle(true, false)}>Listo</button>}
       >
-        <h2 style={{ margin: '0 0 16px', fontSize: 20, fontWeight: 600, color: 'var(--text)' }}>Equipos</h2>
+        <h2 style={{ margin: '0 0 16px', fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text)' }}>Equipos</h2>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
           {props.equipos.map((equipo, equipoIdx) => (
             <section key={equipoIdx} aria-label={nombreVisibleDeEquipo(equipo.nombre, equipoIdx)} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -71,7 +72,7 @@ export function SeccionEquipos(props: Props) {
                   style={{ ...campoGrandeStyle, flex: 1, fontWeight: 600 }}
                 />
                 {equipoIdx > 0 && (
-                  <button type="button" onClick={() => props.onQuitarEquipo(equipoIdx)} style={{ ...botonDeTextoStyle, color: 'var(--error-fg)', fontSize: 15 }}>
+                  <button type="button" onClick={() => props.onQuitarEquipo(equipoIdx)} style={{ ...botonDeTextoStyle, color: 'var(--error-fg)', fontSize: FONT_SIZE.body }}>
                     Quitar
                   </button>
                 )}
@@ -85,9 +86,9 @@ export function SeccionEquipos(props: Props) {
                   : null
                 return (
                   <div key={id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 44 }}>
-                    <span style={{ fontSize: 16, color: 'var(--text)' }}>{nombreDe(id)}</span>
+                    <span style={{ fontSize: FONT_SIZE.body, color: 'var(--text)' }}>{nombreDe(id)}</span>
                     {texto && (
-                      <button type="button" onClick={() => props.onMoverAlEquipo(id)} style={{ ...botonDeTextoStyle, fontSize: 15 }}>
+                      <button type="button" onClick={() => props.onMoverAlEquipo(id)} style={{ ...botonDeTextoStyle, fontSize: FONT_SIZE.body }}>
                         {texto}
                       </button>
                     )}

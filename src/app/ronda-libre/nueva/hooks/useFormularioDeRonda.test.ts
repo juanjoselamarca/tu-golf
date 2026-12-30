@@ -450,6 +450,22 @@ describe('useFormularioDeRonda — precargar la última ronda', () => {
     expect(result.current.mitad).toBe('back')
   })
 
+  it('repetir una ronda de 9 por la segunda vuelta también vuelve a la segunda vuelta', () => {
+    const { result } = renderHook(() => useFormularioDeRonda())
+    act(() => result.current.repetirRonda(rondaVieja({ holes: 9, hoyo_inicio: 10, formato_juego: 'stroke_play' })))
+    expect(result.current.hoyosElegidos).toBe(9)
+    expect(result.current.mitad).toBe('back')
+  })
+
+  it('repetir no hereda la salida simultánea que estaba elegida en la pantalla', () => {
+    const { result } = renderHook(() => useFormularioDeRonda())
+    act(() => result.current.elegirHoyoDeSalida(7))
+    expect(result.current.hoyoShotgun).toBe(7)
+    act(() => result.current.repetirRonda(rondaVieja({ holes: 18, hoyo_inicio: 1, formato_juego: 'stroke_play' })))
+    expect(result.current.shotgun).toBe(false)
+    expect(result.current.hoyoShotgun).toBe(1)
+  })
+
   it('un Skins o una Timba no se precargan: queda la ronda individual', () => {
     for (const formato_juego of [FORMATO_SKINS, FORMATO_PERSONALIZADO]) {
       const { result } = renderHook(() => useFormularioDeRonda())

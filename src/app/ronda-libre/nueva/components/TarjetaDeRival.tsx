@@ -10,6 +10,7 @@ import { formatearHandicap, formatearIndice, MENSAJE_HANDICAP_OPCIONAL_NO_ES_NUM
 import { useCampoHandicap } from '@/hooks/useCampoHandicap'
 import { AvisoCampo } from '@/components/ui/AvisoCampo'
 import { ROTULO_INDICE } from '@/golf/core/indice-visible'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   rival: RivalDelCreador
@@ -80,7 +81,7 @@ export function TarjetaDeRival({ rival, indiceEnLista, numeroEnPantalla, tees, t
               }}
               style={{
                 flex: 1, padding: '10px 12px', borderRadius: '8px', minHeight: '44px',
-                fontSize: '13px', fontWeight: activo ? 600 : 400,
+                fontSize: FONT_SIZE.caption, fontWeight: activo ? 600 : 400,
                 background: activo ? 'rgba(196,153,42,0.15)' : 'transparent',
                 color: activo ? colores.oroTexto : colores.texto2,
                 border: `1px solid ${activo ? colores.oro : colores.borde}`,
@@ -114,7 +115,7 @@ export function TarjetaDeRival({ rival, indiceEnLista, numeroEnPantalla, tees, t
             style={{
               background: 'transparent', border: `1px solid ${colores.borde}`,
               color: colores.peligro, borderRadius: '10px', padding: '8px 12px',
-              cursor: 'pointer', flexShrink: 0, fontSize: '16px',
+              cursor: 'pointer', flexShrink: 0, fontSize: FONT_SIZE.body,
               minHeight: '44px', minWidth: '44px',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
             }}
@@ -137,12 +138,12 @@ export function TarjetaDeRival({ rival, indiceEnLista, numeroEnPantalla, tees, t
             }}
           >
             {searching && results.length === 0 && (
-              <div style={{ padding: '12px 14px', fontSize: '13px', color: colores.texto3 }}>
+              <div style={{ padding: '12px 14px', fontSize: FONT_SIZE.caption, color: colores.texto3 }}>
                 Buscando...
               </div>
             )}
             {!searching && results.length === 0 && (
-              <div style={{ padding: '12px 14px', fontSize: '13px', color: colores.texto3 }}>
+              <div style={{ padding: '12px 14px', fontSize: FONT_SIZE.caption, color: colores.texto3 }}>
                 Sin resultados
               </div>
             )}
@@ -157,7 +158,7 @@ export function TarjetaDeRival({ rival, indiceEnLista, numeroEnPantalla, tees, t
                   display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                   width: '100%', padding: '10px 14px', border: 'none',
                   background: 'transparent', cursor: 'pointer',
-                  fontSize: '14px', color: colores.texto, textAlign: 'left',
+                  fontSize: FONT_SIZE.small, color: colores.texto, textAlign: 'left',
                   borderBottom: `1px solid ${colores.borde}`,
                 }}
                 onMouseEnter={e => {
@@ -169,7 +170,7 @@ export function TarjetaDeRival({ rival, indiceEnLista, numeroEnPantalla, tees, t
               >
                 <span style={{ fontWeight: 500 }}>{profile.name}</span>
                 {profile.indice != null && (
-                  <span style={{ fontSize: '12px', color: colores.texto3, marginLeft: '8px', flexShrink: 0 }}>
+                  <span style={{ fontSize: FONT_SIZE.caption, color: colores.texto3, marginLeft: '8px', flexShrink: 0 }}>
                     {ROTULO_INDICE} {formatearIndice(profile.indice)}
                   </span>
                 )}
@@ -182,7 +183,7 @@ export function TarjetaDeRival({ rival, indiceEnLista, numeroEnPantalla, tees, t
         {rival.profileId && (
           <div style={{
             display: 'inline-flex', alignItems: 'center', gap: '6px',
-            fontSize: '11px', color: colores.ok, fontWeight: 500,
+            fontSize: FONT_SIZE.caption, color: colores.ok, fontWeight: 500,
             marginBottom: '4px',
           }}>
             <span>Vinculado a cuenta Golfers+</span>
@@ -192,7 +193,7 @@ export function TarjetaDeRival({ rival, indiceEnLista, numeroEnPantalla, tees, t
               aria-label="Desvincular perfil"
               style={{
                 background: 'transparent', border: 'none', color: colores.texto3,
-                cursor: 'pointer', fontSize: '16px', padding: 0,
+                cursor: 'pointer', fontSize: FONT_SIZE.body, padding: 0,
                 minWidth: '44px', minHeight: '44px', marginRight: '-12px',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
               }}
@@ -204,7 +205,7 @@ export function TarjetaDeRival({ rival, indiceEnLista, numeroEnPantalla, tees, t
       </div>
 
       <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-        <label htmlFor={idIndice} style={{ ...etiqueta, marginBottom: 0, fontSize: '12px', color: colores.texto3, flexShrink: 0 }}>
+        <label htmlFor={idIndice} style={{ ...etiqueta, marginBottom: 0, fontSize: FONT_SIZE.caption, color: colores.texto3, flexShrink: 0 }}>
           Índice
         </label>
         <input

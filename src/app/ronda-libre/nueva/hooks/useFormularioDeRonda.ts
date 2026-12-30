@@ -333,7 +333,7 @@ export function useFormularioDeRonda() {
   }
 
   /**
-   * "¿Quién anota?" en los formatos que lo preguntan. "Yo anoto por todos"
+   * "¿Quién anota?" en los formatos que lo preguntan. «Yo, por todos»
    * abre la primera tarjeta de rival; "cada uno en su celular" cierra las que
    * siguen en blanco y guarda las escritas por si vuelve a cambiar de idea.
    */
@@ -351,18 +351,28 @@ export function useFormularioDeRonda() {
     id === ID_DEL_CREADOR ? hcpManualCreador : (rivales.find(r => r.id === id)?.hcpManual ?? null)
 
   /**
+   * Lo que precargar y repetir traen igual de una ronda: cancha, nueves, tee, hoyos y la vuelta de un 9. La salida
+   * simultánea nunca viaja (vuelve al hoyo 1): una elegida antes en la pantalla no se cuela en la ronda repetida.
+   */
+  const traerCanchaYHoyos = (r: RondaReciente) => {
+    setCancha(r.course_name)
+    setCourseId(r.course_id)
+    setNuevesRepetidos(r.course_id ? { courseId: r.course_id, recorridos: r.recorridos } : null)
+    setTees(r.tees)
+    setHoyosElegidos(r.holes === 9 ? 9 : 18)
+    setMitad(r.holes === 9 && r.hoyo_inicio === 10 ? 'back' : 'front')
+    setShotgun(false)
+    setHoyoShotgun(1)
+  }
+
+  /**
    * Abre la pantalla con lo de la última ronda: cancha, tee, hoyos (y la vuelta), juego y hándicap. Sin la gente (19 %
    * repite grupo: aparecen como sugerencias al escribir) y sin juegos con plata (se arman de nuevo; repetir un Skins
    * entero sigue en «Repetir»). La salida simultánea nunca se precarga. Quien llama la aplica una sola vez y solo si
    * el usuario todavía no tocó nada.
    */
   const precargarUltimaRonda = (r: RondaReciente) => {
-    setCancha(r.course_name)
-    setCourseId(r.course_id)
-    setNuevesRepetidos(r.course_id ? { courseId: r.course_id, recorridos: r.recorridos } : null)
-    setTees(r.tees)
-    elegirHoyos(r.holes === 9 ? 9 : 18)
-    if (r.holes === 9) setMitad(r.hoyo_inicio === 10 ? 'back' : 'front')
+    traerCanchaYHoyos(r)
     if (r.modo_juego === 'gross' || r.modo_juego === 'neto') setModo(r.modo_juego)
     const formatoRepetido = esJuegoConPlata(r.formato_juego) ? 'stroke_play' : ((r.formato_juego as FormatoJuego) ?? 'stroke_play')
     acomodarAlFormato(formatoRepetido, rivales, formato)
@@ -414,11 +424,7 @@ export function useFormularioDeRonda() {
    * cambian ahí mismo.
    */
   const repetirRonda = (r: RondaReciente) => {
-    setCancha(r.course_name)
-    setCourseId(r.course_id)
-    setNuevesRepetidos(r.course_id ? { courseId: r.course_id, recorridos: r.recorridos } : null)
-    setTees(r.tees)
-    elegirHoyos(r.holes === 9 ? 9 : 18)
+    traerCanchaYHoyos(r)
     // Timba libre y Skins no son formatos del formulario (su juego se arma de nuevo): se repite la ronda individual base.
     const formatoRepetido = esJuegoConPlata(r.formato_juego) ? 'stroke_play' : ((r.formato_juego as FormatoJuego) ?? 'stroke_play')
     // Se guarda lo pedido; `modo` le aplica formato y plan (un Match Play

@@ -5,6 +5,7 @@ import { colorDeTee } from '@/golf/courses/tees-de-recorridos'
 import { nombreDeLaCarta, normalizeGender } from '@/golf/courses/gender-variant'
 import type { CourseTee } from '@/lib/data/ronda-libre-nueva'
 import { colores, input, inputQueBloquea } from './estilos'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   tees: CourseTee[]
@@ -43,7 +44,7 @@ export function SelectorDeTeeDelJugador({ tees, valor, onElegir, etiquetaAccesib
         ...input,
         minHeight: '44px',
         padding: '8px 10px',
-        fontSize: '16px',
+        fontSize: FONT_SIZE.body,
         cursor: 'pointer',
         color: colores.texto,
         ...(valor == null ? inputQueBloquea : null),

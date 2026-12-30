@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react'
 import { X } from '@/components/icons'
 import { BottomSheet } from '@/components/ui/BottomSheet'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export const MARCA_PROXIMAMENTE = 'Próximamente'
 
@@ -10,7 +11,7 @@ export const MARCA_PROXIMAMENTE = 'Próximamente'
 export function MarcaProximamente() {
   return (
     <span style={{
-      fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase',
+      fontSize: FONT_SIZE.caption, fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase',
       color: 'var(--text-2)', border: '1px solid var(--text-3)', borderRadius: '10px', padding: '3px 8px',
       whiteSpace: 'nowrap',
     }}>
@@ -37,10 +38,10 @@ export function BannerDeJuego({ abierto, onCerrar, titulo, subtitulo, proximamen
         <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px' }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-              <span style={{ fontFamily: '"Playfair Display", serif', fontSize: '24px', fontWeight: 700 }}>{titulo}</span>
+              <span style={{ fontFamily: '"Playfair Display", serif', fontSize: FONT_SIZE.stat, fontWeight: 700 }}>{titulo}</span>
               {proximamente && <MarcaProximamente />}
             </div>
-            <span style={{ fontSize: '14px', color: 'var(--text-2)' }}>{subtitulo}</span>
+            <span style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>{subtitulo}</span>
           </div>
           <button
             type="button"

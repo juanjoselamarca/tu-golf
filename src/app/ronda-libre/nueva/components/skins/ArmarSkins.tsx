@@ -11,6 +11,7 @@ import { Fila, MasReglas, Opciones, SelectorPuntosEspeciales, TituloDePerilla } 
 import { NOMBRE_PUNTITO } from '../timba/catalogo'
 import { NOTA_SKINS } from './catalogo'
 import { PozoPorJugador } from './PozoPorJugador'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   skins: ConfigSkins
@@ -21,7 +22,7 @@ interface Props {
   holes: number
 }
 
-const nota = { fontSize: '12px', color: colores.texto2, lineHeight: 1.4 }
+const nota = { fontSize: FONT_SIZE.caption, color: colores.texto2, lineHeight: 1.4 }
 
 /**
  * Skins en «Nueva ronda»: a la vista solo el pozo, lo único que casi todos fijan. Lo demás (empate del último hoyo,
@@ -34,7 +35,7 @@ export function ArmarSkins({ skins, onSkins, modo, holes }: Props) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
       {!esCantidadDeHoyosDelSkins(holes) && (
-        <div role="alert" style={{ ...avisoQueFrena, fontSize: 14, fontWeight: 600 }}>{MENSAJE_SKINS_HOYOS}</div>
+        <div role="alert" style={{ ...avisoQueFrena, fontWeight: 600 }}>{MENSAJE_SKINS_HOYOS}</div>
       )}
 
       <PozoPorJugador skins={skins} onSkins={onSkins} />

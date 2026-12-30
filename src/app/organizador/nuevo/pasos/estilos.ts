@@ -41,8 +41,10 @@ export const opcionSueltaStyle = (elegida: boolean, deshabilitada = false): Reac
   minHeight: 56,
   padding: '0 12px',
   borderRadius: 14,
-  border: elegida ? '2px solid var(--brand-gold)' : '1px solid var(--campo, var(--border-md))',
-  background: 'var(--input-bg, var(--bg-surface))',
+  // Elegida: borde en --brand-on-bg y fondo oro suave. El oro puro como borde no llegaba a 3:1 sobre claro
+  // (WCAG 1.4.11) y la opción elegida se distinguía casi solo por el grosor.
+  border: elegida ? '2px solid var(--brand-on-bg)' : '1px solid var(--campo, var(--border-md))',
+  background: elegida ? 'var(--status-open-bg)' : 'var(--input-bg, var(--bg-surface))',
   color: deshabilitada ? 'var(--text-3)' : 'var(--text)',
   fontFamily: 'inherit',
   fontSize: 17,

@@ -7,6 +7,7 @@
 // `course-selector/useCourseSelector`, las lecturas en `@/lib/data/catalogo-de-canchas`, el catálogo puro en
 // `course-selector/catalogo` y las piezas de la vista en `course-selector/`.
 
+import { useEffect, useRef } from 'react'
 import { claveDelClub, favToMerged, type ClubGroup, type MergedCourse } from '@/components/course-selector/catalogo'
 import { CanchaElegida } from '@/components/course-selector/CanchaElegida'
 import { ItemDeCancha } from '@/components/course-selector/ItemDeCancha'
@@ -30,9 +31,15 @@ interface CourseSelectorProps {
    * (`OpcionesDeRecorrido`). Devuelve false si el paso no sabe ofrecer todas esas fichas: el club se abre como siempre.
    */
   elegirClub?: (fichaIds: string[]) => boolean
+  /** El cursor parte en el buscador (sin mover la página): para cuando el usuario tocó «Cambiar» la cancha. */
+  enfocarAlAbrir?: boolean
 }
 
-export default function CourseSelector({ onSelect, initialValue, conGenero = true, elegirClub }: CourseSelectorProps) {
+export default function CourseSelector({ onSelect, initialValue, conGenero = true, elegirClub, enfocarAlAbrir = false }: CourseSelectorProps) {
+  const buscadorRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (enfocarAlAbrir) buscadorRef.current?.focus({ preventScroll: true })
+  }, [enfocarAlAbrir])
   const {
     allCourses, loading, selectedName, selectedCourse, gender, setGender, searchQuery, searchLoading, favorites,
     recents, expandedClubKey, sortedClubGroups, searchClubGroups, onSearchInput, doSelect, toggleFavorite, isFavorite,
@@ -110,6 +117,7 @@ export default function CourseSelector({ onSelect, initialValue, conGenero = tru
             </svg>
           </span>
           <input
+            ref={buscadorRef}
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchInput(e.target.value)}

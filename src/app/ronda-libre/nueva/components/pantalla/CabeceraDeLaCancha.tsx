@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import CourseSelector from '@/components/CourseSelector'
 import { EscudoDelClub } from '@/components/mi-golf/resumen/piezas'
 import { clubOficial, monogramaDelClub, nombreConRecorrido } from '@/golf/courses/club-oficial'
@@ -11,6 +11,7 @@ import { BotonReintentar } from '../BotonReintentar'
 import { avisoQueFalta, avisoQueFrena } from '../estilos'
 import { RondasRecientes } from '../RondasRecientes'
 import { botonDeTextoStyle } from './Seccion'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   cancha: string
@@ -30,12 +31,6 @@ export function CabeceraDeLaCancha({ cancha, cargando, setup, onElegirCancha, ro
   const [buscando, setBuscando] = useState(false)
   const abierto = buscando || !cancha
 
-  // Al tocar «Cambiar», el cursor queda en el buscador: escribir es lo único que falta. Al abrir sin cancha no: en el
-  // celular el teclado taparía «Tus últimas rondas», que suele ser el toque más corto.
-  useEffect(() => {
-    if (!buscando) return
-    document.querySelector<HTMLInputElement>('#nueva-ronda-cancha input[aria-label="Buscar cancha"]')?.focus({ preventScroll: true })
-  }, [buscando])
 
   // Mientras llega la última ronda, el lugar de la tarjeta del club: sin él, el buscador aparecía un instante y la
   // tarjeta lo reemplazaba bajo el dedo de quien ya empezaba a escribir.
@@ -53,7 +48,7 @@ export function CabeceraDeLaCancha({ cancha, cargando, setup, onElegirCancha, ro
       {abierto ? (
         <>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-            <span style={{ fontSize: 16, fontWeight: 600, color: 'var(--text)' }}>¿Dónde juegas?</span>
+            <span style={{ fontSize: FONT_SIZE.body, fontWeight: 600, color: 'var(--text)' }}>¿Dónde juegas?</span>
             {/* Tocó «Cambiar» por error: vuelve a la cancha que tenía, sin buscar. */}
             {cancha && (
               <button type="button" style={botonDeTextoStyle} onClick={() => setBuscando(false)}>Cancelar</button>
@@ -61,7 +56,10 @@ export function CabeceraDeLaCancha({ cancha, cargando, setup, onElegirCancha, ro
           </div>
           {/* Arriba del buscador, como en el asistente anterior: debajo quedaba bajo toda la lista de canchas populares. */}
           <RondasRecientes rondas={rondasRecientes} onRepetir={r => { onRepetir(r); setBuscando(false) }} />
+          {/* Al tocar «Cambiar», el cursor queda en el buscador: escribir es lo único que falta. Al abrir sin cancha no: en
+              el celular el teclado taparía «Tus últimas rondas», que suele ser el toque más corto. */}
           <CourseSelector
+            enfocarAlAbrir={buscando}
             onSelect={course => {
               onElegirCancha({ id: course.id, nombre: course.nombre })
               setBuscando(false)
@@ -75,12 +73,12 @@ export function CabeceraDeLaCancha({ cancha, cargando, setup, onElegirCancha, ro
       {cancha && setup.error && (
         // Sin los tees de la cancha no hay HCP ni tee que elegir: la ronda no sigue hasta cargarlos.
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div role="alert" style={{ ...avisoQueFrena, fontSize: 14, fontWeight: 600 }}>No pudimos cargar los tees.</div>
+          <div role="alert" style={{ ...avisoQueFrena, fontWeight: 600 }}>No pudimos cargar los tees.</div>
           <BotonReintentar onReintentar={setup.reintentar} />
         </div>
       )}
       {cancha && setup.details && !setup.details.has_holes && (
-        <div role="note" style={{ ...avisoQueFalta, fontSize: 14 }}>Datos parciales: el scoring puede no ser exacto.</div>
+        <div role="note" style={avisoQueFalta}>Datos parciales: el scoring puede no ser exacto.</div>
       )}
     </div>
   )
@@ -97,7 +95,7 @@ function TarjetaDelClub({ nombre, onCambiar }: { nombre: string; onCambiar: () =
       border: '1px solid var(--campo, var(--border-md))', background: 'var(--input-bg, var(--bg-surface))',
     }}>
       <EscudoDelClub club={{ logo: logoDelClub(club), monograma: monogramaDelClub(club.nombre) }} />
-      <span style={{ flex: 1, minWidth: 0, fontSize: 18, fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>
+      <span style={{ flex: 1, minWidth: 0, fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>
         {titulo || nombre}
       </span>
       <button type="button" style={botonDeTextoStyle} onClick={onCambiar} aria-label={`Cambiar la cancha (${titulo || nombre})`}>

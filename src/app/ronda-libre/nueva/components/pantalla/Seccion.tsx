@@ -2,6 +2,7 @@
 
 import type { CSSProperties, ReactNode } from 'react'
 import { tituloDeGrupoStyle } from '@/app/organizador/nuevo/pasos/estilos'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** El botón de texto de oro de «Crear torneo» («Cambiar», «Menos juegos»): 44 px de alto para el dedo. */
 export const botonDeTextoStyle: CSSProperties = {
@@ -14,7 +15,7 @@ export const botonDeTextoStyle: CSSProperties = {
   background: 'transparent',
   color: 'var(--brand-on-bg)',
   fontFamily: 'inherit',
-  fontSize: 16,
+  fontSize: FONT_SIZE.body,
   fontWeight: 700,
   cursor: 'pointer',
 }
@@ -45,7 +46,7 @@ export function Seccion({ id, titulo, accion, children }: Props) {
 export function LineaConCambiar({ children, onCambiar, etiqueta }: { children: ReactNode; onCambiar: () => void; etiqueta: string }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-      <span style={{ fontSize: 15, color: 'var(--text-2)' }}>{children}</span>
+      <span style={{ fontSize: FONT_SIZE.body, color: 'var(--text-2)' }}>{children}</span>
       <button type="button" onClick={onCambiar} aria-label={etiqueta} style={botonDeTextoStyle}>Cambiar</button>
     </div>
   )

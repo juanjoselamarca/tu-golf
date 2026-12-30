@@ -41,5 +41,13 @@ export function jugadoresDePlantilla(p: PlantillaJuego): string {
   return min === max ? String(min) : `${min}–${max}`
 }
 
+/**
+ * «2 jug.», «1 a 4 jug.»: la segunda línea de cada juego (también stroke play, y la fila queda pareja) y de cada
+ * plantilla de la Timba. Un solo formato en toda la sección Juego.
+ */
+export function rotuloDeJugadores(min: number, max: number): string {
+  return min === max ? `${min} jug.` : `${min} a ${max} jug.`
+}
+
 // Fuente única en el dominio (la usan también el scorer y la pestaña Juego).
 export { NOMBRE_PUNTITO } from '@/golf/formats/personalizado'

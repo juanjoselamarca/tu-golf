@@ -11,10 +11,11 @@ import { ArmarSkins } from '../skins/ArmarSkins'
 import { BannerSkins } from '../skins/BannerSkins'
 import { TITULO_SKINS } from '../skins/catalogo'
 import { BannerTimba } from '../timba/BannerTimba'
-import { TITULO_TIMBA } from '../timba/catalogo'
+import { TITULO_TIMBA, rotuloDeJugadores } from '../timba/catalogo'
 import { ElegirJuegoTimba } from '../timba/ElegirJuegoTimba'
 import { OpcionesEnFila, type OpcionEnFila } from './OpcionesEnFila'
 import { Seccion, botonDeTextoStyle } from './Seccion'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** Lo que se elige en «Juego»: un formato del motor o uno de los juegos (Timba libre, Skins), que van sobre stroke play. */
 export type EleccionDeJuego = FormatoJuego | 'timba' | 'skins'
@@ -23,11 +24,6 @@ export type EleccionDeJuego = FormatoJuego | 'timba' | 'skins'
 export const JUEGOS_A_LA_VISTA: readonly FormatoJuego[] = ['stroke_play', 'match_play', 'scramble']
 /** Detrás de «Más»: el resto de los formatos y los juegos. */
 export const JUEGOS_EN_MAS: readonly EleccionDeJuego[] = ['stableford', 'best_ball', 'foursome', 'timba', 'skins']
-
-/** «2 jug.», «1 a 4 jug.»: todos los botones llevan su segunda línea, también stroke play, y la fila queda pareja. */
-function rotuloDeJugadores(min: number, max: number): string {
-  return min === max ? `${min} jug.` : `${min} a ${max} jug.`
-}
 
 function nombreDe(e: EleccionDeJuego): string {
   if (e === 'timba') return TITULO_TIMBA
@@ -133,7 +129,7 @@ function PanelDelJuego({ children, onComoSeJuega }: { children: ReactNode; onCom
       border: '1px solid var(--campo, var(--border-md))', background: 'var(--input-bg, var(--bg-surface))',
     }}>
       {children}
-      <button type="button" onClick={onComoSeJuega} style={{ ...botonDeTextoStyle, alignSelf: 'flex-start', fontSize: 15 }}>
+      <button type="button" onClick={onComoSeJuega} style={{ ...botonDeTextoStyle, alignSelf: 'flex-start', fontSize: FONT_SIZE.body }}>
         ¿Cómo se juega?
       </button>
     </div>

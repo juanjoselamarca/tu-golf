@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react'
 import { opcionSueltaStyle } from '@/app/organizador/nuevo/pasos/estilos'
+import { FONT_SIZE } from '@/lib/font-size'
 
 export interface OpcionEnFila<T extends string> {
   valor: T
@@ -51,7 +52,7 @@ export function OpcionesEnFila<T extends string>({ tituloId, opciones, valor, on
               ...opcionSueltaStyle(elegida, o.deshabilitada),
               minWidth: 0,
               padding: '6px 4px',
-              fontSize: 15,
+              fontSize: FONT_SIZE.body,
               lineHeight: 1.2,
               display: 'flex',
               flexDirection: 'column',
@@ -66,7 +67,7 @@ export function OpcionesEnFila<T extends string>({ tituloId, opciones, valor, on
               {o.marca}
             </span>
             {o.detalle && (
-              <span style={{ fontSize: 13, fontWeight: 400, color: 'var(--text-2)' }}>{o.detalle}</span>
+              <span style={{ fontSize: FONT_SIZE.caption, fontWeight: 400, color: 'var(--text-2)' }}>{o.detalle}</span>
             )}
           </button>
         )

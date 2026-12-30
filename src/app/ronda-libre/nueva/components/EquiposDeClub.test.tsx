@@ -77,7 +77,7 @@ describe('SoloEquiposDeClub — «Con jugadores» | «Solo equipos»', () => {
     expect(aviso().textContent).toBe('El hándicap de Equipo 1 va de 0 a 18, sin decimales.')
     // Un dato mal se lee igual que el aviso del índice: color de error a 12px (AA en los dos temas).
     expect(aviso().style.color).toBe('var(--error-fg)')
-    expect(aviso().style.fontSize).toBe('12px')
+    expect(aviso().style.fontSize).toBe('14px')
     expect(handicaps()[0].placeholder).toBe('0–18')
     fireEvent.change(handicaps()[0], { target: { value: '18' } })
     expect(handicaps()[0].getAttribute('aria-invalid')).toBeNull()

@@ -71,8 +71,9 @@ async function crear(page: Page, t: ContadorDeToques) {
   await expect(cta(page)).toHaveText(/^Ir al hoyo \d+$/, { timeout: 20_000 })
   await expect(cta(page)).toBeEnabled()
   await t.tocar(cta(page), 'Ir al hoyo')
-  // Esperar la respuesta («Ronda creada»), no solo la fila: si el test termina antes, cierra la página a mitad del pedido.
-  await expect(page.getByRole('heading', { name: 'Ronda creada' })).toBeVisible({ timeout: 30_000 })
+  // «Ir al hoyo N» lleva al hoyo: solo o anotando uno por todos, directo al scorer, sin «Ronda creada» en medio.
+  // Esperar la navegación, no solo la fila: si el test termina antes, cierra la página a mitad del pedido.
+  await page.waitForURL(/\/ronda-libre\/[^/]+\/score(-grupo)?(\?|$)/, { timeout: 30_000 })
   await expect(async () => {
     const { data } = await adminDePruebas().from('rondas_libres').select('id').eq('creador_id', userId).gte('created_at', desde)
     expect((data ?? []).length).toBeGreaterThan(creadas)

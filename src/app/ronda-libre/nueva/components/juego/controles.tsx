@@ -3,15 +3,16 @@
 import { useState, type ReactNode } from 'react'
 import { ChevronDown } from '@/components/icons'
 import { colores } from '../estilos'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /**
  * Rótulo secundario de los paneles de juego (Timba, Skins): caption de DESIGN.md §4 (13/500, en oración; el caption
  * «12 px uppercase» está prohibido).
  */
-export const caption = { fontSize: '13px', fontWeight: 500, color: colores.texto2 }
+export const caption = { fontSize: FONT_SIZE.caption, fontWeight: 500, color: colores.texto2 }
 
 /** Título de cada regla de un panel de juego: el mismo estilo para todas (en oración, 14/600). */
-export const tituloDePerilla = { fontSize: '14px', fontWeight: 600, color: colores.texto }
+export const tituloDePerilla = { fontSize: FONT_SIZE.small, fontWeight: 600, color: colores.texto }
 
 export function TituloDePerilla({ children, htmlFor }: { children: ReactNode; htmlFor?: string }) {
   return htmlFor
@@ -22,7 +23,7 @@ export function TituloDePerilla({ children, htmlFor }: { children: ReactNode; ht
 /** Botón de dos estados de los paneles de juego (chips y segmentos): activo = tinta llena, como en la maqueta. */
 export function pastilla(activa: boolean) {
   return {
-    minHeight: '44px', padding: '0 16px', fontSize: '14px', fontWeight: 600, cursor: 'pointer',
+    minHeight: '44px', padding: '0 16px', fontSize: FONT_SIZE.small, fontWeight: 600, cursor: 'pointer',
     background: activa ? colores.texto : 'transparent', color: activa ? colores.tarjeta : colores.texto2,
   }
 }
@@ -32,8 +33,8 @@ export function Fila({ etiqueta, nota, children }: { etiqueta: string; nota?: st
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', minHeight: '44px' }}>
       <span style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-        <span style={nota ? tituloDePerilla : { fontSize: '14px', color: colores.texto }}>{etiqueta}</span>
-        {nota && <span style={{ fontSize: '12px', color: colores.texto2, lineHeight: 1.4 }}>{nota}</span>}
+        <span style={nota ? tituloDePerilla : { fontSize: FONT_SIZE.small, color: colores.texto }}>{etiqueta}</span>
+        {nota && <span style={{ fontSize: FONT_SIZE.caption, color: colores.texto2, lineHeight: 1.4 }}>{nota}</span>}
       </span>
       {children}
     </div>
@@ -49,7 +50,7 @@ export function Opciones<T extends string | number>({ titulo, nota, valor, opcio
   return (
     <div role="group" aria-label={titulo} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
       <span style={tituloDePerilla}>{titulo}</span>
-      {nota && <span style={{ fontSize: '12px', color: colores.texto2, lineHeight: 1.4 }}>{nota}</span>}
+      {nota && <span style={{ fontSize: FONT_SIZE.caption, color: colores.texto2, lineHeight: 1.4 }}>{nota}</span>}
       <div style={columnas
         ? { display: 'grid', gridTemplateColumns: `repeat(${columnas}, minmax(0, 1fr))`, gap: '8px' }
         : { display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -114,8 +115,8 @@ export function MasReglas({ resumen, children }: { resumen: string; children: Re
         }}
       >
         <span style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-          <span style={{ fontSize: '15px', fontWeight: 600 }}>Más reglas</span>
-          <span style={{ fontSize: '13px', color: colores.texto2 }}>{resumen}</span>
+          <span style={{ fontSize: FONT_SIZE.body, fontWeight: 600 }}>Más reglas</span>
+          <span style={{ fontSize: FONT_SIZE.caption, color: colores.texto2 }}>{resumen}</span>
         </span>
         <ChevronDown size={20} aria-hidden="true" style={{ transform: abierto ? 'rotate(180deg)' : undefined, transition: 'transform 0.15s' }} />
       </button>

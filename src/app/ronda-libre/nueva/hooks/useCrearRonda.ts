@@ -223,7 +223,7 @@ export function useCrearRonda(args: Args) {
   const formatoAEnviar = formatoQueViaja(args.formato, !!args.timba, !!args.skins)
   const club = args.equiposDeClub ?? null
 
-  // Sin el juego: el paso Jugadores lo usa, porque las parejas de la Timba se eligen después, en Confirmar.
+  // Sin el juego: la ronda se valida aparte, porque las parejas de la Timba se eligen después, en su sección.
   const problemaDeLaRonda = validarNuevaRonda({
     cancha: args.cancha,
     formato: formatoAEnviar,

@@ -89,7 +89,8 @@ export default [
     },
   },
   {
-    files: ['src/components/coach/**/*.{ts,tsx}', 'src/app/coach/**/*.{ts,tsx}'],
+    // El coach y crear ronda (pantalla de cancha, se lee al sol): la escala de DESIGN.md §4 la comprueba el lint.
+    files: ['src/components/coach/**/*.{ts,tsx}', 'src/app/coach/**/*.{ts,tsx}', 'src/app/ronda-libre/nueva/**/*.{ts,tsx}'],
     ignores: ['**/*.test.{ts,tsx}'],
     rules: {
       'no-restricted-syntax': [

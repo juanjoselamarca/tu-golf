@@ -3,6 +3,7 @@
 import { formatLabel } from '@/golf/core/rules'
 import type { RondaReciente } from '@/lib/data/ronda-libre-nueva'
 import { colores } from './estilos'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   rondas: RondaReciente[]
@@ -40,7 +41,7 @@ export function RondasRecientes({ rondas: todas, onRepetir }: Props) {
   if (rondas.length === 0) return null
   return (
     <div style={{ marginBottom: '20px' }}>
-      <div style={{ fontSize: '13px', color: colores.texto2, fontWeight: 500, marginBottom: '10px' }}>
+      <div style={{ fontSize: FONT_SIZE.caption, color: colores.texto2, fontWeight: 500, marginBottom: '10px' }}>
         Tus últimas rondas
       </div>
 
@@ -60,7 +61,7 @@ export function RondasRecientes({ rondas: todas, onRepetir }: Props) {
         >
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{
-              fontSize: '14px', fontWeight: 600, color: colores.texto,
+              fontSize: FONT_SIZE.small, fontWeight: 600, color: colores.texto,
               overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
             }}>
               {/* Nombre oficial FedeGolf, nunca recortado («Los Leones» → «C.G. Los Leones»), de la ficha
@@ -68,7 +69,7 @@ export function RondasRecientes({ rondas: todas, onRepetir }: Props) {
               {r.cancha.club}
             </div>
             {/* DESIGN.md §tipografía: piso absoluto 13 px. */}
-            <div style={{ fontSize: '13px', color: colores.texto2, marginTop: '2px' }}>
+            <div style={{ fontSize: FONT_SIZE.caption, color: colores.texto2, marginTop: '2px' }}>
               {/* El recorrido primero: es lo que distingue dos rondas del mismo club («Sur - Norte» / «Norte - Este»).
                   `formatLabel` es la fuente canónica. El mapa a mano que
                   había acá sólo conocía tres formatos, así que una ronda de

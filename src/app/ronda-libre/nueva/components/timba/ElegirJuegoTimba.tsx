@@ -3,16 +3,17 @@
 import { Toggle } from '@/components/ui/Toggle'
 import type { ModoJuego } from '@/golf/core/rules'
 import {
-  NOMBRE_PLANTILLA, PUNTITOS_DEL_CATALOGO, alternarPuntito, cambiarDestinoPuntitos, cambiarPerdedorResta,
+  JUGADORES_POR_PLANTILLA, NOMBRE_PLANTILLA, PUNTITOS_DEL_CATALOGO, alternarPuntito, cambiarDestinoPuntitos, cambiarPerdedorResta,
   cambiarRepartoPareja, type ConfigJuego, type PlantillaJuego,
 } from '@/golf/formats/personalizado'
 import { conConfig, timbaDePlantilla, type TimbaDelFormulario } from '../../hooks/timba-del-formulario'
 import { colores } from '../estilos'
 import { Fila, MasReglas, Opciones, SelectorPuntosEspeciales, caption } from '../juego/controles'
 import { OpcionesEnFila } from '../pantalla/OpcionesEnFila'
-import { NOMBRE_PUNTITO, PLANTILLAS_DEL_CATALOGO, bajadaDePlantilla, jugadoresDePlantilla } from './catalogo'
+import { NOMBRE_PUNTITO, PLANTILLAS_DEL_CATALOGO, bajadaDePlantilla, rotuloDeJugadores } from './catalogo'
 import { ejemploDelHoyo } from './ejemplo-del-hoyo'
 import { FraseDelJuego } from './FraseDelJuego'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   timba: TimbaDelFormulario
@@ -40,7 +41,7 @@ export function ElegirJuegoTimba({ timba, onTimba, modo, holes }: Props) {
       <OpcionesEnFila
         tituloId="timba-juego"
         columnas={2}
-        opciones={PLANTILLAS.map(p => ({ valor: p, texto: NOMBRE_PLANTILLA[p], detalle: `${jugadoresDePlantilla(p)} jug.` }))}
+        opciones={PLANTILLAS.map(p => ({ valor: p, texto: NOMBRE_PLANTILLA[p], detalle: rotuloDeJugadores(JUGADORES_POR_PLANTILLA[p].min, JUGADORES_POR_PLANTILLA[p].max) }))}
         valor={config.plantilla}
         onElegir={p => { if (p !== config.plantilla) onTimba(timbaDePlantilla(p)) }}
       />
@@ -53,14 +54,14 @@ export function ElegirJuegoTimba({ timba, onTimba, modo, holes }: Props) {
       {/* El hándicap de la Timba solo existe en neto: en gross ni se nombra (lo elegido queda por si vuelve a neto). */}
       <MasReglas resumen={['ejemplo', 'puntos especiales', ...(modo === 'neto' ? ['hándicap'] : []), ...(esParejas ? ['parejas'] : [])].join(', ')}>
         <div style={{ background: colores.fondo, borderRadius: '10px', padding: '12px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: colores.texto2 }}>
+          <span style={{ fontSize: FONT_SIZE.caption, fontWeight: 600, color: colores.texto2 }}>
             Ejemplo{modo === 'neto' ? ' (sin contar hándicap)' : ''}
           </span>
-          <span style={{ fontSize: '14px', lineHeight: 1.5, color: colores.texto }}>{ejemplo.golpes}</span>
+          <span style={{ fontSize: FONT_SIZE.small, lineHeight: 1.5, color: colores.texto }}>{ejemplo.golpes}</span>
           {ejemplo.duelos.map(d => (
-            <span key={d} style={{ fontSize: '13px', lineHeight: 1.5, color: colores.texto2 }}>{d}</span>
+            <span key={d} style={{ fontSize: FONT_SIZE.caption, lineHeight: 1.5, color: colores.texto2 }}>{d}</span>
           ))}
-          <span style={{ fontSize: '14px', lineHeight: 1.5, fontWeight: 600, color: colores.texto }}>
+          <span style={{ fontSize: FONT_SIZE.small, lineHeight: 1.5, fontWeight: 600, color: colores.texto }}>
             Puntos: {ejemplo.puntos}
           </span>
         </div>
