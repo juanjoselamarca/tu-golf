@@ -258,6 +258,17 @@ describe('ListaDeJugadores', () => {
     expect(ultimoForm?.hcpManualDe(ultimoForm.rivales[0].id)).toBeNull()
   })
 
+  it('«Sí, es él» con una cuenta de varón le saca el rojo que la fila había heredado: no existe Rojo de varones', () => {
+    busqueda.resultados = [{ id: 'p9', name: 'Pedro Lagos', indice: 9.1, genero: 'M' }]
+    render(<Lista />)
+    campo(2).focus()
+    fireEvent.change(campo(2), { target: { value: 'pedro lagos' } })
+    act(() => { ultimoForm?.actualizarRival(0, 'tees', 'Rojo') })
+    fireEvent.blur(campo(2))
+    fireEvent.click(screen.getByRole('button', { name: 'Sí, es él' }))
+    expect(ultimoForm?.rivales[0]).toMatchObject({ profileId: 'p9', genero: 'M', tees: null })
+  })
+
   it('con un índice plus, la fórmula lo escribe como lo que es en la cuenta: (−2.0)', () => {
     render(<Lista indiceDelCreador={-2} />)
     fireEvent.click(screen.getByRole('button', { name: /^HCP de Ana Pérez/ }))

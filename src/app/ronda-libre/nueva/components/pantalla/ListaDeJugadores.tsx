@@ -23,6 +23,7 @@ import {
   sugerenciasDeJugador,
   type SugerenciaDeJugador,
 } from '../../hooks/sugerencias-de-jugador'
+import { teeNoExisteParaElGenero } from '@/golf/courses/tee-solo-damas'
 import { Avatar, BotonEditar, CajaDelHcp, FilaDeJugador, inicialesDe, PildoraDeTee } from './FilaDeJugador'
 import { HojaDelHandicap, type JugadorDeLaHoja } from './HojaDelHandicap'
 import { nombresDeTees } from './nombre-de-tee'
@@ -293,6 +294,9 @@ function FilaDeRival(props: {
     props.onCampo('handicap', esLaMisma ? (s.indice ?? rival.handicap ?? null) : s.indice)
     if (esLaMisma) {
       if (s.tee) props.onCampo('tees', s.tee)
+      // Un tee que la fila heredó sin género (el rojo de la creadora) no se le queda a una cuenta de varón: no existe
+      // Rojo de varones. Sin tee, la fila pide «Elige tee».
+      else if (teeNoExisteParaElGenero(rival.tees, s.genero)) props.onCampo('tees', null)
     } else {
       props.onCampo('hcpManual', null)
       props.onCampo('tees', s.tee)
