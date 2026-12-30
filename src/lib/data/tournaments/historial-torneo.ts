@@ -183,7 +183,8 @@ async function escribirEnElHistorial(svc: SupabaseClient, roundId: string): Prom
 
   // CR/slope: los del tee del jugador en la cancha de esta ronda, resueltos por
   // la misma función que usa el board (`ratingsDeLaRondaDelJugador`) sobre el
-  // mismo contexto (`fetchLegacyHcpContext`) y el mismo par de la ronda.
+  // mismo contexto (`fetchLegacyHcpContext`) y el mismo par de la ronda. Única diferencia, a propósito: sin género en
+  // la inscripción ni en la categoría, el board usa la primera fila del tee y el historial la del género del perfil.
   const svcLb = svc as unknown as Client
   const [ctx, catalogo] = await Promise.all([
     fetchLegacyHcpContext(svcLb, torneo.id, ronda),

@@ -499,6 +499,18 @@ describe('guardarRondaDeTorneoEnHistorial — CR/slope del tee del jugador (#525
       expect(sb.actualizados).toHaveLength(0)
     })
 
+    it('un varón en un torneo de rojo no suma con el rojo de damas: usa el rating de la cancha', async () => {
+      const conRojo = { ...CANCHA, course_tees: [tee('ro-f', 'rojo', 'F', 72.5, 125)] }
+      const conPerfil = (genero: string) => fake(tablas({
+        tournaments: { data: torneo({ courses: conRojo, tees: 'rojo' }) }, players: inscrito(), profiles: { data: { indice: 12, genero } },
+      }))
+      const varon = conPerfil('M'), dama = conPerfil('F')
+      await guardarRondaDeTorneoEnHistorial(varon as never, 'r1')
+      await guardarRondaDeTorneoEnHistorial(dama as never, 'r1')
+      expect(varon.insertados[0]).toMatchObject({ course_rating: 71.3, slope_rating: 128 })
+      expect(dama.insertados[0]).toMatchObject({ course_rating: 72.5, slope_rating: 125 })
+    })
+
     it('el de la inscripción y el de la categoría mandan sobre el del perfil, y no se lee', async () => {
       for (const jugador of [inscrito({ genero: 'M' }), inscrito({ categories: { default_tee_color: null, gender: 'M' } })]) {
         const sb = fake(tablas({ tournaments: conTees(), players: jugador, profiles: { data: { indice: 12, genero: 'F' } } }))
@@ -508,7 +520,7 @@ describe('guardarRondaDeTorneoEnHistorial — CR/slope del tee del jugador (#525
       }
     })
 
-    it('si el perfil no se puede leer, lanza sin escribir: el paso del cierre la reintenta', async () => {
+    it('si el perfil no se puede leer, lanza sin escribir (el cierre y el reclamo la reintentan)', async () => {
       const sb = fake(tablas({ tournaments: conTees(), players: inscrito(), profiles: { data: null, error: { message: 'timeout' } } }))
       await expect(guardarRondaDeTorneoEnHistorial(sb as never, 'r1')).rejects.toThrow('género del perfil')
       expect(sb.insertados).toHaveLength(0)
