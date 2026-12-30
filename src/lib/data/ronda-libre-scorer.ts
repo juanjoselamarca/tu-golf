@@ -35,7 +35,7 @@ import { esFilaInexistente } from '@/lib/red/codigos-postgrest'
 import { fetchEquiposConAnotador, courseHandicapsDeRonda } from './ronda-libre'
 import { COLUMNA_SELLO_TARDIOS } from './anotador-de-tarjeta'
 import type { LeerIndicesDePerfil } from './indices-de-perfil-lectura'
-import { crearHcpAMostrar, type HcpAMostrar } from './ronda-libre-live-api'
+import { crearHcpAMostrar, loadRondaLibre, type HcpAMostrar } from './ronda-libre-live-api'
 import type { HoleData, RondaLibre } from '@/types/ronda'
 import { conJugadoresOrdenados } from '@/lib/ronda/orden-jugadores'
 import { fetchHoyosDelHcpVisiblePorTarjeta, hoyosDelHcpVisibleDe, type HoyosDelHcpVisible } from '@/lib/data/tournaments/hcp-visible-de-las-tarjetas'
@@ -287,6 +287,23 @@ export function esperaParaReleerLaEscala(intento: number): number | null {
 }
 
 /**
+ * FUENTE ÚNICA — hándicap con que PUNTÚA cada jugador en el scorer, a partir del course handicap de la ronda.
+ * Neto individual: sin índice se juega solo en gross (Juanjo, 28-dic-2026), o sea con 0 golpes. El hándicap de cancha
+ * de «índice 0» no es 0 donde el rating difiere del par, y movía los golpes propios, los del rival y los del grupo.
+ * Match play y equipos quedan como estaban: solo puede ser una ronda ya iniciada.
+ */
+function hcpQuePuntuaEnElScorer(
+  ronda: Pick<RondaLibre, 'modo_juego' | 'formato_juego' | 'ronda_libre_jugadores'>,
+  courseHcpMap: Readonly<Record<string, number>>,
+  sinIndice: ReadonlySet<string>,
+): Record<string, number> {
+  const sinIndiceVaConCero = ronda.modo_juego === 'neto' && admiteJugadorSinIndice(ronda.formato_juego)
+  const hcpMap: Record<string, number> = {}
+  for (const j of ronda.ronda_libre_jugadores) hcpMap[j.id] = sinIndiceVaConCero && sinIndice.has(j.id) ? 0 : courseHcpMap[j.id]
+  return hcpMap
+}
+
+/**
  * Índice → course handicap (WHS) con el tee de cada jugador. El índice sale
  * de la ronda si el jugador lo fijó; si no, del perfil; un invitado sin nada
  * juega con 0. Las lecturas de perfil y de cancha van en paralelo (sin N+1,
@@ -321,16 +338,11 @@ export async function resolverHandicapsDelScorer(
   const hoyosDelHcpVisible = hoyosDelHcpVisibleDe(escalas, ronda.id)
   const jugadoresConIndice = ronda.ronda_libre_jugadores.map(j => ({ ...j, index: indexByJugador[j.id], playerTee: teeDelJugador(j, ronda) }))
 
-  const hcpMap: Record<string, number> = {}
+  const hcpMap = hcpQuePuntuaEnElScorer(ronda, courseHcpMap, sinIndice)
   const displayMap: Record<string, number> = {}
   const courseDataFullByTee = new Map<string, CourseData | null>()
-  // Neto individual: sin índice se juega solo en gross (Juanjo, 28-dic-2026), o sea con 0 golpes. El hándicap de cancha
-  // de «índice 0» no es 0 donde el rating difiere del par, y movía los golpes propios, los del rival y los del grupo.
-  // Match play y equipos quedan como estaban: solo puede ser una ronda ya iniciada.
-  const sinIndiceVaConCero = ronda.modo_juego === 'neto' && admiteJugadorSinIndice(ronda.formato_juego)
   for (const j of jugadoresConIndice) {
     const courseData9h = courseDataByTee[j.playerTee] ?? null
-    hcpMap[j.id] = sinIndiceVaConCero && sinIndice.has(j.id) ? 0 : courseHcpMap[j.id]
     if (sinIndice.has(j.id)) continue
     displayMap[j.id] = await resolverHandicapDisplayDeRonda(
       j.index,
@@ -349,6 +361,35 @@ export async function resolverHandicapsDelScorer(
   // quien tiene el índice en su perfil (`crearHcpAMostrar`).
   const hcpAMostrar = crearHcpAMostrar(ronda.ronda_libre_jugadores, displayMap, [...sinIndice], leerIndices ? 'todos' : new Set())
   return { hcpMap, displayMap, sinIndice, hcpAMostrar, escalaDelHcpLeida, escalaReintentable }
+}
+
+/**
+ * Lo que el scorer sin sesión obtiene de la vista pública (`handicapsPublicosDelScorer`). `null`: todavía no se
+ * puede (sin señal, 503, el servidor tampoco pudo armar el neto o la respuesta aún no trae a todos): bruto con aviso
+ * y se relee.
+ */
+export type HandicapsPublicosDelScorer = { hcpMap: Record<string, number>; hcpAMostrar: HcpAMostrar } | null
+
+/**
+ * Scorer SIN sesión de una ronda neto con jugadores cuyo índice vive en su perfil (`faltaIndiceDePerfil`): este
+ * teléfono no puede leer `profiles`, pero la respuesta pública `/live` sí lo leyó en el servidor (`indicesDePerfil`,
+ * decisión 28-dic: el espectador ve todo). De ella se toman los derivados (lo que puntúa, el HCP de la columna y quién
+ * no tiene índice), nunca el índice; así el scorer anota el mismo neto que ve cualquier visor.
+ * Sin neto en la respuesta (`vista.soloBruto`: el servidor no lo pudo armar, o una respuesta de un deploy anterior aún
+ * en el CDN) o sin uno de los jugadores de la tarjeta (CDN con una versión de hace segundos): `null`, nunca 0 golpes.
+ */
+export async function handicapsPublicosDelScorer(
+  ronda: Pick<RondaLibre, 'codigo' | 'modo_juego' | 'formato_juego' | 'ronda_libre_jugadores'>,
+  cargar: typeof loadRondaLibre = loadRondaLibre,
+): Promise<HandicapsPublicosDelScorer> {
+  const res = await cargar(ronda.codigo)
+  if (res.status !== 'ok' || res.vista?.soloBruto) return null
+  if (ronda.ronda_libre_jugadores.some(j => res.courseHcpMap[j.id] == null)) return null
+  return {
+    hcpMap: hcpQuePuntuaEnElScorer(ronda, res.courseHcpMap, new Set(res.sinIndice)),
+    // `/live` leyó el perfil de todos: quien sigue en `sinIndice` no tiene índice.
+    hcpAMostrar: crearHcpAMostrar(ronda.ronda_libre_jugadores, res.displayHcpMap, res.sinIndice, 'todos'),
+  }
 }
 
 /**
