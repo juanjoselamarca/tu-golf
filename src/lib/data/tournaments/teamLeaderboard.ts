@@ -287,7 +287,10 @@ export async function fetchBestBallTeams(
     if (!courseDataCache.has(key)) {
       courseDataCache.set(
         key,
-        await resolverCourseData(supabase, courseId, teeNorm, holesN, parTotal, recorridos, { hoyoInicio }),
+        // Falla CERRADO (`lanzarSiFalla`): «no pude leer los ratings» no es «la cancha no los tiene»; con round(índice)
+        // el neto del equipo saldría distinto al de la tarjeta. Quien llama decide cómo degradar (el en vivo: sin equipos
+        // y sin caché).
+        await resolverCourseData(supabase, courseId, teeNorm, holesN, parTotal, recorridos, { hoyoInicio, lanzarSiFalla: true }),
       )
     }
     // Misma fuente que el scorer. Best ball hereda el % del torneo (cada

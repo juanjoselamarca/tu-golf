@@ -21,7 +21,7 @@
  *  - Vista en vivo (`cargarRondaLibreEnVivo`): falla de señal → 503 no-store (el cliente conserva lo que tenía); falla
  *    permanente → sigue en 18 con `escalaDelHcpSinLeer` (no-store, un aviso por tarjeta). `/live` y `/hcp` la
  *    devuelven y el visor relee con backoff mientras venga marcada.
- *  - Board del torneo (`fetchRondaLibreJugadoresConCourseHcp`, `escalaObligatoria`): lanza fuera de las copas; en una
+ *  - Board del torneo (`fetchRondaLibreJugadoresConCourseHcp`, `lecturasObligatorias`): lanza fuera de las copas; en una
  *    copa la ficha no se cae por el HCP visible (queda en 18 y se reporta).
  *  - Scorer (`resolverHandicapsDelScorer`): lo atrapa, sigue en 18 y relee con espera solo si falló por señal
  *    (`escalaReintentable`).

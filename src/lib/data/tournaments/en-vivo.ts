@@ -28,7 +28,7 @@ import { armarEquiposDelBoard } from './equipos-del-board'
 import { buildLeaderboardFromLegacy } from '@/golf/leaderboard/build-from-legacy'
 import type { TournamentLeaderboardContext } from '@/golf/leaderboard/types'
 import {
-  fetchCourseHoles, fetchLegacyHcpContext, fetchLegacyPlayers, fetchRondaLibreJugadoresConCourseHcp, fetchRoundContexts, type Client,
+  fetchCourseHolesOLanza, fetchLegacyHcpContext, fetchLegacyPlayers, fetchRondaLibreJugadoresConCourseHcp, fetchRoundContexts, type Client,
 } from './leaderboard'
 import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
 import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
@@ -202,7 +202,7 @@ export async function armarTorneoEnVivo(
 
   // El par de la ronda sale del catálogo y lo necesitan las tres ramas (board
   // individual, equipos y cabecera): una sola respuesta para la misma pregunta.
-  const individualHoles = row.course_id ? await fetchCourseHoles(supabase, row.course_id) : []
+  const individualHoles = row.course_id ? await fetchCourseHolesOLanza(supabase, row.course_id) : []
   const parTotal = parDeLaRondaDelTorneo(individualHoles, holeCount, row.courses?.par_total, hoyoDeSalidaEfectivo(row.hoyo_inicio, holeCount, formatoReal))
   const boardHoles = hoyosDeLaVuelta(individualHoles, holeCount)
   const ctx: TournamentLeaderboardContext = {
