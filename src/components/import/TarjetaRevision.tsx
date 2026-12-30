@@ -5,11 +5,12 @@
 // de golpes y Aceptar/Descartar/Restaurar. El estado vive en useRevisionImportacion.
 import type { ImportRoundData } from '@/lib/import-types'
 import { formatVsPar } from '@/golf/share/vs-par'
-import { type CardStatus, getConfidenceLevel, getStatusLabel, getCardBorder, getCardShadow, vsParDeImportacion } from './review-helpers'
+import { type CardStatus, getConfidenceLevel, getStatusLabel, getCardBorder, vsParDeImportacion } from './review-helpers'
 import ScoreSymbol from '@/components/ScoreSymbol'
 import HoleBar from '@/components/HoleBar'
 import { Check, CheckCircle, Flag, ChevronDown } from '@/components/icons'
 import { formatDate } from '@/lib/format'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
   round: ImportRoundData
@@ -65,9 +66,9 @@ function FilaDeHoyos({ round, inicio, onCorregirGolpe }: {
             const tieneScore = typeof score === 'number'
             return (
               <div key={h} style={{ flex: 1, textAlign: 'center', minWidth: 0 }}>
-                <div style={{ fontSize: '10px', color: 'var(--text-2)', marginBottom: '1px', fontWeight: 500 }}>{h}</div>
+                <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '1px', fontWeight: 500 }}>{h}</div>
                 {parCompleto && (
-                  <div style={{ fontSize: '8px', color: 'var(--text-2)', marginBottom: '3px', letterSpacing: '0.02em' }}>P{par}</div>
+                  <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '3px', fontVariantNumeric: 'tabular-nums lining-nums' }}>P{par}</div>
                 )}
                 <button
                   type="button"
@@ -86,7 +87,7 @@ function FilaDeHoyos({ round, inicio, onCorregirGolpe }: {
                       <div style={{
                         width: '22px', height: '22px',
                         display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        fontSize: '13px', fontWeight: 700, color: 'var(--text)',
+                        fontSize: FONT_SIZE.caption, fontWeight: 700, color: 'var(--text)',
                       }}>{score}</div>
                     )
                   ) : (
@@ -94,7 +95,7 @@ function FilaDeHoyos({ round, inicio, onCorregirGolpe }: {
                       width: '22px', height: '22px', borderRadius: '4px',
                       border: '1px dashed var(--surface-border-strong)',
                       display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontSize: '9px', color: 'var(--text-3)',
+                      fontSize: FONT_SIZE.caption, color: 'var(--text-3)',
                     }}>?</div>
                   )}
                   {esAmbiguo && (
@@ -112,9 +113,9 @@ function FilaDeHoyos({ round, inicio, onCorregirGolpe }: {
           minWidth: '36px', textAlign: 'center', borderLeft: '1px solid var(--border)',
           paddingLeft: '8px', marginLeft: '6px',
         }}>
-          <div style={{ fontSize: '10px', color: 'var(--text-2)', marginBottom: '1px', fontWeight: 600 }}>{inicio === 0 ? 'OUT' : 'IN'}</div>
-          {parFila != null && <div style={{ fontSize: '8px', color: 'var(--text-2)', marginBottom: '3px' }}>P{parFila}</div>}
-          <div style={{ fontSize: '15px', fontWeight: 700, color: 'var(--brand-on-bg)' }}>{totalFila}</div>
+          <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '1px', fontWeight: 600 }}>{inicio === 0 ? 'OUT' : 'IN'}</div>
+          {parFila != null && <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', marginBottom: '3px' }}>P{parFila}</div>}
+          <div style={{ fontSize: FONT_SIZE.body, fontWeight: 600, color: 'var(--text)', fontVariantNumeric: 'tabular-nums lining-nums' }}>{totalFila}</div>
         </div>
       </div>
     </div>
@@ -126,9 +127,7 @@ export default function TarjetaRevision({ round, idx, status, expandida, onToggl
   const isRejected = status === 'rejected'
   const statusLabel = getStatusLabel(level)
   const garminStats = lineaDeStatsGarmin(round)
-  // Misma convención que /perfil/historial: gris sin par, dorado si ≤ par, rojo si +4 o más.
   const vsPar = vsParDeImportacion(round)
-  const colorDelScore = vsPar == null ? 'var(--text)' : vsPar <= 0 ? 'var(--brand-on-bg)' : vsPar <= 3 ? 'var(--text)' : 'var(--double)'
 
   return (
     <div
@@ -139,7 +138,6 @@ export default function TarjetaRevision({ round, idx, status, expandida, onToggl
         overflow: 'hidden',
         opacity: isRejected ? 0.5 : 1,
         transition: 'all 0.3s ease',
-        boxShadow: getCardShadow(level, status),
         animation: `reviewCardEnter 0.4s ease-out ${idx * 0.05}s both`,
       }}
     >
@@ -149,35 +147,32 @@ export default function TarjetaRevision({ round, idx, status, expandida, onToggl
           {!isRejected ? (
             <>
               <div style={{
-                fontFamily: "'Playfair Display', serif",
-                fontSize: '28px', fontWeight: 700,
-                color: colorDelScore,
+                fontSize: FONT_SIZE.stat, fontWeight: 600,
+                color: 'var(--text)',
                 lineHeight: 1,
-                fontVariantNumeric: 'tabular-nums',
+                fontVariantNumeric: 'tabular-nums lining-nums',
               }}>
                 {round.total_gross ?? '—'}
               </div>
               {vsPar != null && (
                 <div style={{
-                  fontSize: '11px',
-                  color: 'var(--text-3)',
+                  fontSize: FONT_SIZE.caption,
+                  color: 'var(--text-2)',
                   marginTop: '2px',
-                  fontFamily: '"DM Mono", monospace',
-                  letterSpacing: '0.04em',
+                  fontVariantNumeric: 'tabular-nums lining-nums',
                 }}>
                   {formatVsPar(vsPar)}
                 </div>
               )}
             </>
           ) : (
-            <div style={{ fontSize: '24px', color: 'var(--text-3)' }}>—</div>
+            <div style={{ fontSize: FONT_SIZE.stat, color: 'var(--text-3)' }}>—</div>
           )}
         </div>
 
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{
-            fontFamily: "'Playfair Display', serif",
-            fontSize: '16px', fontWeight: 700,
+            fontSize: FONT_SIZE.body, fontWeight: 600,
             color: isRejected ? 'var(--text-3)' : 'var(--text)',
             marginBottom: '2px',
             lineHeight: 1.2,
@@ -189,23 +184,22 @@ export default function TarjetaRevision({ round, idx, status, expandida, onToggl
             </span>
           </div>
           <div style={{
-            fontSize: '12px', color: 'var(--text-3)',
+            fontSize: FONT_SIZE.caption, color: 'var(--text-2)',
             display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap',
           }}>
-            <span style={{ fontFamily: '"DM Mono", monospace' }}>{formatDate(round.played_at, 'short') || round.played_at}</span>
+            <span>{formatDate(round.played_at, 'short') || round.played_at}</span>
             <span aria-hidden>·</span>
             <span>{round.holes_played}h</span>
             <span
               style={{
-                padding: '2px 8px', borderRadius: '8px', fontSize: '10px', fontWeight: 600,
+                padding: '2px 8px', borderRadius: '8px', fontSize: FONT_SIZE.caption, fontWeight: 600,
                 background: isRejected ? 'var(--surface-soft)' : statusLabel.bg,
                 color: isRejected ? 'var(--text-3)' : statusLabel.color,
-                letterSpacing: '0.04em',
                 display: 'inline-flex', alignItems: 'center', gap: '4px',
               }}
             >
-              {!isRejected && (level === 'garmin' || level === 'high') && <CheckCircle size={10} strokeWidth={2} aria-hidden />}
-              {isRejected ? 'DESCARTADA' : statusLabel.text}
+              {!isRejected && (level === 'garmin' || level === 'high') && <CheckCircle size={14} strokeWidth={1.75} aria-hidden />}
+              {isRejected ? 'Descartada' : statusLabel.text}
             </span>
           </div>
         </div>
@@ -249,15 +243,14 @@ export default function TarjetaRevision({ round, idx, status, expandida, onToggl
           <div style={{
             background: 'var(--surface-soft)',
             borderRadius: '12px',
-            padding: '14px',
-            border: '1px solid var(--border)',
+            padding: '12px 8px',
             overflow: 'hidden',
           }}>
             {[0, 9].map(inicio => (
               <FilaDeHoyos key={inicio} round={round} inicio={inicio} onCorregirGolpe={onCorregirGolpe} />
             ))}
             {round.metadata?.ambiguous_holes && round.metadata.ambiguous_holes.length > 0 && (
-              <div style={{ fontSize: '11px', color: 'var(--status-draft-fg)', marginTop: '8px', textAlign: 'center' }}>
+              <div style={{ fontSize: FONT_SIZE.caption, color: 'var(--status-draft-fg)', marginTop: '8px', textAlign: 'center' }}>
                 Hoyos con punto azul fueron estimados — toca para corregir
               </div>
             )}
@@ -266,7 +259,7 @@ export default function TarjetaRevision({ round, idx, status, expandida, onToggl
                 marginTop: '10px',
                 paddingTop: '10px',
                 borderTop: '1px solid var(--border)',
-                fontSize: '12px',
+                fontSize: FONT_SIZE.caption,
                 color: 'var(--text-2)',
                 textAlign: 'center',
                 fontWeight: 500,
@@ -289,7 +282,7 @@ export default function TarjetaRevision({ round, idx, status, expandida, onToggl
               <span style={{
                 flex: 1, display: 'flex', alignItems: 'center',
                 gap: '6px',
-                color: 'var(--status-live-fg)', fontSize: '14px', fontWeight: 600,
+                color: 'var(--status-live-fg)', fontSize: FONT_SIZE.small, fontWeight: 600,
                 minHeight: '44px',
               }}>
                 <Check size={16} strokeWidth={2} aria-hidden /> Aceptada
@@ -300,7 +293,7 @@ export default function TarjetaRevision({ round, idx, status, expandida, onToggl
                   padding: '8px 0', borderRadius: '8px',
                   background: 'transparent',
                   border: 'none',
-                  color: 'var(--error-fg)', fontSize: '13px', fontWeight: 600,
+                  color: 'var(--error-fg)', fontSize: FONT_SIZE.caption, fontWeight: 600,
                   cursor: 'pointer', minHeight: '44px',
                 }}
               >
@@ -314,7 +307,7 @@ export default function TarjetaRevision({ round, idx, status, expandida, onToggl
                 flex: 1, padding: '10px',
                 background: 'transparent',
                 border: 'none',
-                color: 'var(--status-live-fg)', fontSize: '14px', fontWeight: 600,
+                color: 'var(--status-live-fg)', fontSize: FONT_SIZE.small, fontWeight: 600,
                 cursor: 'pointer', minHeight: '44px',
                 textAlign: 'left',
                 display: 'flex', alignItems: 'center', gap: '6px',
@@ -331,10 +324,10 @@ export default function TarjetaRevision({ round, idx, status, expandida, onToggl
           <button
             onClick={() => onDecidir('accepted')}
             style={{
-              width: '100%', padding: '10px', borderRadius: '10px',
+              width: '100%', padding: '10px', borderRadius: '12px',
               background: 'var(--surface-soft)',
               border: '1px solid var(--border)',
-              color: 'var(--text-2)', fontSize: '13px', fontWeight: 500,
+              color: 'var(--text-2)', fontSize: FONT_SIZE.caption, fontWeight: 500,
               cursor: 'pointer', minHeight: '44px',
             }}
           >

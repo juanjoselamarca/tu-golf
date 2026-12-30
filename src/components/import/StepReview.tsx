@@ -6,6 +6,7 @@ import type { ResultadoConfirmacion } from '@/hooks/useConfirmarImportacion'
 import { useRevisionImportacion, type FormatoImportacion, type ModoImportacion } from '@/hooks/useRevisionImportacion'
 import TarjetaRevision from './TarjetaRevision'
 import { ArrowLeft } from '@/components/icons'
+import { Button } from '@/components/ui/Button'
 import { FONT_SIZE } from '@/lib/font-size'
 
 interface StepReviewProps {
@@ -31,12 +32,8 @@ export default function StepReview({ rounds: rondasIniciales, jobId, aviso, onBa
       fontFamily: "'DM Sans', sans-serif",
     }}>
       <style>{`
-        @keyframes reviewFadeIn {
-          from { opacity: 0; transform: translateY(12px); }
-          to   { opacity: 1; transform: translateY(0); }
-        }
         @keyframes reviewCardEnter {
-          from { opacity: 0; transform: translateY(16px); }
+          from { opacity: 0; transform: translateY(8px); }
           to   { opacity: 1; transform: translateY(0); }
         }
       `}</style>
@@ -57,8 +54,7 @@ export default function StepReview({ rounds: rondasIniciales, jobId, aviso, onBa
           }}><ArrowLeft size={18} strokeWidth={1.75} aria-hidden /></button>
           <div style={{ flex: 1 }}>
             <h2 style={{
-              fontFamily: "'Playfair Display', serif",
-              fontSize: '20px', fontWeight: 700, color: 'var(--text)',
+              fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text)',
               margin: 0, lineHeight: 1.2,
             }}>
               {`Revisar ${rounds.length} ${rounds.length === 1 ? 'ronda' : 'rondas'}`}
@@ -70,7 +66,7 @@ export default function StepReview({ rounds: rondasIniciales, jobId, aviso, onBa
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
           {resumen.garmin > 0 && (
             <span style={{
-              padding: '4px 12px', borderRadius: '12px', fontSize: '12px', fontWeight: 600,
+              padding: '4px 12px', borderRadius: '8px', fontSize: FONT_SIZE.caption, fontWeight: 500,
               background: 'transparent', border: '1px solid var(--border-md)', color: 'var(--status-live-fg)',
             }}>
               {resumen.garmin} Garmin
@@ -78,7 +74,7 @@ export default function StepReview({ rounds: rondasIniciales, jobId, aviso, onBa
           )}
           {resumen.listas > 0 && (
             <span style={{
-              padding: '4px 12px', borderRadius: '12px', fontSize: '12px', fontWeight: 600,
+              padding: '4px 12px', borderRadius: '8px', fontSize: FONT_SIZE.caption, fontWeight: 500,
               background: 'transparent', border: '1px solid var(--border-md)', color: 'var(--status-live-fg)',
             }}>
               {resumen.listas} {resumen.listas === 1 ? 'lista' : 'listas'}
@@ -86,7 +82,7 @@ export default function StepReview({ rounds: rondasIniciales, jobId, aviso, onBa
           )}
           {resumen.porRevisar > 0 && (
             <span style={{
-              padding: '4px 12px', borderRadius: '12px', fontSize: '12px', fontWeight: 600,
+              padding: '4px 12px', borderRadius: '8px', fontSize: FONT_SIZE.caption, fontWeight: 500,
               background: 'transparent', border: '1px solid var(--border-md)', color: 'var(--status-open-fg)',
             }}>
               {resumen.porRevisar} revisar
@@ -94,7 +90,7 @@ export default function StepReview({ rounds: rondasIniciales, jobId, aviso, onBa
           )}
           {resumen.incompletas > 0 && (
             <span style={{
-              padding: '4px 12px', borderRadius: '12px', fontSize: '12px', fontWeight: 600,
+              padding: '4px 12px', borderRadius: '8px', fontSize: FONT_SIZE.caption, fontWeight: 500,
               background: 'transparent', border: '1px solid var(--border-md)', color: 'var(--status-closed-fg)',
             }}>
               {resumen.incompletas} {resumen.incompletas === 1 ? 'incompleta' : 'incompletas'}
@@ -102,7 +98,7 @@ export default function StepReview({ rounds: rondasIniciales, jobId, aviso, onBa
           )}
           {resumen.descartadas > 0 && (
             <span style={{
-              padding: '4px 12px', borderRadius: '12px', fontSize: '12px', fontWeight: 600,
+              padding: '4px 12px', borderRadius: '8px', fontSize: FONT_SIZE.caption, fontWeight: 500,
               background: 'transparent', color: 'var(--text-2)',
               border: '1px solid var(--border-md)',
             }}>
@@ -117,14 +113,14 @@ export default function StepReview({ rounds: rondasIniciales, jobId, aviso, onBa
         flex: 1, overflowY: 'auto', padding: '16px',
         WebkitOverflowScrolling: 'touch',
       }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', paddingBottom: '100px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', paddingBottom: '16px' }}>
           {aviso && (
             <p
               role="alert"
               style={{
-                margin: 0, padding: '10px 12px', borderRadius: '10px',
+                margin: 0, padding: '10px 12px', borderRadius: '12px',
                 background: 'var(--error-bg)', border: '1px solid var(--error-border)',
-                color: 'var(--error-fg)', fontSize: '14px', lineHeight: 1.45,
+                color: 'var(--error-fg)', fontSize: FONT_SIZE.small, lineHeight: 1.45,
               }}
             >
               {aviso}
@@ -151,25 +147,22 @@ export default function StepReview({ rounds: rondasIniciales, jobId, aviso, onBa
           position: 'sticky', bottom: 0, left: 0, right: 0,
           padding: '16px',
           paddingBottom: 'calc(16px + env(safe-area-inset-bottom))',
-          background: 'linear-gradient(to top, var(--bg) 60%, transparent)',
+          background: 'var(--bg)', borderTop: '1px solid var(--border)',
         }}>
           {/* Format + mode selectors — se aplican a todas las rondas aceptadas */}
           <div style={{
             display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px',
             marginBottom: '12px',
-            background: 'var(--bg-surface)',
-            border: '1px solid var(--border-md)',
-            borderRadius: '10px', padding: '10px 12px',
           }}>
             <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-              <span style={{ fontSize: '10px', color: 'var(--text-2)', fontFamily: '"DM Mono", monospace', letterSpacing: '0.06em', textTransform: 'uppercase' as const }}>Formato</span>
+              <span style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }}>Formato</span>
               <select
                 value={formato}
                 onChange={e => setFormato(e.target.value as FormatoImportacion)}
                 style={{
-                  background: 'var(--bg-surface)', border: '1px solid rgba(196,153,42,0.25)',
+                  background: 'var(--bg-surface)', border: '1px solid var(--text-3)',
                   color: 'var(--text)', fontSize: FONT_SIZE.body, padding: '8px 10px', minHeight: '44px',
-                  borderRadius: '8px', outline: 'none', cursor: 'pointer',
+                  borderRadius: '12px', outline: 'none', cursor: 'pointer',
                 }}
               >
                 <option value="stroke_play">Stroke Play</option>
@@ -181,7 +174,7 @@ export default function StepReview({ rounds: rondasIniciales, jobId, aviso, onBa
               </select>
             </label>
             <label style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-              <span style={{ fontSize: '10px', color: 'var(--text-2)', fontFamily: '"DM Mono", monospace', letterSpacing: '0.06em', textTransform: 'uppercase' as const }}>Modo</span>
+              <span style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }}>Modo</span>
               <select
                 value={modoEfectivo}
                 onChange={e => setModo(e.target.value as ModoImportacion)}
@@ -189,9 +182,9 @@ export default function StepReview({ rounds: rondasIniciales, jobId, aviso, onBa
                 title={modoForzado ? 'Stableford y Match Play usan neto por regla R&A/USGA' : undefined}
                 style={{
                   background: modoForzado ? 'var(--surface-soft)' : 'var(--bg-surface)', minHeight: '44px',
-                  border: '1px solid rgba(196,153,42,0.25)',
+                  border: '1px solid var(--text-3)',
                   color: modoForzado ? 'var(--text-2)' : 'var(--text)', fontSize: FONT_SIZE.body, padding: '8px 10px',
-                  borderRadius: '8px', outline: 'none', cursor: modoForzado ? 'not-allowed' : 'pointer',
+                  borderRadius: '12px', outline: 'none', cursor: modoForzado ? 'not-allowed' : 'pointer',
                 }}
               >
                 <option value="gross">Gross</option>
@@ -203,9 +196,9 @@ export default function StepReview({ rounds: rondasIniciales, jobId, aviso, onBa
             <p
               role="alert"
               style={{
-                margin: '0 0 12px', padding: '10px 12px', borderRadius: '10px',
+                margin: '0 0 12px', padding: '10px 12px', borderRadius: '12px',
                 background: 'var(--error-bg)', border: '1px solid var(--error-border)',
-                color: 'var(--error-fg)', fontSize: '13px', lineHeight: 1.45, textAlign: 'center',
+                color: 'var(--error-fg)', fontSize: FONT_SIZE.caption, lineHeight: 1.45, textAlign: 'center',
               }}
             >
               {confirmError}
@@ -225,21 +218,9 @@ export default function StepReview({ rounds: rondasIniciales, jobId, aviso, onBa
               )}
             </p>
           )}
-          <button
-            onClick={confirmarAceptadas}
-            disabled={confirmando}
-            style={{
-              width: '100%', padding: '16px', borderRadius: '14px',
-              background: confirmando ? 'rgba(196,153,42,0.4)' : 'linear-gradient(135deg, var(--brand), #e8c06a)',
-              color: 'var(--brand-dark)', fontSize: '16px', fontWeight: 700,
-              border: 'none',
-              cursor: confirmando ? 'wait' : 'pointer',
-              minHeight: '52px',
-              transition: 'all 0.2s ease',
-            }}
-          >
-            {confirmando ? 'Importando...' : `Importar ${resumen.aceptadas} ${resumen.aceptadas === 1 ? 'ronda' : 'rondas'} →`}
-          </button>
+          <Button size="lg" fullWidth loading={confirmando} onClick={() => void confirmarAceptadas()}>
+            {confirmando ? 'Importando...' : `Importar ${resumen.aceptadas} ${resumen.aceptadas === 1 ? 'ronda' : 'rondas'}`}
+          </Button>
         </div>
       )}
     </div>
