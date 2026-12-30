@@ -12,6 +12,8 @@
 --
 -- Si después alguien cambia el `handicap` de la fila (editar el Skins, un torneo), ese índice nuevo es uno elegido y
 -- ya no el del HCP escrito: el trigger borra la marca. Así ningún escritor viejo o nuevo deja la marca colgando.
+-- La condición compara valores: un escritor que re-derive el índice del MISMO HCP (otro tee) tiene que volver a
+-- escribir la marca con otro valor o borrarla y escribirla; hoy ninguno lo hace (solo la crea el INSERT de la ronda).
 --
 -- Aditiva e idempotente. El código tolera las columnas ausentes (crea la ronda sin la marca y lee como antes), así
 -- que puede promoverse antes de aprobar esta migración.

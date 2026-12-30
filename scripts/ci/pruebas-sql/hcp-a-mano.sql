@@ -6,7 +6,8 @@
 --   - anon no los lee (no son públicos: el espectador ve el índice de juego, nunca el propio).
 --   - Cambiar el handicap sin una marca nueva borra las dos (trigger ronda_libre_jugadores_hcp_a_mano_vigente);
 --     tocar otra columna, o el mismo handicap, no.
---   - authenticated no ejecuta la función del trigger.
+--   - authenticated no ejecuta la función del trigger ni reescribe las marcas (sin UPDATE de columna: solo las borra
+--     el trigger; un GRANT futuro dejaría reescribir el índice propio sin que salte nada más).
 --
 -- Cada caso es un DO que lanza una excepción si el resultado no es el esperado. Todo termina en ROLLBACK.
 
@@ -40,6 +41,22 @@ BEGIN
   RAISE EXCEPTION 'FALLA: authenticated ejecuta la función del trigger';
 EXCEPTION WHEN insufficient_privilege THEN
   RAISE NOTICE 'OK authenticated no ejecuta ronda_libre_jugadores_hcp_a_mano_vigente()';
+END $$;
+
+DO $$
+BEGIN
+  UPDATE public.ronda_libre_jugadores SET hcp_a_mano = 5 WHERE id = 'f3000000-0000-4000-8000-00000000000a';
+  RAISE EXCEPTION 'FALLA: authenticated reescribe hcp_a_mano';
+EXCEPTION WHEN insufficient_privilege THEN
+  RAISE NOTICE 'OK authenticated no reescribe hcp_a_mano';
+END $$;
+
+DO $$
+BEGIN
+  UPDATE public.ronda_libre_jugadores SET indice_propio = 1.0 WHERE id = 'f3000000-0000-4000-8000-00000000000a';
+  RAISE EXCEPTION 'FALLA: authenticated reescribe indice_propio';
+EXCEPTION WHEN insufficient_privilege THEN
+  RAISE NOTICE 'OK authenticated no reescribe indice_propio';
 END $$;
 
 -- ── anon no las lee ──────────────────────────────────────────────────────────────────────────────────────────
