@@ -246,6 +246,36 @@ describe('cargarRondaLibreEnVivo', () => {
     expect(vi.mocked(resolverCourseData).mock.calls.every(c => !c[6]?.lanzarSiFalla)).toBe(true)
   })
 
+  // Fable (espectador torneo, 30-dic): el match de un grupo (copa y llave del torneo) va al en vivo del torneo, en el
+  // CDN, y al push. Con `falloCerrado` toda lectura del neto que falle da error, también una falla permanente: nunca el
+  // bruto de reemplazo ni golpes repartidos con round(índice).
+  it('falloCerrado: hoyos, ratings o escala caídos (señal o permanente) → error; sin él, la misma lectura degrada', async () => {
+    const { resolverCourseData } = await import('@/golf/core/course-handicap')
+    const { LecturaFallidaError } = await import('@/lib/red/lectura-fallida')
+    const grupos = { tournament_groups: { data: [{ ronda_libre_id: 'r-escala', tournaments: RYDER }] } }
+    const cargar = (sb: unknown, falloCerrado: boolean) =>
+      cargarRondaLibreEnVivo(sb as never, 'ABC123', null, { respuestaPublica: false, falloCerrado })
+    const PERMISO = { code: '42501', message: 'permission denied' }
+    const TIMEOUT = { code: '57014', message: 'statement timeout' }
+    for (const error of [PERMISO, TIMEOUT]) {
+      const hoyosCaidos = () => fakeSupabase({ ...grupos, rondas_libres: { data: TARJETA_NUEVE }, course_holes: { data: null, error } })
+      expect((await cargar(hoyosCaidos(), true)).status, `hoyos ${error.code}`).toBe('error')
+      expect((await cargar(hoyosCaidos(), false)).status, `hoyos ${error.code} sin falloCerrado`).toBe('ok')
+      const escalaCaida = () => fakeSupabase({ ...grupos, ...HOYOS_C1, rondas_libres: { data: TARJETA_NUEVE, maybe: { data: null, error } } })
+      expect((await cargar(escalaCaida(), true)).status, `escala ${error.code}`).toBe('error')
+    }
+    const sana = () => fakeSupabase({ ...grupos, ...HOYOS_C1, rondas_libres: { data: TARJETA_NUEVE } })
+    vi.mocked(resolverCourseData).mockClear()
+    expect((await cargar(sana(), true)).status).toBe('ok')
+    expect(vi.mocked(resolverCourseData).mock.calls.length).toBeGreaterThan(0)
+    expect(vi.mocked(resolverCourseData).mock.calls.every(c => c[6]?.lanzarSiFalla === true)).toBe(true)
+    vi.mocked(resolverCourseData).mockImplementationOnce(async (...a: unknown[]) => {
+      if ((a[6] as { lanzarSiFalla?: boolean } | undefined)?.lanzarSiFalla) throw new LecturaFallidaError('ratings', '42501')
+      return null
+    })
+    expect((await cargar(sana(), true)).status, 'ratings 42501').toBe('error')
+  })
+
   // Fable PR1: desde el 28-dic la ronda SUELTA neto (sin torneo) también publica su neto completo, así que una falla
   // permanente tiene que caer al mismo bruto sin caché que la copa, no a un neto degradado ni a 503 en cada poll.
   it('ronda suelta neto pública: falla permanente en hoyos o ratings, o cancha vacía → netoPublicoSinLeer; señal caída → error', async () => {

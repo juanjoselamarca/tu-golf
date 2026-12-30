@@ -338,8 +338,12 @@ export async function cargarRondaLibreEnVivo(
    * `respuestaPublica`: la carga va a la ruta pública cacheada (`/api/ronda-libre/[codigo]/live`), la misma para
    * todo visor. Ahí cada lectura que arma un neto falla CERRADO (un dato degradado quedaría ~40 s en el CDN). El resto
    * de los callers (`/hcp`, Timba, copa y llave) pasa `false` y degrada como siempre.
+   *
+   * `falloCerrado`: cualquier lectura que arma el neto (hoyos, ratings, escala del HCP visible) que falle, por señal o
+   * de forma permanente, da `error`; nunca un neto degradado ni el bruto de reemplazo. Lo pide el match de un grupo
+   * (copa y llave del torneo): ese marcador va al en vivo del torneo, cacheado en el CDN, y al push.
    */
-  { respuestaPublica }: { respuestaPublica: boolean },
+  { respuestaPublica, falloCerrado = false }: { respuestaPublica: boolean; falloCerrado?: boolean },
 ): Promise<LoadRondaResult> {
   try {
     // Con la tabla de puntos de la tarjeta (`tablaStablefordDeLaRonda`); sin la columna en la base, la oficial.
@@ -364,6 +368,8 @@ export async function cargarRondaLibreEnVivo(
     // falla CERRADO (hoyos, ratings): un dato degradado daría otro neto cacheado ~40 s (Fable #1037 P1-2). La Timba no
     // publica neto (su juego llega calculado por `/juego`).
     let netoPublico = respuestaPublica && base.modo_juego === 'neto' && !esJuegoConPlata(base.formato_juego)
+    // Las lecturas del neto lanzan si la respuesta es pública neto o si quien llama pide fallar cerrado.
+    const lanzarSiFalla = () => netoPublico || falloCerrado
     // Si lo que arma ese neto falla de forma PERMANENTE (cancha sin hoyos, permiso caído), un 503 dejaría la vista
     // muerta en cada poll: se publica solo el bruto, con aviso de error y fuera del CDN, para todo visor (con sesión
     // tampoco se rehidrata: dos teléfonos no ven líderes distintos, Fable PR1 P1), y se avisa una
@@ -395,9 +401,9 @@ export async function cargarRondaLibreEnVivo(
           modo_juego: base.modo_juego,
         },
         'numero, par, stroke_index, recorrido',
-        { lanzarSiFalla: netoPublico },
+        { lanzarSiFalla: lanzarSiFalla() },
       ).catch((e: unknown) => {
-        if (!netoPublico || !esFallaPermanente(e)) throw e
+        if (falloCerrado || !netoPublico || !esFallaPermanente(e)) throw e
         publicarBruto('hoyos', e)
         return []
       }) as unknown as Promise<CourseHole[]>,
@@ -418,12 +424,12 @@ export async function cargarRondaLibreEnVivo(
     // vez por tarjeta y la respuesta no queda en el CDN (`escalaDelHcpSinLeer`).
     let escalaDelHcpSinLeer = false
     const leerCourseHandicaps = () => courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndices, {
-      lanzarSiFalla: netoPublico,
+      lanzarSiFalla: lanzarSiFalla(),
     })
     const [{ courseHcpMap, courseHcpCompletoMap, indexByJugador, sinIndice, courseDataByTee }, escalas] = await Promise.all([
       leerCourseHandicaps().catch((e: unknown) => {
         // Ratings de la respuesta pública sin leer por una falla permanente: solo bruto, con aviso de error.
-        if (!netoPublico || !esFallaPermanente(e)) throw e
+        if (falloCerrado || !netoPublico || !esFallaPermanente(e)) throw e
         publicarBruto('ratings', e)
         return leerCourseHandicaps()
       }),
@@ -431,7 +437,7 @@ export async function cargarRondaLibreEnVivo(
         escalasSinLeerAvisadas.delete(ronda.id)
         return m
       }).catch((e: unknown) => {
-        if (!(e instanceof LecturaFallidaError) || e.deSenal) throw e
+        if (falloCerrado || !(e instanceof LecturaFallidaError) || e.deSenal) throw e
         escalaDelHcpSinLeer = true
         if (!escalasSinLeerAvisadas.has(ronda.id)) {
           escalasSinLeerAvisadas.add(ronda.id)

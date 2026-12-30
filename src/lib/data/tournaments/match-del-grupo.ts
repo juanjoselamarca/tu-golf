@@ -85,14 +85,15 @@ export function matchDelGrupoDesdeLaTarjeta(
 
 /**
  * Lee la tarjeta del grupo (`codigo`) y arma su match (`matchDelGrupoDesdeLaTarjeta`). LANZA si la tarjeta no se pudo
- * leer: un marcador o una llave con un match de menos sería un resultado incorrecto.
+ * leer: un marcador o una llave con un match de menos sería un resultado incorrecto. Lo mismo si falla una lectura que
+ * arma el neto (hoyos, ratings, escala: `falloCerrado`): un match con golpes mal repartidos también lo sería.
  */
 export async function leerMatchDelGrupo(
   supabase: SupabaseClient,
   grupo: { codigo: string; playerDeFila: ReadonlyMap<string, string> },
   leerIndices: LeerIndicesDePerfil | null,
 ): Promise<MatchDelGrupo> {
-  const res = await cargarRondaLibreEnVivo(supabase, grupo.codigo, leerIndices, { respuestaPublica: false })
+  const res = await cargarRondaLibreEnVivo(supabase, grupo.codigo, leerIndices, { respuestaPublica: false, falloCerrado: true })
   if (res.status !== 'ok') throw new Error(`la tarjeta ${grupo.codigo} respondió ${res.status}`)
   return matchDelGrupoDesdeLaTarjeta(res, grupo.playerDeFila)
 }
