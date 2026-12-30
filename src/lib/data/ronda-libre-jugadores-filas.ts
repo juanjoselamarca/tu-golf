@@ -26,8 +26,9 @@ export const jugadorDeRondaSchema = z.object({
   telefono_invitado: z.string().max(30).optional(),
   nombre_invitado: z.string().max(100).optional(),
   // «HCP a mano» (solo esta ronda): el HCP escrito y el índice propio del jugador. Nada del juego los lee (juega con
-  // `handicap`); repetir, las sugerencias y el tope WHS sí (`indiceFueraDeLaRonda`). El HCP queda acotado por su
-  // índice derivado (`handicap`, validado arriba): uno que no existe con el tee no produce índice y la ronda no se crea.
+  // `handicap`); repetir, las sugerencias y el tope WHS sí (`indiceFueraDeLaRonda`). Sin rango propio: en la pantalla
+  // un HCP que no existe con el tee no produce índice; el servidor no los cruza, y la marca solo decide qué índice sale
+  // de la ronda (lo que juega es `handicap`, validado arriba).
   hcp_a_mano: z.number().int().nullable().optional(),
   // Dato auxiliar: un índice propio inválido (fuera de rango o con dos decimales) se guarda como «no tenía», nunca
   // impide crear la ronda (antes del HCP a mano, ese índice no viajaba).
