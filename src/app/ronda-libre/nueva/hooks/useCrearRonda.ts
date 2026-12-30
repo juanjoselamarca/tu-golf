@@ -43,6 +43,10 @@ export interface JugadorDeLaRonda {
    * `null` para el creador (entra con su sesión) y para un invitado.
    */
   perfilId: string | null
+  /** «HCP a mano» (`conHcpAMano`): el HCP escrito; `indice` ya es el que lo da. Ausente o `null` = sin HCP a mano. */
+  hcpManual?: number | null
+  /** El índice propio del jugador, antes del HCP a mano (`null` = no tenía). */
+  indicePropio?: number | null
 }
 
 export function jugadoresDeLaRonda(args: {
@@ -124,6 +128,9 @@ export function jugadoresParaLaApi(jugadores: JugadorDeLaRonda[], userId: string
     is_guest: j.esInvitado,
     telefono_invitado: j.esInvitado ? j.telefono || undefined : undefined,
     nombre_invitado: j.esInvitado ? j.nombre : undefined,
+    // El HCP a mano vale solo para esta ronda: viaja con el índice propio para que repetir, las sugerencias y el
+    // tope WHS no tomen el del HCP escrito (`indiceFueraDeLaRonda`).
+    ...(j.hcpManual != null ? { hcp_a_mano: j.hcpManual, indice_propio: j.indicePropio ?? null } : {}),
   }))
 }
 

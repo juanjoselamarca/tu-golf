@@ -151,6 +151,15 @@ describe('jugadoresParaLaApi', () => {
     })
     expect(jugadoresParaLaApi(jugadores, USER)[1]).toMatchObject({ user_id: null, perfil_sugerido_id: null, is_guest: true })
   })
+
+  it('con HCP a mano viajan el HCP escrito y el índice propio; sin él, ninguna de las dos claves', () => {
+    const [creador, pedro] = jugadoresDeLaRonda({ creador: CREADOR, teeGlobal: 'blanco', rivales: [rival('r1', 'Pedro')] })
+    const api = jugadoresParaLaApi([creador, { ...pedro, indice: 9.3, hcpManual: 11, indicePropio: 15.2 }], USER)
+    expect(api[1]).toMatchObject({ handicap: 9.3, hcp_a_mano: 11, indice_propio: 15.2 })
+    expect('hcp_a_mano' in api[0] || 'indice_propio' in api[0]).toBe(false)
+    const sinIndice = jugadoresParaLaApi([{ ...pedro, indice: 9.3, hcpManual: 11, indicePropio: null }], USER)
+    expect(sinIndice[0]).toMatchObject({ hcp_a_mano: 11, indice_propio: null })
+  })
 })
 
 describe('formatoQueViaja', () => {

@@ -16,6 +16,8 @@ import { teeDeLaFichaPorNombre } from '@/lib/data/course-tees'
 import { elGeneroDecideElRating, teeSoloDelOtroGenero } from '@/lib/data/genero-del-tee'
 import { lanzarSiLecturaFallo } from '@/lib/red/lectura-fallida'
 import { captureError } from '@/lib/error-tracking'
+import { esColumnaAusente } from '@/lib/data/pg-errors'
+import { indiceFueraDeLaRonda } from '@/golf/ronda-libre/hcp-a-mano'
 import type { IndicesDelJugador } from '@/lib/ronda/aviso-indices-ronda'
 import { calcularNivel, diferencialDeTarjeta } from '@/lib/indice-golfers'
 import { hoyosConGolpes, mitadJugada } from '@/golf/core/hoyos-jugados'
@@ -222,14 +224,47 @@ async function ajusteWHSDeLaFila(
   input: Pick<GuardarTarjetaInput, 'ronda' | 'jugador' | 'userId'>,
   ratings: RatingsDelTee,
 ): Promise<GrossAjustadoDeFila | null> {
-  const declarado = input.ronda.ronda_libre_jugadores?.find(j => j.id === input.jugador.id)?.handicap ?? null
+  const enLaRonda = input.ronda.ronda_libre_jugadores?.find(j => j.id === input.jugador.id)?.handicap ?? null
   const delDiferencial = ratings.cr && ratings.slope
     ? { cr: Number(ratings.cr), slope: Number(ratings.slope), nineHoleRatings: ratings.nineHole }
     : undefined
   return grossAjustadoAlGuardar(supabase, fila, {
-    indice: () => fetchIndiceParaTope(supabase, input.userId, { playedAt: fila.played_at }, declarado),
+    indice: async () => fetchIndiceParaTope(supabase, input.userId, { playedAt: fila.played_at },
+      await indiceDeclaradoFueraDeLaRonda(supabase, input.jugador.id, enLaRonda)),
     ratings: delDiferencial,
   }, { context: 'ronda-libre.tope-whs', meta: { rondaId: input.ronda.id } })
+}
+
+/**
+ * El índice declarado que cuenta para el tope WHS: el de la fila, salvo que se le haya escrito el HCP a mano. Ese HCP
+ * vale solo para la ronda (`indiceFueraDeLaRonda`): entonces cuenta su índice propio y, si no tenía, el de su perfil
+ * del día (`fetchIndiceParaTope` con null). Base sin la migración 20261230120000, o la lectura falla o lanza: el de la
+ * fila, como antes (el error se reporta, salvo la columna ausente). Nunca lanza: no le quita el tope a la tarjeta.
+ */
+async function indiceDeclaradoFueraDeLaRonda(
+  supabase: SupabaseClient,
+  jugadorId: string,
+  enLaRonda: number | null,
+): Promise<number | null> {
+  let leido
+  try {
+    leido = await supabase
+      .from('ronda_libre_jugadores')
+      .select('hcp_a_mano, indice_propio')
+      .eq('id', jugadorId)
+      .maybeSingle()
+  } catch (e) {
+    void captureError(e, { context: 'ronda-libre.tope-whs.hcp-a-mano', level: 'warning', meta: { jugadorId } })
+    return enLaRonda
+  }
+  const { data, error } = leido
+  if (error) {
+    if (!esColumnaAusente(error, 'hcp_a_mano') && !esColumnaAusente(error, 'indice_propio')) {
+      void captureError(error, { context: 'ronda-libre.tope-whs.hcp-a-mano', level: 'warning', meta: { jugadorId } })
+    }
+    return enLaRonda
+  }
+  return data ? indiceFueraDeLaRonda({ ...data, handicap: enLaRonda }) : enLaRonda
 }
 
 async function guardarTarjeta(supabase: SupabaseClient, input: GuardarTarjetaInput): Promise<ResultadoGuardarTarjeta> {

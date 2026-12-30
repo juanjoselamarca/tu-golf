@@ -25,6 +25,10 @@ export const jugadorDeRondaSchema = z.object({
   is_guest: z.boolean().optional(),
   telefono_invitado: z.string().max(30).optional(),
   nombre_invitado: z.string().max(100).optional(),
+  // «HCP a mano» (solo esta ronda): el HCP escrito y el índice propio del jugador. Nada del juego los lee (juega con
+  // `handicap`); repetir, las sugerencias y el tope WHS sí (`indiceFueraDeLaRonda`).
+  hcp_a_mano: z.number().int().nullable().optional(),
+  indice_propio: z.number().min(HANDICAP_INDEX_MIN, MENSAJE_INDICE_FUERA_DE_RANGO).max(HANDICAP_INDEX_MAX, MENSAJE_INDICE_FUERA_DE_RANGO).nullable().optional(),
 })
 
 export type JugadorDeRonda = z.infer<typeof jugadorDeRondaSchema>
@@ -53,6 +57,8 @@ export interface FilaDeJugadorDeRonda {
   is_guest: boolean
   telefono_invitado: string | null
   nombre_invitado: string | null
+  hcp_a_mano?: number
+  indice_propio?: number | null
 }
 
 /**
@@ -90,6 +96,8 @@ export function filasDeJugadores(input: {
       is_guest: j.is_guest || false,
       telefono_invitado: j.telefono_invitado || null,
       nombre_invitado: j.nombre_invitado || null,
+      // Solo con HCP a mano: una ronda sin él no nombra las columnas (y se crea igual en una base sin la migración).
+      ...(j.hcp_a_mano != null ? { hcp_a_mano: j.hcp_a_mano, indice_propio: j.indice_propio ?? null } : {}),
     }
   })
 }

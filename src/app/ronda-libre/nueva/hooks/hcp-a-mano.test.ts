@@ -23,6 +23,12 @@ describe('conHcpAMano', () => {
     expect(r.jugadores[0]).toMatchObject({ indice: 12.4, hcpManual: null })
   })
 
+  it('guarda el índice propio del jugador: el HCP a mano vale solo para esta ronda', () => {
+    const r = conHcpAMano([juan, diego], id => (id === 'c' ? 14 : id === 'r1' ? 11 : null), hcp => ({ estado: 'listo', indice: hcp - 2 }))
+    expect(r.jugadores[0]).toMatchObject({ indice: 12, hcpManual: 14, indicePropio: 12.4 })
+    expect(r.jugadores[1]).toMatchObject({ indice: 9, hcpManual: 11, indicePropio: null })
+  })
+
   const casos: Array<[IndiceParaHcp, string, boolean, boolean]> = [
     [{ estado: 'cargando' }, 'Cargando la cancha…', false, false],
     [{ estado: 'sin-dato' }, 'No pudimos cargar la cancha', true, false],
