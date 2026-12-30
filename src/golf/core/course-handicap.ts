@@ -708,8 +708,11 @@ export async function resolverCourseData(
     }
     // Un 9 en UN nueve no cae a la ficha del padre: su tee es de una combinación («azul_azul_blanca» para jugar
     // Blanca) y su mitad de ida sería la de OTRO nueve (el rating de Azul), o la mitad del CR de 18. Sin el rating de
-    // ese nueve no hay número correcto: sin rating, y el neto pide jugar en Gross. Hoy (30-dic-2026) las tres canchas
-    // de recorridos de prod tienen el rating de cada nueve y nunca llegan acá.
+    // ese nueve no hay número correcto: sin rating. Crear una ronda así en neto lo frena el gate
+    // (`evaluarCanchaDeRondaLibre`: «juega en Gross»); en una ronda ya creada, el scorer y los boards toman el camino
+    // seguro de siempre sin rating (índice, a la mitad en 9). También da null si la lectura de los nueves falla y el
+    // caller no la levanta (`lanzarSiFalla`): leer la ficha del padre tampoco daba el número correcto. Hoy
+    // (30-dic-2026) las tres canchas de recorridos de prod tienen el rating de cada nueve y nunca llegan acá.
     if (recorridos.length === 1 && holes <= 9) return null
   }
 

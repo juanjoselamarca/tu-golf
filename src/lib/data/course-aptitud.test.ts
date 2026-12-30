@@ -396,6 +396,26 @@ describe('evaluarCanchaDeRondaLibre — recorridos sueltos', () => {
     expect(r!.apta).toBe(true)
   })
 
+  it('un 9 en UN nueve sin rating propio (ni fila ni tee) se bloquea aunque el padre esté sano: el motor no cae a él', async () => {
+    const sinNada = {
+      courses: [...CATALOGO.courses, { id: 'este', nombre: 'Este', par_total: 36, course_rating: null }],
+      course_tees: [],
+    }
+    const r = await evaluarCanchaDeRondaLibre(fakeSupabase(sinNada), PADRE, 9, ['Este'])
+    expect(r!.apta).toBe(false)
+    expect(r!.mensaje).toBe(MENSAJE_SIN_RATING_9H)
+  })
+
+  it('un 9 en UN nueve que la BD no tiene se bloquea; con dos nueves que faltan se sigue juzgando el padre', async () => {
+    // El fake no filtra por nombre: dos filas para un nueve pedido = «no encontró ese nueve» (`fetchRecorridos` da []).
+    const sinEseNueve = { courses: [...CATALOGO.courses, ...HIJOS.courses], course_tees: [] }
+    const r9 = await evaluarCanchaDeRondaLibre(fakeSupabase(sinEseNueve), PADRE, 9, ['Oeste'])
+    expect(r9!.apta).toBe(false)
+    expect(r9!.mensaje).toBe(MENSAJE_SIN_RATING_9H)
+    const r18 = await evaluarCanchaDeRondaLibre(fakeSupabase(CATALOGO), PADRE, 18, ['Oeste', 'Sur'])
+    expect(r18!.apta).toBe(true)
+  })
+
   it('una cancha que no está en la BD no tiene rating que desmentir', async () => {
     const r = await evaluarCanchaDeRondaLibre(fakeSupabase({ courses: [], course_tees: [] }), PADRE, 18, null)
     expect(r).toBeNull()

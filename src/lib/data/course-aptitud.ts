@@ -16,6 +16,7 @@ import {
   evaluarParPorHoyo,
   combinarVeredictos,
   aptitudPorHoyos,
+  MENSAJE_SIN_RATING_9H,
   requiereRatingDeCancha,
   type AptitudPorHoyos,
   type AptitudTorneo,
@@ -230,6 +231,11 @@ export async function evaluarCanchaDeRondaLibre(
 ): Promise<AptitudTorneo | null> {
   if (recorridos && recorridos.length > 0) {
     const loops = await fetchRecorridosParaAptitud(supabase, courseId, recorridos)
+    // Un 9 en UN nueve sin rating de ese nueve (ni de la fila, ni de un tee): el motor no cae a la ficha del padre
+    // (`resolverCourseData`, su ida sería la de otro nueve) y queda sin rating. El gate dice lo mismo: el neto pide Gross.
+    if (recorridos.length === 1 && holes <= 9 && !nueveConRating(loops)) {
+      return { apta: false, motivo: 'rating_incoherente', mensaje: MENSAJE_SIN_RATING_9H, advertencia: null }
+    }
     // `[]` = el motor no va a usar la rama multi-recorrido (le faltan loops):
     // se juzga la cancha simple, igual que hará él.
     if (loops.length > 0) return evaluarAptitudRecorridos(loops)
@@ -238,6 +244,14 @@ export async function evaluarCanchaDeRondaLibre(
   const canchas = await fetchCanchasParaAptitud(supabase, [courseId])
   const cancha = canchas.get(courseId)
   return cancha ? evaluarAptitudTorneo(cancha, holes) : null
+}
+
+/** ¿El nueve elegido trae algún rating propio (de su fila o de un tee suyo)? Sin eso el motor no tiene número. */
+function nueveConRating(loops: CanchaParaAptitud[]): boolean {
+  const [nueve] = loops
+  if (!nueve) return false
+  if (nueve.course_rating && nueve.slope_rating) return true
+  return (nueve.tees ?? []).some(t => t.rating != null || t.front_course_rating != null)
 }
 
 /**
