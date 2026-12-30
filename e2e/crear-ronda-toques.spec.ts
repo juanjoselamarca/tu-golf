@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { adminDePruebas, simulacionHabilitada } from './helpers/simulacion-lb/base'
-import { cleanupRondaFixture, createRondaFixture, getTestUserId } from './helpers/ronda-fixture'
+import { DEFAULT_COURSE_ID, DEFAULT_COURSE_NAME, cleanupRondaFixture, createRondaFixture, getTestUserId } from './helpers/ronda-fixture'
 import { ContadorDeToques } from './helpers/contador-de-toques'
 import { capturar } from './helpers/crear-torneo-toques'
 
@@ -15,9 +15,10 @@ import { capturar } from './helpers/crear-torneo-toques'
  *   B. Con tres amigos sin cuenta, stroke play gross 18, yo anoto por todos.
  *   C. Repetir mi última ronda (misma cancha, formato y jugadores).
  */
-// Medición de partida del 25-dic-2026 (la cuenta de pruebas no trae índice: cada escenario paga 1 toque por eso; un
-// usuario con índice hace A 8, B 14, C 7). Bajan con el rediseño de plantillas (boceto del 25-dic): A 5, B 6, C 5.
-const TECHO = { A: 9, B: 15, C: 8 }
+// Medición de partida del 25-dic-2026, con los cuatro pasos (la cuenta de pruebas no trae índice): A 9, B 15, C 8.
+// Con la pantalla única del 30-dic (boceto 16) todo viene elegido desde la última ronda y los toques son lo distinto:
+// A 3 (Jugar, Ronda Libre, Ir al hoyo 1), B 6 (más un nombre por amigo), C 5 (Cambiar, Repetir). El techo solo baja.
+const TECHO = { A: 3, B: 6, C: 5 }
 
 test.describe.configure({ mode: 'serial' })
 test.skip(!simulacionHabilitada(), 'solo contra la app local y la base de pruebas (scripts/test-db/e2e-local.mjs)')
@@ -52,8 +53,7 @@ function revisarTecho(escenario: keyof typeof TECHO, t: ContadorDeToques, avisos
   expect(t.n, `toques de la ronda ${escenario}:\n${t.resumen()}`).toBeLessThanOrEqual(TECHO[escenario])
 }
 
-const subtitulo = (page: Page, texto: RegExp) => page.locator('p', { hasText: texto })
-const siguiente = (page: Page) => page.getByRole('button', { name: /siguiente/i })
+const cta = (page: Page) => page.locator('#nueva-ronda-cta')
 
 /** Desde el inicio, como entra el jugador: «Jugar» en la barra de abajo y «Ronda Libre» en la hoja. */
 async function abrirNuevaRonda(page: Page, t: ContadorDeToques) {
@@ -61,65 +61,18 @@ async function abrirNuevaRonda(page: Page, t: ContadorDeToques) {
   await t.tocar(page.getByRole('button', { name: 'Jugar', exact: true }).first(), 'Jugar (barra)')
   await t.tocar(page.getByRole('link', { name: /Ronda Libre/ }).first(), 'Ronda Libre')
   await page.waitForURL(/ronda-libre\/nueva/, { timeout: 30_000 })
-  await expect(siguiente(page)).toBeVisible({ timeout: 30_000 })
+  await expect(cta(page)).toBeVisible({ timeout: 30_000 })
+  // La última ronda llega sola: la cancha y lo que se jugó vienen elegidos.
+  await expect(page.getByTestId('nueva-ronda-club')).toBeVisible({ timeout: 30_000 })
 }
 
-/** Paso Cancha: si no viene elegida, buscarla. Los tees y los hoyos, si no vienen elegidos, también cuentan. */
-async function pasoCancha(page: Page, t: ContadorDeToques, avisos: string[]) {
-  await capturar(page, 'ronda-cancha')
-  if (await siguiente(page).isDisabled()) {
-    const buscar = page.getByLabel('Buscar cancha')
-    if (await buscar.isVisible().catch(() => false)) {
-      await t.escribir(buscar, 'Leones', 'Buscar cancha')
-      const club = page.locator('div[style*="min-height: 60px"]', { hasText: /leones/i }).first()
-      await expect(club).toBeVisible({ timeout: 15_000 })
-      await t.tocar(club, 'Elegir el club')
-      if (await siguiente(page).isDisabled().catch(() => true)) {
-        const recorrido = page.locator('div[style*="min-height: 56px"]', { hasText: /leones/i }).first()
-        if (await recorrido.isVisible().catch(() => false)) await t.tocar(recorrido, 'Elegir el recorrido')
-      }
-    }
-  }
-  // Tees: si ninguno queda marcado, hay que tocar uno.
-  const tees = page.locator('label', { hasText: /^Tees$/ }).locator('..').getByRole('button', { pressed: true })
-  if (await siguiente(page).isDisabled() && (await page.locator('label', { hasText: /^Tees$/ }).count()) && !(await tees.count())) {
-    await t.tocar(page.locator('label', { hasText: /^Tees$/ }).locator('..').getByRole('button').first(), 'Elegir tee')
-    avisos.push('el tee no venía elegido')
-  }
-  const hoyos18 = page.getByRole('button', { name: /^18 hoyos/ })
-  if (await hoyos18.count() && (await hoyos18.getAttribute('aria-pressed')) !== 'true') await t.tocar(hoyos18, '18 hoyos')
-  await expect(siguiente(page)).toBeEnabled({ timeout: 15_000 })
-  await t.tocar(siguiente(page), 'Siguiente (cancha)')
-  await expect(subtitulo(page, /cómo quieres jugar/i)).toBeVisible({ timeout: 15_000 })
-}
-
-/** Paso Formato: stroke play y gross, contando solo lo que no venía marcado. */
-async function pasoFormato(page: Page, t: ContadorDeToques) {
-  await capturar(page, 'ronda-formato')
-  const stroke = page.getByRole('button', { name: /^stroke play\b/i }).first()
-  if ((await stroke.getAttribute('aria-pressed')) !== 'true') await t.tocar(stroke, 'Stroke Play')
-  const gross = page.getByRole('group', { name: 'Hándicap' }).getByRole('button', { name: /^Gross/ })
-  if (await gross.count() && (await gross.getAttribute('aria-pressed')) !== 'true') await t.tocar(gross, 'Gross')
-  await t.tocar(siguiente(page), 'Siguiente (formato)')
-  await expect(subtitulo(page, /con quién juegas/i)).toBeVisible({ timeout: 15_000 })
-}
-
-/** El índice propio, si la cuenta no lo trae. */
-async function indicePropio(page: Page, t: ContadorDeToques, avisos: string[]) {
-  const indice = page.getByRole('textbox', { name: 'Índice' })
-  if ((await indice.count()) && !(await indice.first().inputValue())) {
-    await t.escribir(indice.first(), '18', 'Índice propio')
-    avisos.push('la cuenta de pruebas no trae índice: un usuario con índice se ahorra este toque')
-  }
-}
-
-async function pasoConfirmarYCrear(page: Page, t: ContadorDeToques) {
-  await expect(page.getByText(/confirmar ronda/i).first()).toBeVisible({ timeout: 15_000 })
-  await capturar(page, 'ronda-confirmar')
-  const crear = page.getByRole('button', { name: /^Crear ronda/ })
-  await expect(crear).toBeEnabled({ timeout: 15_000 })
-  await t.tocar(crear, 'Crear ronda')
-  // Comprobación (no cuenta): la ronda quedó creada en la base.
+/** «Ir al hoyo N» y la ronda queda en la base (la comprobación no cuenta). */
+async function crear(page: Page, t: ContadorDeToques) {
+  await expect(cta(page)).toHaveText(/^Ir al hoyo \d+$/, { timeout: 20_000 })
+  await expect(cta(page)).toBeEnabled()
+  await t.tocar(cta(page), 'Ir al hoyo')
+  // Esperar la respuesta («Ronda creada»), no solo la fila: si el test termina antes, cierra la página a mitad del pedido.
+  await expect(page.getByRole('heading', { name: 'Ronda creada' })).toBeVisible({ timeout: 30_000 })
   await expect(async () => {
     const { data } = await adminDePruebas().from('rondas_libres').select('id').eq('creador_id', userId).gte('created_at', desde)
     expect((data ?? []).length).toBeGreaterThan(creadas)
@@ -129,61 +82,50 @@ async function pasoConfirmarYCrear(page: Page, t: ContadorDeToques) {
 
 test('A. juego solo, stroke play gross 18, en mi cancha', async ({ page }) => {
   const t = new ContadorDeToques()
-  const avisos: string[] = []
   await abrirNuevaRonda(page, t)
-  await pasoCancha(page, t, avisos)
-  await pasoFormato(page, t)
-  await capturar(page, 'ronda-jugadores-solo')
-  const cadaUno = page.getByRole('button', { name: /cada uno en su celular/i })
-  if (await cadaUno.count() && (await cadaUno.getAttribute('aria-pressed')) !== 'true') await t.tocar(cadaUno, 'Cada uno en su celular')
-  await indicePropio(page, t, avisos)
-  await t.tocar(siguiente(page), 'Siguiente (jugadores)')
-  await pasoConfirmarYCrear(page, t)
-  revisarTecho('A', t, avisos)
+  await expect(page.getByRole('button', { name: /^Stroke Play/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: /^Gross/ })).toHaveAttribute('aria-pressed', 'true')
+  await capturar(page, 'ronda-solo')
+  await crear(page, t)
+  revisarTecho('A', t, [])
 })
 
 test('B. con tres amigos sin cuenta, yo anoto por todos', async ({ page }) => {
   const t = new ContadorDeToques()
-  const avisos: string[] = []
   await abrirNuevaRonda(page, t)
-  await pasoCancha(page, t, avisos)
-  await pasoFormato(page, t)
-  const porTodos = page.getByRole('button', { name: /yo anoto por todos/i })
-  if ((await porTodos.getAttribute('aria-pressed')) !== 'true') await t.tocar(porTodos, 'Yo anoto por todos')
-  await indicePropio(page, t, avisos)
   for (const [i, nombre] of AMIGOS.entries()) {
-    const n = i + 2
-    let campo = page.getByLabel(new RegExp(`nombre del jugador ${n}`, 'i'))
-    if (!(await campo.count())) {
-      await t.tocar(page.getByRole('button', { name: /\+ Agregar jugador/ }), 'Agregar jugador')
-      campo = page.getByLabel(new RegExp(`nombre del jugador ${n}`, 'i'))
-    }
-    // Si el jugador parte como «Con cuenta», pasar a «Invitado» es un toque.
-    const tarjeta = campo.locator('xpath=ancestor::div[.//button[normalize-space()="Invitado"]][1]')
-    const invitado = tarjeta.getByRole('button', { name: 'Invitado', exact: true })
-    if (await invitado.count() && (await campo.getAttribute('placeholder'))?.match(/cuenta/i)) await t.tocar(invitado, 'Invitado')
-    await t.escribir(campo, nombre, 'Nombre del amigo')
+    await t.escribir(page.getByLabel(`Nombre del jugador ${i + 2}`), nombre, 'Nombre del amigo')
   }
-  await capturar(page, 'ronda-jugadores-grupo')
-  await t.tocar(siguiente(page), 'Siguiente (jugadores)')
-  await pasoConfirmarYCrear(page, t)
-  revisarTecho('B', t, avisos)
+  // «Yo, por todos» viene elegido: con amigos sin cuenta es lo que casi todos hacen.
+  await expect(page.getByRole('button', { name: /^Yo, por todos/ })).toHaveAttribute('aria-pressed', 'true')
+  await capturar(page, 'ronda-grupo')
+  await crear(page, t)
+  revisarTecho('B', t, [])
 })
 
 test('C. repetir mi última ronda', async ({ page }) => {
   const t = new ContadorDeToques()
-  const avisos: string[] = []
   await abrirNuevaRonda(page, t)
+  await t.tocar(page.getByRole('button', { name: /^Cambiar la cancha/ }), 'Cambiar la cancha')
   const ultima = page.getByText('Tus últimas rondas').locator('..').getByRole('button').first()
   await expect(ultima).toBeVisible({ timeout: 20_000 })
   await t.tocar(ultima, 'Repetir la última ronda')
-  // Repetir puede dejarla lista para confirmar o volver a pasar por los pasos: se sigue el camino que ofrezca.
-  for (let paso = 0; paso < 4; paso++) {
-    if (await page.getByRole('button', { name: /^Crear ronda/ }).isVisible().catch(() => false)) break
-    await indicePropio(page, t, avisos)
-    await expect(siguiente(page)).toBeEnabled({ timeout: 15_000 })
-    await t.tocar(siguiente(page), `Siguiente (repetir, paso ${paso + 1})`)
-  }
-  await pasoConfirmarYCrear(page, t)
-  revisarTecho('C', t, avisos)
+  await capturar(page, 'ronda-repetir')
+  await crear(page, t)
+  revisarTecho('C', t, [])
+})
+
+test('D. vuelve con la cancha recordada: abre con su última ronda, no solo con la cancha', async ({ page }) => {
+  // Regresión del 30-dic: la cancha recordada (localStorage) llegaba antes que las rondas y la pantalla abría solo con
+  // la cancha; el juego y el hándicap de la última ronda se perdían para todo el que ya había jugado. La última ronda
+  // acá es neta de 9, distinta de lo que viene marcado por defecto, para que el test distinga.
+  const previa = await createRondaFixture({ creadorUserId: userId, formato_juego: 'stroke_play', modo_juego: 'neto', holes: 9 })
+  previas.push(previa.id)
+  const { error } = await adminDePruebas().from('rondas_libres').update({ estado: 'finalizada' }).eq('id', previa.id)
+  if (error) throw new Error(`no se pudo finalizar la ronda previa: ${error.message}`)
+  await page.addInitScript(([id, nombre]) => localStorage.setItem('gp_last_course', JSON.stringify({ id, nombre })), [DEFAULT_COURSE_ID, DEFAULT_COURSE_NAME])
+  await page.goto('/ronda-libre/nueva')
+  await expect(page.getByTestId('nueva-ronda-club')).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByRole('button', { name: /^Neto/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: /^9 hoyos/ })).toHaveAttribute('aria-pressed', 'true')
 })

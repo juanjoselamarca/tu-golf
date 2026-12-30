@@ -377,7 +377,7 @@ test.describe('Ronda libre: Skins con pozo', () => {
     const antes = await deSkins()
     const res = await pedirSkins(request, { ...REGLAS_NETO, indices: { 'Ana Pérez': 6, 'Beto Rojas': 17 } })
     expect(res.status()).toBe(400)
-    expect((await res.json()).error).toMatch(/índice.*: Caro Soto\. Modo neto requiere handicap/)
+    expect((await res.json()).error).toBe('Falta el índice de Caro Soto.')
     expect(await deSkins()).toEqual(antes)
   })
 })
