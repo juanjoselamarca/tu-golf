@@ -6,7 +6,8 @@
  * resumen de confirmación, con la posibilidad real de contestar distinto:
  *
  *  1. Multi-recorrido (canchas 27/36h): los hoyos los define la SUMA de los
- *     recorridos elegidos, no el botón 18/9 — ese botón ni siquiera se muestra.
+ *     recorridos elegidos. El botón 18/9 dice cuántos nueves se eligen
+ *     (`recorridosDeLaRonda`), pero el número sale de los recorridos.
  *  2. Media ronda en cancha simple: 9 hoyos, y el front/back decide si se
  *     arranca en el 1 o en el 10.
  *  3. Ronda completa: 18 hoyos, y sólo una partida shotgun mueve el hoyo de
@@ -28,7 +29,7 @@ export interface EleccionDeRonda {
   loops: CourseLoop[]
   /** Recorridos elegidos por el usuario (sólo aplica a multi-recorrido). */
   loopsElegidos: string[]
-  /** Botón 18 / 9 hoyos. Sólo se muestra en cancha simple. */
+  /** Botón 18 / 9 hoyos. En multi-recorrido dice cuántos nueves se eligen (`recorridosDeLaRonda`). */
   hoyosElegidos: 9 | 18
   /** Front 9 o Back 9. Sólo aplica cuando `hoyosElegidos` es 9. */
   mitad: MitadDeCancha
@@ -99,6 +100,52 @@ export const MENSAJE_SALIDA_DE_MEDIA_RONDA = 'Una ronda de 9 hoyos sale del hoyo
 export function salidaValidaDeLaRonda(holes: number, hoyoInicio: number, recorridos?: readonly string[] | null): boolean {
   if (holes !== 9 || (recorridos?.length ?? 0) > 0) return true
   return hoyoInicio === 1 || hoyoInicio === PRIMER_HOYO_DEL_BACK_9
+}
+
+/**
+ * Cancha de 27 o 36: cuántos nueves se juegan según el botón 18 / 9 (dos o uno). Los recorridos son nueves; una
+ * cancha con dos de 18 son dos canchas y se eligen al buscar el club.
+ */
+export function nuevesDeLaRonda(hoyosElegidos: 9 | 18): 1 | 2 {
+  return hoyosElegidos === 9 ? 1 : 2
+}
+
+/**
+ * Los recorridos que se juegan, EN ORDEN (el primero es el 1 al 9: decide la tarjeta y los SI). Lo elegido se corta
+ * al botón 18 / 9: con 9 queda el primero, aunque la cancha haya precargado dos. Cancha simple: ninguno.
+ */
+export function recorridosDeLaRonda(loops: CourseLoop[], elegidos: readonly string[], hoyosElegidos: 9 | 18): string[] {
+  if (!esMultiRecorrido(loops)) return []
+  const validos = elegidos.filter((r, i) => loops.some(l => l.recorrido === r) && elegidos.indexOf(r) === i)
+  return validos.slice(0, nuevesDeLaRonda(hoyosElegidos))
+}
+
+/** Cuántos nueves faltan por elegir (0 = la ronda está completa). La ronda no se crea con uno pendiente. */
+export function nuevesQueFaltan(loops: CourseLoop[], elegidos: readonly string[], hoyosElegidos: 9 | 18): number {
+  if (!esMultiRecorrido(loops)) return 0
+  return nuevesDeLaRonda(hoyosElegidos) - recorridosDeLaRonda(loops, elegidos, hoyosElegidos).length
+}
+
+/**
+ * Tocar un nueve. Con 9 hoyos, es ese. Con 18 se tocan en el orden en que se juegan: tocar uno elegido lo saca, uno
+ * nuevo se suma al final y, si ya había dos, reemplaza al segundo.
+ */
+export function tocarNueve(elegidos: readonly string[], nueve: string, hoyosElegidos: 9 | 18): string[] {
+  if (hoyosElegidos === 9) return [nueve]
+  const actuales = elegidos.slice(0, 2)
+  if (actuales.includes(nueve)) return actuales.filter(r => r !== nueve)
+  return actuales.length < 2 ? [...actuales, nueve] : [actuales[0], nueve]
+}
+
+/**
+ * Pasar de 9 a 18 en una cancha de recorridos: el nueve elegido queda primero y se suma el siguiente del catálogo,
+ * para que la ronda siga lista sin un toque más. De 18 a 9 no hace falta: `recorridosDeLaRonda` deja el primero.
+ */
+export function completarNueves(loops: CourseLoop[], elegidos: readonly string[]): string[] {
+  const actuales = recorridosDeLaRonda(loops, elegidos, 18)
+  if (actuales.length >= 2) return actuales
+  const otros = loops.map(l => l.recorrido).filter(r => !actuales.includes(r))
+  return [...actuales, ...otros].slice(0, 2)
 }
 
 function hoyoDeShotgun(eleccion: EleccionDeRonda): number {

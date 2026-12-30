@@ -4,6 +4,10 @@ import {
   salidaValidaDeLaRonda,
   esMultiRecorrido,
   PRIMER_HOYO_DEL_BACK_9,
+  recorridosDeLaRonda,
+  nuevesQueFaltan,
+  tocarNueve,
+  completarNueves,
   type EleccionDeRonda,
 } from './forma-de-la-ronda'
 import type { CourseLoop } from '@/lib/data/ronda-libre-nueva'
@@ -136,5 +140,51 @@ describe('salidaValidaDeLaRonda', () => {
   it('18 hoyos (shotgun) y multi-recorrido no se restringen', () => {
     expect(salidaValidaDeLaRonda(18, 5)).toBe(true)
     expect(salidaValidaDeLaRonda(9, 5, ['Norte'])).toBe(true)
+  })
+})
+
+describe('nueves de una cancha de recorridos', () => {
+  const loops = [NORTE, SUR, ESTE]
+
+  it('con 9 hoyos se juega el primero elegido, aunque la cancha haya precargado dos', () => {
+    expect(recorridosDeLaRonda(loops, ['Norte', 'Sur'], 9)).toEqual(['Norte'])
+    expect(nuevesQueFaltan(loops, ['Norte', 'Sur'], 9)).toBe(0)
+  })
+
+  it('con 18 se juegan dos, en el orden elegido; con uno solo falta el segundo', () => {
+    expect(recorridosDeLaRonda(loops, ['Este', 'Norte'], 18)).toEqual(['Este', 'Norte'])
+    expect(nuevesQueFaltan(loops, ['Este'], 18)).toBe(1)
+    expect(nuevesQueFaltan(loops, [], 18)).toBe(2)
+  })
+
+  it('descarta un recorrido que la cancha no tiene o repetido', () => {
+    expect(recorridosDeLaRonda(loops, ['Oeste', 'Sur', 'Sur', 'Este'], 18)).toEqual(['Sur', 'Este'])
+  })
+
+  it('cancha simple: no hay nueves que elegir', () => {
+    expect(recorridosDeLaRonda([NORTE], ['Norte'], 9)).toEqual([])
+    expect(nuevesQueFaltan([], [], 18)).toBe(0)
+  })
+
+  it('tocar con 18: en orden, tocar uno elegido lo saca, uno nuevo con dos elegidos reemplaza al segundo', () => {
+    expect(tocarNueve([], 'Sur', 18)).toEqual(['Sur'])
+    expect(tocarNueve(['Sur'], 'Norte', 18)).toEqual(['Sur', 'Norte'])
+    expect(tocarNueve(['Sur', 'Norte'], 'Sur', 18)).toEqual(['Norte'])
+    expect(tocarNueve(['Sur', 'Norte'], 'Este', 18)).toEqual(['Sur', 'Este'])
+  })
+
+  it('tocar con 9: es ese nueve', () => {
+    expect(tocarNueve(['Norte', 'Sur'], 'Este', 9)).toEqual(['Este'])
+  })
+
+  it('de 9 a 18: el nueve elegido queda primero y se suma el siguiente del catálogo', () => {
+    expect(completarNueves(loops, ['Este'])).toEqual(['Este', 'Norte'])
+    expect(completarNueves(loops, ['Norte', 'Sur'])).toEqual(['Norte', 'Sur'])
+    expect(completarNueves(loops, [])).toEqual(['Norte', 'Sur'])
+  })
+
+  it('la forma suma los hoyos de los nueves que se juegan', () => {
+    const r = formaDeLaRonda(eleccion({ loops, loopsElegidos: recorridosDeLaRonda(loops, ['Sur', 'Norte'], 9), hoyosElegidos: 9 }))
+    expect(r.holes).toBe(9)
   })
 })
