@@ -230,8 +230,10 @@ export async function loadRoundForPush(admin: SupabaseClient, codigo: string, sc
   const teamRows = (modo: ModoJuego) =>
     buildTeamRows({ equipos, holes: teamHoles, formato, modo })
   // A follower without an account reads the same as one with it: the page of the round shows them the net too
-  // (`datosRondaLibrePublicos`, decision of 28-dec). Its course without holes (no SI) is the one net the page cannot
-  // build (`netoPublicoSinLeer: 'hoyos'`): everybody reads the gross table, and the push says so.
+  // (`datosRondaLibrePublicos`, decision of 28-dec). Its course without holes (no SI) leaves no net to tell
+  // (`netoPublicoSinLeer: 'hoyos'`): everybody reads the gross table, and the push says so. Accepted divergence: with
+  // the ratings down for good (`'ratings'`) the page of a team without a fixed handicap shows gross with an error
+  // notice, while the push still tells the net from the saved `handicap_equipo` (the right number).
   const sinSi = netoDeEquipos && !!ronda.course_id && catalogo.length === 0
   const rows = !bolaCompartida ? [] : sinSi ? teamRows('gross').map(r => ({ ...r, netHidden: true })) : teamRows(modo)
 

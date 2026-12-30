@@ -293,16 +293,16 @@ describe('useRondaLibreLive (polling, sin Realtime)', () => {
   it('ronda NETO: el que no tiene índice no toma el liderato; con índice 0 (scratch), sí', async () => {
     const r0 = ok({ 1: 5 }) as Extract<LoadRondaResult, { status: 'ok' }>
     const base = r0.ronda.ronda_libre_jugadores[0]
-    const lideres = async (indiceDeBea: number | null) => {
+    const lideres = async (indiceDeBea: number | null, cuentaDeBea: string | null = null) => {
       notifyScoreEvent.mockReset()
       const dos = (scoresBea: Record<string, number>) => ({
         ...r0,
         ronda: { ...r0.ronda, modo_juego: 'neto', ronda_libre_jugadores: [
           { ...base, id: 'j1', nombre: 'Ana', user_id: null, handicap: 18, scores: { 1: 5 } },
-          { ...base, id: 'j2', nombre: 'Bea', user_id: null, handicap: indiceDeBea, scores: scoresBea },
+          { ...base, id: 'j2', nombre: 'Bea', user_id: cuentaDeBea, handicap: indiceDeBea, scores: scoresBea },
         ] } as never,
         courseHcpMap: { j1: 18, j2: 0 }, courseHcpCompletoMap: {}, displayHcpMap: { j1: 18, j2: 0 },
-        sinIndice: indiceDeBea == null ? ['j2'] : [], vista: undefined,
+        sinIndice: indiceDeBea == null ? ['j2'] : [], vista: cuentaDeBea ? VISTA_NETO_COMPLETA : undefined,
       })
       loadRondaLibre.mockResolvedValue(dos({}))
       const vista = renderHook(() => useRondaLibreLive('ABC'))
@@ -314,6 +314,10 @@ describe('useRondaLibreLive (polling, sin Realtime)', () => {
     }
     expect(await lideres(null)).toEqual([])
     expect(await lideres(0)).toEqual(['Bea'])
+    // Con cuenta y sin índice en la tarjeta ni en el perfil, visto sin sesión: /live ya leyó el perfil de todos
+    // (`indicesDePerfil`), así que su `sinIndice` es definitivo y tampoco lidera con su CH 0.
+    loadHcpConSesion.mockResolvedValue({ status: 'sin-sesion' })
+    expect(await lideres(null, 'u2')).toEqual([])
   })
 
   it('Timba libre: nunca avisa cambio de líder (no hay ranking por golpes ni neto)', async () => {
