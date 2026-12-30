@@ -277,7 +277,8 @@ function FilaDeRival(props: {
   /**
    * Pone en la fila a la persona elegida. `esLaMisma` (solo «Sí, es él/ella»): es quien ya estaba escrito, así que se
    * conserva lo que el creador le puso (índice si la cuenta no trae, HCP a mano). Elegir de la lista puede ser otra
-   * persona: trae su índice y limpia el HCP a mano, para que no pase de uno a otro.
+   * persona: trae su índice, su tee y ningún teléfono, y limpia el HCP a mano, para que nada pase de uno a otro (en
+   * neto un tee ajeno cambia el slope y el rating; un teléfono ajeno manda la ronda a quien no es).
    */
   const vincular = (
     s: { nombre: string; indice: number | null; tee: string | null; perfilId: string | null; genero: string | null },
@@ -290,8 +291,13 @@ function FilaDeRival(props: {
     }
     props.onCampo('nombre', s.nombre)
     props.onCampo('handicap', esLaMisma ? (s.indice ?? rival.handicap ?? null) : s.indice)
-    if (!esLaMisma) props.onCampo('hcpManual', null)
-    if (s.tee) props.onCampo('tees', s.tee)
+    if (esLaMisma) {
+      if (s.tee) props.onCampo('tees', s.tee)
+    } else {
+      props.onCampo('hcpManual', null)
+      props.onCampo('tees', s.tee)
+      props.onCampo('telefono', '')
+    }
     props.onCampo('profileId', s.perfilId)
     props.onCampo('genero', s.genero)
     props.onCampo('tipo', s.perfilId ? 'cuenta' : 'invitado')

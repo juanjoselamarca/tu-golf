@@ -207,8 +207,27 @@ describe('ListaDeJugadores', () => {
     fireEvent.click(within(hoja).getByRole('button', { name: 'HCP a mano' }))
     fireEvent.change(within(hoja).getByLabelText('HCP en esta ronda'), { target: { value: '12.5' } })
     expect((screen.getByRole('button', { name: 'Listo' }) as HTMLButtonElement).disabled).toBe(true)
+    // Tampoco Escape ni el telón: la hoja sigue abierta con el aviso.
+    fireEvent.keyDown(document, { key: 'Escape' })
+    fireEvent.click(screen.getByTestId('bottom-sheet-fondo'))
+    expect(screen.getByRole('dialog', { name: 'Datos de Ana Pérez' })).toBeTruthy()
     fireEvent.change(within(hoja).getByLabelText('HCP en esta ronda'), { target: { value: '12' } })
     expect((screen.getByRole('button', { name: 'Listo' }) as HTMLButtonElement).disabled).toBe(false)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('«Quitar» sale de la hoja aunque el HCP a mano esté mal escrito', () => {
+    render(<Lista />)
+    campo(2).focus()
+    fireEvent.change(campo(2), { target: { value: 'Pedro' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Agregar el índice de Pedro' }))
+    const hoja = screen.getByRole('dialog', { name: 'Datos de Pedro' })
+    fireEvent.click(within(hoja).getByRole('button', { name: 'HCP a mano' }))
+    fireEvent.change(within(hoja).getByLabelText('HCP en esta ronda'), { target: { value: '12.5' } })
+    fireEvent.click(within(hoja).getByRole('button', { name: /^Quitar/ }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(ultimoForm?.rivales).toHaveLength(0)
   })
 
   it('«Sí, es él» con una cuenta sin índice no borra el índice ya escrito', () => {
@@ -222,7 +241,7 @@ describe('ListaDeJugadores', () => {
     expect(ultimoForm?.rivales[0]).toMatchObject({ profileId: 'p9', tipo: 'cuenta', handicap: 14.2 })
   })
 
-  it('elegir otra persona de la lista no hereda el HCP a mano ni el índice de quien estaba en la fila', () => {
+  it('elegir otra persona de la lista no hereda el HCP a mano, el índice, el tee ni el teléfono de quien estaba en la fila', () => {
     busqueda.resultados = [{ id: 'p7', name: 'Juan Soto', indice: null, genero: 'M' }]
     render(<Lista />)
     campo(2).focus()
@@ -230,10 +249,12 @@ describe('ListaDeJugadores', () => {
     act(() => {
       ultimoForm?.actualizarRival(0, 'handicap', 14.2)
       ultimoForm?.ponerHcpManual(ultimoForm.rivales[0].id, 9)
+      ultimoForm?.actualizarRival(0, 'tees', 'Blanco')
+      ultimoForm?.actualizarRival(0, 'telefono', '+56911112222')
     })
     fireEvent.change(campo(2), { target: { value: 'Ju' } })
     fireEvent.click(screen.getByRole('option', { name: /Juan Soto/ }))
-    expect(ultimoForm?.rivales[0]).toMatchObject({ nombre: 'Juan Soto', profileId: 'p7', handicap: null })
+    expect(ultimoForm?.rivales[0]).toMatchObject({ nombre: 'Juan Soto', profileId: 'p7', handicap: null, tees: null, telefono: '' })
     expect(ultimoForm?.hcpManualDe(ultimoForm.rivales[0].id)).toBeNull()
   })
 
