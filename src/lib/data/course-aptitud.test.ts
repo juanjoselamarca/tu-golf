@@ -387,12 +387,30 @@ describe('evaluarCanchaDeRondaLibre — recorridos sueltos', () => {
     expect(r!.mensaje).toBe(MENSAJE_SIN_RATING_9H)
   })
 
-  it('un loop sin rating y con los tees sanos no se bloquea', async () => {
+  it('un 9 en un nueve sin rating en su fila se bloquea aunque tenga tees sanos: el motor solo los usa si el tee de la ronda se llama igual', async () => {
+    // El tee de la ronda es del padre, de combinación («azul_azul_blanca»): no calza con «blanca» del nueve y el motor
+    // queda sin rating. El gate no conoce los tees de los jugadores, así que falla cerrado.
     const sano = {
       courses: [{ id: 'este', nombre: 'Este', par_total: 36, course_rating: null }],
       course_tees: [{ course_id: 'este', rating: 71.2, front_course_rating: 35.8 }],
     }
     const r = await evaluarCanchaDeRondaLibre(fakeSupabase(sano), PADRE, 9, ['Este'])
+    expect(r!.apta).toBe(false)
+    expect(r!.mensaje).toBe(MENSAJE_SIN_RATING_9H)
+  })
+
+  it('con dos nueves sin rating en la fila y tees sanos no se bloquea (18 hoyos: el gate de siempre)', async () => {
+    const sanos = {
+      courses: [
+        { id: 'este', nombre: 'Este', par_total: 36, course_rating: null },
+        { id: 'norte', nombre: 'Norte', par_total: 36, course_rating: null },
+      ],
+      course_tees: [
+        { course_id: 'este', rating: 71.2, front_course_rating: 35.8 },
+        { course_id: 'norte', rating: 71.2, front_course_rating: 35.8 },
+      ],
+    }
+    const r = await evaluarCanchaDeRondaLibre(fakeSupabase(sanos), PADRE, 18, ['Este', 'Norte'])
     expect(r!.apta).toBe(true)
   })
 
