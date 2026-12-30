@@ -1,0 +1,39 @@
+'use client'
+
+import type { ReactNode } from 'react'
+import { botonDeOroStyle } from '@/app/organizador/nuevo/pasos/estilos'
+import type { EstadoDelCta } from '../../hooks/texto-del-cta'
+import { estiloDeAviso } from '../estilos'
+
+/**
+ * El botón de la pantalla, pegado abajo: dice adónde lleva («Ir al hoyo 10») o qué falta. El detalle del problema va en
+ * un `role="status"` siempre montado (uno que aparece junto con su texto no siempre se anuncia).
+ */
+export function PieDeLaRonda({ cta, creando, onCrear, extra }: { cta: EstadoDelCta; creando: boolean; onCrear: () => void; extra?: ReactNode }) {
+  const detalle = cta.problema?.detalle ?? null
+  return (
+    <div style={{
+      // Sobre la barra inferior de la app, como el pie de «Crear torneo» (`DraftFooter`): con bottom 0 la barra lo
+      // tapaba y el botón solo se veía al llegar al final. Sin barra, el safe-area lo saca de la zona del gesto.
+      position: 'sticky', bottom: 'var(--bottom-nav-height)', zIndex: 5, margin: '0 -16px',
+      padding: '12px 16px max(12px, calc(12px + env(safe-area-inset-bottom, 0px) - var(--bottom-nav-height)))',
+      background: 'var(--bg)', borderTop: '1px solid var(--border)',
+      display: 'flex', flexDirection: 'column', gap: 6,
+    }}>
+      <button
+        id="nueva-ronda-cta"
+        type="button"
+        disabled={!cta.habilitado}
+        aria-describedby={detalle ? 'nueva-ronda-aviso' : undefined}
+        onClick={onCrear}
+        style={botonDeOroStyle(cta.habilitado, creando)}
+      >
+        {cta.texto}
+      </button>
+      <div id="nueva-ronda-aviso" role="status" style={{ ...estiloDeAviso(cta.problema), textAlign: 'center' }}>
+        {detalle}
+      </div>
+      {extra}
+    </div>
+  )
+}

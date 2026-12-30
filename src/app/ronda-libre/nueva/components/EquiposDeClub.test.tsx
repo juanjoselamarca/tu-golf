@@ -7,21 +7,15 @@ import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
 import { MAX_EQUIPOS_DE_CLUB } from '@/golf/ronda-libre/equipos-de-club'
 import { DETALLE_DEMASIADOS_EQUIPOS_DE_CLUB, validarNuevaRonda } from '@/golf/ronda-libre/validar-nueva-ronda'
 import { useEquiposDeClub } from '../hooks/useEquiposDeClub'
-import { ID_DEL_CREADOR, type RivalDelCreador } from '../hooks/useFormularioDeRonda'
-import { PasoConfirmar } from './PasoConfirmar'
-import { PasoJugadores } from './PasoJugadores'
-
-vi.mock('../hooks/usePlayerSearch', () => ({
-  usePlayerSearch: () => ({ results: [], searching: false, open: false, dismiss: vi.fn(), containerRef: { current: null } }),
-}))
+import { textoDelCta } from '../hooks/texto-del-cta'
+import { PieDeLaRonda } from './pantalla/PieDeLaRonda'
+import { SoloEquiposDeClub } from './pantalla/SoloEquiposDeClub'
 
 afterEach(cleanup)
 
-const RIVAL: RivalDelCreador = { id: 'r1', tipo: 'invitado', nombre: 'Pedro', telefono: '', handicap: 10, tees: null, profileId: null }
-
-/** El paso con el hook real y el validador compartido, como lo arma la página. */
-function Paso({ formato = 'scramble', modoInicial = 'gross', netoBloqueado = false, holes = 18, onSiguiente = vi.fn() }: {
-  formato?: FormatoJuego; modoInicial?: ModoJuego; netoBloqueado?: boolean; holes?: number; onSiguiente?: () => void
+/** El bloque con el hook real, el validador compartido y el pie de la pantalla, como los arma la página. */
+function Paso({ formato = 'scramble', modoInicial = 'gross', netoBloqueado = false, holes = 18, onCrear = vi.fn() }: {
+  formato?: FormatoJuego; modoInicial?: ModoJuego; netoBloqueado?: boolean; holes?: number; onCrear?: () => void
 }) {
   const [modo, setModo] = useState<ModoJuego>(modoInicial)
   const club = useEquiposDeClub({ formato, modo, holes, netoBloqueado, onModo: setModo })
@@ -32,48 +26,26 @@ function Paso({ formato = 'scramble', modoInicial = 'gross', netoBloqueado = fal
       })
     : null
   return (
-    <PasoJugadores
-      creador={{ nombre: 'Ana', indice: 12 }} onIndiceCreador={vi.fn()}
-      teeGlobal="" onTeeGlobal={vi.fn()} tees={[]}
-      formato={formato} modo={modo} esFormatoDeEquipo
-      preguntaQuienAnota={false} anotaPorTodos onQuienAnota={vi.fn()} llevaElScoreDelGrupo
-      rivales={[RIVAL]} onCampoRival={vi.fn()} onQuitarRival={vi.fn()} onAgregarRival={vi.fn()}
-      equipos={[{ nombre: 'Equipo 1', miembros: [ID_DEL_CREADOR, 'r1'] }]}
-      onAgregarEquipo={vi.fn()} onQuitarEquipo={vi.fn()} onRenombrarEquipo={vi.fn()} onMoverAlEquipo={vi.fn()}
-      golpesDe={() => null} hcpVisibleDe={() => null} hoyos={holes}
-      rondasRecientes={[]} problema={problema}
-      club={club}
-      onAtras={vi.fn()} onSiguiente={onSiguiente}
-    />
+    <>
+      <SoloEquiposDeClub club={club} modo={modo} holes={holes} />
+      {!club.soloEquipos && <input aria-label="Jugador 2" defaultValue="Pedro" />}
+      <PieDeLaRonda cta={textoDelCta({ hayCancha: true, creando: false, problema, hoyoInicio: 1 })} creando={false} onCrear={onCrear} />
+    </>
   )
 }
 
 const soloEquipos = () => screen.getByRole('button', { name: 'Equipos con hándicap del club' })
 const conJugadores = () => screen.getByRole('button', { name: 'Jugadores con su índice' })
-const revisar = () => screen.getByRole('button', { name: /Siguiente/ }) as HTMLButtonElement
-const aviso = () => document.getElementById('paso-jugadores-aviso') as HTMLElement
+const revisar = () => document.getElementById('nueva-ronda-cta') as HTMLButtonElement
+const aviso = () => document.getElementById('nueva-ronda-aviso') as HTMLElement
 const handicaps = () => screen.queryAllByLabelText(/^Hándicap del equipo/) as HTMLInputElement[]
 
-describe('PasoJugadores — «Con jugadores» | «Solo equipos»', () => {
-  it('arranca en «Con jugadores»: el flujo de siempre, con las tarjetas de jugador', () => {
+describe('SoloEquiposDeClub — «Con jugadores» | «Solo equipos»', () => {
+  it('arranca en «Con jugadores»: el flujo de siempre, con la lista de jugadores', () => {
     render(<Paso />)
     expect(conJugadores().getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByDisplayValue('Pedro')).toBeTruthy()
     expect(handicaps()).toHaveLength(0)
-  })
-
-  it('sin la prop `club` (otros formatos) no aparece el selector', () => {
-    render(
-      <PasoJugadores
-        creador={{ nombre: 'Ana', indice: 12 }} onIndiceCreador={vi.fn()} teeGlobal="" onTeeGlobal={vi.fn()} tees={[]}
-        formato="best_ball" modo="neto" esFormatoDeEquipo preguntaQuienAnota={false} anotaPorTodos onQuienAnota={vi.fn()}
-        llevaElScoreDelGrupo rivales={[]} onCampoRival={vi.fn()} onQuitarRival={vi.fn()} onAgregarRival={vi.fn()}
-        equipos={[{ nombre: 'Equipo 1', miembros: [ID_DEL_CREADOR] }]} onAgregarEquipo={vi.fn()} onQuitarEquipo={vi.fn()}
-        onRenombrarEquipo={vi.fn()} onMoverAlEquipo={vi.fn()} golpesDe={() => null} hcpVisibleDe={() => null} hoyos={18}
-        rondasRecientes={[]} problema={null} onAtras={vi.fn()} onSiguiente={vi.fn()}
-      />,
-    )
-    expect(screen.queryByRole('button', { name: 'Equipos con hándicap del club' })).toBeNull()
   })
 
   it('«Solo equipos» pasa a Neto, esconde a los jugadores y pide el hándicap de cada equipo', () => {
@@ -87,14 +59,14 @@ describe('PasoJugadores — «Con jugadores» | «Solo equipos»', () => {
   })
 
   it('sin hándicap se puede seguir: el label dice que se pone después (bug 28-nov)', () => {
-    const onSiguiente = vi.fn()
-    render(<Paso onSiguiente={onSiguiente} />)
+    const onCrear = vi.fn()
+    render(<Paso onCrear={onCrear} />)
     fireEvent.click(soloEquipos())
     expect(screen.getByText('(puedes ponerlo después)')).toBeTruthy()
     expect(handicaps()[0].value).toBe('')
     expect(revisar().disabled).toBe(false)
     fireEvent.click(revisar())
-    expect(onSiguiente).toHaveBeenCalledTimes(1)
+    expect(onCrear).toHaveBeenCalledTimes(1)
   })
 
   it('un hándicap fuera de rango marca el campo y el aviso da el rango de esos hoyos', () => {
@@ -160,7 +132,7 @@ describe('PasoJugadores — «Con jugadores» | «Solo equipos»', () => {
     expect(screen.queryByRole('button', { name: 'Cada equipo en su celular' })).toBeNull()
   })
 
-  it('volver a «Con jugadores» devuelve las tarjetas de jugador tal como estaban', () => {
+  it('volver a «Con jugadores» devuelve la lista de jugadores', () => {
     render(<Paso />)
     fireEvent.click(soloEquipos())
     fireEvent.click(conJugadores())
@@ -169,90 +141,7 @@ describe('PasoJugadores — «Con jugadores» | «Solo equipos»', () => {
   })
 })
 
-describe('PasoConfirmar — equipos de club', () => {
-  const pintar = (
-    modo: ModoJuego,
-    equiposDeClub: Array<{ nombre: string; handicap: number | null; driveJugadores?: string[] }>,
-    unCelularPorEquipo = false,
-    drivesMinimo?: number,
-  ) => render(
-    <PasoConfirmar
-      cancha="Los Leones" forma={{ holes: 18, hoyoInicio: 1, esMultiRecorrido: false }} mitad="front"
-      recorridosElegidos={[]} formato="scramble" modo={modo} teeGlobal="Azul" fecha="2026-11-28"
-      jugadores={[]} equipos={[]} equiposDeClub={equiposDeClub} unCelularPorEquipo={unCelularPorEquipo} drivesMinimo={drivesMinimo}
-      llevaElScoreDelGrupo hcpVisibleDe={() => null}
-      hayVariosTees={false} problema={null} creando={false} onEditar={vi.fn()} onCrear={vi.fn()}
-    />,
-  )
-
-  it('neto sin hándicap: «Sin HCP · lo pones después», nunca «HCP 0» (bug 28-nov)', () => {
-    pintar('neto', [{ nombre: 'Los Tigres', handicap: null }, { nombre: 'Los Pumas', handicap: 8 }])
-    expect(screen.getByText('Sin HCP')).toBeTruthy()
-    expect(screen.getByText('lo pones después')).toBeTruthy()
-    expect(screen.getByText('HCP 8')).toBeTruthy()
-    expect(screen.queryByText('HCP 0')).toBeNull()
-  })
-
-  it('neto: «Scramble · Neto», «Equipos (3)» y cada equipo con su HCP del club', () => {
-    pintar('neto', [{ nombre: 'Los Tigres', handicap: 8 }, { nombre: 'Los Pumas', handicap: 0 }, { nombre: 'Equipo 3', handicap: 12 }])
-    expect(screen.getByText('Scramble · Neto')).toBeTruthy()
-    expect(screen.getByText('Equipos (3)')).toBeTruthy()
-    expect(screen.getByText('HCP 8')).toBeTruthy()
-    expect(screen.getByText('HCP 0')).toBeTruthy()
-    expect(screen.getAllByText('del club')).toHaveLength(3)
-    // Un celular anota todos los equipos; sin fila de Tees (nadie juega con su índice).
-    expect(screen.getByText('Tú, todos los equipos')).toBeTruthy()
-    expect(screen.queryByText('Tees')).toBeNull()
-    expect(screen.queryByText(/^Jugadores \(/)).toBeNull()
-    expect(screen.queryByText('Drives')).toBeNull()
-  })
-
-  it('un nombre de 50 caracteres cede con puntos suspensivos; el HCP se ve entero', () => {
-    const largo = 'Los Tigres del Club de Golf Los Leones de Santiago'
-    pintar('neto', [{ nombre: largo, handicap: 8 }])
-    const nombre = screen.getByText(largo)
-    expect(nombre.style.textOverflow).toBe('ellipsis')
-    expect((screen.getByText('HCP 8').parentElement as HTMLElement).style.flexShrink).toBe('0')
-  })
-
-  it('anota: «Cada equipo en su celular» o «Tú, todos los equipos»', () => {
-    pintar('neto', [{ nombre: 'Los Tigres', handicap: 8 }, { nombre: 'Los Pumas', handicap: 0 }], true)
-    expect(screen.getByText('Cada equipo en su celular')).toBeTruthy()
-    cleanup()
-    pintar('neto', [{ nombre: 'Los Tigres', handicap: 8 }, { nombre: 'Los Pumas', handicap: 0 }])
-    expect(screen.getByText('Tú, todos los equipos')).toBeTruthy()
-  })
-
-  it('con drives: el mínimo elegido y los jugadores de cada equipo; 0 se lee «sin mínimo»', () => {
-    const J = ['Juanjo', 'Pedro', 'Tomás', 'Felipe']
-    pintar('neto', [{ nombre: 'Los Lamarca', handicap: 6, driveJugadores: J }], false, 3)
-    expect(screen.getByText('Mínimo 3 por jugador')).toBeTruthy()
-    expect(screen.getByText('Juanjo · Pedro · Tomás · Felipe')).toBeTruthy()
-    cleanup()
-    pintar('neto', [{ nombre: 'Los Lamarca', handicap: 6, driveJugadores: J }], false, 0)
-    expect(screen.getByText('Se anotan, sin mínimo')).toBeTruthy()
-  })
-
-  it('con drives y sin mínimo calculable (27 hoyos): la fila igual dice que se anotan', () => {
-    pintar('neto', [{ nombre: 'Los Lamarca', handicap: 6, driveJugadores: ['Juanjo', 'Pedro'] }])
-    expect(screen.getByText('Drives')).toBeTruthy()
-    expect(screen.getByText('Se anotan')).toBeTruthy()
-  })
-
-  it('gross: sin HCP', () => {
-    pintar('gross', [{ nombre: 'Los Tigres', handicap: null }])
-    expect(screen.getByText('Scramble · Gross')).toBeTruthy()
-    expect(screen.getByText('Equipos (1)')).toBeTruthy()
-    expect(screen.queryByText(/HCP/)).toBeNull()
-  })
-
-  it('la fecha con el día de la semana', () => {
-    pintar('neto', [{ nombre: 'Los Tigres', handicap: 8 }])
-    expect(screen.getByText(/^Sábado 28 de noviembre/)).toBeTruthy()
-  })
-})
-
-describe('PasoJugadores — mínimo de drives por jugador', () => {
+describe('SoloEquiposDeClub — mínimo de drives por jugador', () => {
   const abrirDrives = (holes = 18) => {
     render(<Paso holes={holes} />)
     fireEvent.click(soloEquipos())

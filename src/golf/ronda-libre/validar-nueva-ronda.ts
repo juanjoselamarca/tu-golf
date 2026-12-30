@@ -358,6 +358,7 @@ function problemaDeIndices({ formato, modo, jugadores }: RondaAValidar): Problem
 
   return {
     titulo: 'Índice requerido',
-    detalle: `Falta el índice WHS de: ${sinIndice.join(', ')}. ${bastaUno ? 'En neto, al menos un jugador necesita índice.' : 'Modo neto requiere handicap para todos.'}`,
+    // Corto y con las palabras de «Crear torneo» («Falta el índice de Carla»): cada fila ya muestra su cuadro «Índice».
+    detalle: bastaUno ? 'Escribe el índice de al menos un jugador.' : `Falta el índice de ${sinIndice.join(', ')}.`,
   }
 }

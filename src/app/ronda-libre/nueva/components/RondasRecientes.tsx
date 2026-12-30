@@ -32,7 +32,11 @@ function detalleDeLaRonda(r: RondaReciente): string {
   ].filter(Boolean).join(' ·\u00a0')
 }
 
-export function RondasRecientes({ rondas, onRepetir }: Props) {
+/** Cuántas rondas ofrece «Repetir»: el creador lee más para recordar invitados, pero aquí bastan las últimas. */
+export const RONDAS_PARA_REPETIR = 3
+
+export function RondasRecientes({ rondas: todas, onRepetir }: Props) {
+  const rondas = todas.slice(0, RONDAS_PARA_REPETIR)
   if (rondas.length === 0) return null
   return (
     <div style={{ marginBottom: '20px' }}>

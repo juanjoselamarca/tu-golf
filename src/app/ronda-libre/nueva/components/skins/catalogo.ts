@@ -17,11 +17,8 @@ export const COMO_SE_JUEGA_SKINS: readonly string[] = [
 
 /** Explicación de cada perilla, en una línea. Las que dependen del modo o del pozo son funciones. */
 export const NOTA_SKINS = {
-  hoyos: 'Se cambian en el paso Cancha.',
   neto: 'El más bajo juega a 0 y el resto recibe la diferencia.',
   gross: 'Sin hándicap: gana el menor número de golpes.',
-  // WHS: hándicap de juego = hándicap de cancha × %.
-  hcpPct: 'Se aplica al hándicap de cancha y da el hándicap de juego.',
   pozo: 'Lo que pone cada uno. 0 = solo skins, sin plata.',
   empate: 'Repartir: el valor se divide entre los empatados.',
   validacion: (neto: boolean) =>

@@ -3,6 +3,7 @@
 import { Button } from '@/components/ui/Button'
 import { RoundCode } from '@/components/ui/RoundCode'
 import { Check } from '@/components/icons'
+import { canchaOficial } from '@/golf/courses/club-oficial'
 import { OpcionesParaCompartir, enlacesDeRondaLibre } from '@/components/ronda/OpcionesParaCompartir'
 import { colores } from './estilos'
 
@@ -39,7 +40,8 @@ export function PantallaCompartir({ codigo, cancha, holes, llevaElScoreDelGrupo,
         {/* Los hoyos vienen de la ronda que se acaba de crear: con "18 hoyos" fijo, quien creaba una vuelta de 9
             leía que había creado una de 18. */}
         <div style={{ fontSize: '16px', color: colores.texto2, marginTop: '4px', overflowWrap: 'anywhere' }}>
-          {cancha} · {holes} hoyos
+          {/* El nombre oficial FedeGolf, el mismo de la tarjeta del club en la pantalla anterior («C.G. Los Leones»). */}
+          {canchaOficial(cancha)} · {holes} hoyos
         </div>
 
         {/* Con un solo celular anotando por todos no hay link para anotar: solo se invita a mirar. Las mismas

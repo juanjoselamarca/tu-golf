@@ -28,6 +28,7 @@ import {
   type EquipoDeLaRonda,
 } from './equipos-del-formulario'
 import { nombreDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
+import { fechaLocal } from './fecha-de-la-ronda'
 
 /** El aviso único de "falta escribir un nombre" del asistente (formatos de equipo y Timba libre). */
 export function problemaPorNombresQueFaltan(cuantos: number): ProblemaDeLaRonda | null {
@@ -56,9 +57,6 @@ export function problemaPorTeesQueFaltan(
 export { ID_DEL_CREADOR } from './equipos-del-formulario'
 export type { EquipoDeLaRonda } from './equipos-del-formulario'
 
-/** 1 Cancha · 2 Formato · 3 Jugadores · 4 Confirmar. */
-export type PasoDelAsistente = 1 | 2 | 3 | 4
-
 export interface RivalDelCreador {
   /**
    * Identidad estable del rival, viva sólo en el formulario.
@@ -81,6 +79,11 @@ export interface RivalDelCreador {
   profileId: string | null
   /** `profiles.genero` del perfil vinculado (null o ausente = no se sabe: invitado o perfil sin género). */
   genero?: string | null
+  /**
+   * «HCP a mano», solo para esta ronda: el creador escribió el HCP en vez del índice. El índice con que se juega se
+   * deriva de este número con su tee (`conHcpAMano`). `null` o ausente = se usa `handicap` (el índice).
+   */
+  hcpManual?: number | null
 }
 
 /**
@@ -103,30 +106,11 @@ function modoQuePermiteElFormato(formato: FormatoJuego, deseado: ModoJuego): Mod
   return permitidos[0]
 }
 
-function hoyDeChile(): string {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
 /** Lo que se puede precargar de un rival (un jugador reciente, una ronda repetida). */
-export type DatosDeRival = Partial<Pick<RivalDelCreador, 'nombre' | 'handicap' | 'tees'>>
-
-/** Tarjeta de rival sin nada cargado. */
-/**
- * Si el stepper deja volver a una etapa ya hecha (inbox 8a0b2270), y a dónde. Mientras la ronda se está creando
- * no: la pantalla de compartir lee el formulario vivo, y una cancha o un "quién anota" cambiados con el POST en
- * vuelo mostrarían (o abrirían) algo distinto de lo que se creó. Volver equivale a apretar "Atrás" las veces
- * necesarias, así que no pierde nada de lo cargado.
- */
-export function volverDeEtapa(
-  creando: boolean,
-  setPaso: (paso: PasoDelAsistente) => void,
-): ((paso: number) => void) | undefined {
-  return creando ? undefined : paso => setPaso(paso as PasoDelAsistente)
-}
+export type DatosDeRival = Partial<Pick<RivalDelCreador, 'nombre' | 'handicap' | 'tees' | 'profileId' | 'genero'>>
 
 export function esRivalEnBlanco(r: RivalDelCreador): boolean {
-  return !r.nombre.trim() && r.handicap == null && !r.telefono.trim() && !r.profileId
+  return !r.nombre.trim() && r.handicap == null && r.hcpManual == null && !r.telefono.trim() && !r.profileId
 }
 
 /**
@@ -147,8 +131,6 @@ export function esRivalEnBlanco(r: RivalDelCreador): boolean {
  * scorer de grupo con una sola persona (R4794T, 07-nov-2026).
  */
 export function useFormularioDeRonda() {
-  const [paso, setPaso] = useState<PasoDelAsistente>(1)
-
   // Contador y no `crypto.randomUUID()`: el id sólo tiene que ser único dentro
   // de este formulario, y un contador da el mismo valor en el render del
   // servidor y en la hidratación.
@@ -156,9 +138,10 @@ export function useFormularioDeRonda() {
   const rivalVacio = (base: DatosDeRival = {}): RivalDelCreador => {
     ultimoId.current += 1
     return {
-      id: `rival-${ultimoId.current}`, tipo: 'invitado',
+      id: `rival-${ultimoId.current}`, tipo: base.profileId ? 'cuenta' : 'invitado',
       nombre: base.nombre ?? '', telefono: '',
-      handicap: base.handicap ?? null, tees: base.tees ?? null, profileId: null,
+      handicap: base.handicap ?? null, tees: base.tees ?? null, profileId: base.profileId ?? null,
+      ...(base.genero !== undefined ? { genero: base.genero } : null),
     }
   }
   const rivalesEnBlanco = (cantidad: number) => Array.from({ length: cantidad }, () => rivalVacio())
@@ -166,7 +149,7 @@ export function useFormularioDeRonda() {
   const [cancha, setCancha] = useState('')
   const [courseId, setCourseId] = useState<string | null>(null)
   const [tees, setTees] = useState('blanco')
-  const [fecha, setFecha] = useState(hoyDeChile)
+  const [fecha, setFecha] = useState(() => fechaLocal(new Date()))
 
   const [formato, setFormatoState] = useState<FormatoJuego>('stroke_play')
   // Lo que el usuario PIDIÓ (botón o ronda repetida). El modo que se muestra y
@@ -177,7 +160,10 @@ export function useFormularioDeRonda() {
 
   // La respuesta del usuario a "¿quién anota?", que sólo existe en los formatos
   // que no la deciden solos. Se conserva al pasar por Scramble y volver.
-  const [anotaPorTodos, setAnotaPorTodos] = useState(false)
+  // «Yo, por todos» viene marcada (anota uno en el 75 % de las rondas): solo pesa cuando hay gente con nombre.
+  const [anotaPorTodos, setAnotaPorTodos] = useState(true)
+  /** «HCP a mano» del creador, solo para esta ronda (el de los rivales vive en cada `RivalDelCreador`). */
+  const [hcpManualCreador, setHcpManualCreador] = useState<number | null>(null)
   const [rivales, setRivales] = useState<RivalDelCreador[]>([])
   const [equipos, setEquipos] = useState<EquipoDeLaRonda[]>([])
 
@@ -190,7 +176,9 @@ export function useFormularioDeRonda() {
   /** El formato decide solo que se anota desde un celular; no hay nada que preguntar. */
   const preguntaQuienAnota = !exigeLlevarElScoreDelGrupo(formato)
   /** Modo de score EFECTIVO: el que va a la API (`admin_mode`) y elige el scorer. */
-  const llevaElScoreDelGrupo = !preguntaQuienAnota || anotaPorTodos
+  // Con nadie más escrito, «yo, por todos» no aplica: una ronda de una persona va a su propio scorer (R4794T).
+  const hayGente = rivales.some(r => r.nombre.trim())
+  const llevaElScoreDelGrupo = !preguntaQuienAnota || (anotaPorTodos && hayGente)
   /** Los rivales que van a la ronda. En "cada uno en su celular" no va ninguno: se unen por el link. */
   const rivalesEnJuego = llevaElScoreDelGrupo ? rivales : []
   const totalJugadores = 1 + rivales.length
@@ -347,11 +335,32 @@ export function useFormularioDeRonda() {
    */
   const elegirQuienAnota = (porTodos: boolean) => {
     setAnotaPorTodos(porTodos)
-    if (porTodos) {
-      if (rivales.length === 0) setRivales([rivalVacio()])
-    } else {
-      setRivales(prev => prev.filter(r => !esRivalEnBlanco(r)))
-    }
+    if (!porTodos) setRivales(prev => prev.filter(r => !esRivalEnBlanco(r)))
+  }
+
+  /** «HCP a mano» de un jugador (el creador por `ID_DEL_CREADOR`); `null` vuelve a su índice. */
+  const ponerHcpManual = (id: string, hcp: number | null) => {
+    if (id === ID_DEL_CREADOR) setHcpManualCreador(hcp)
+    else setRivales(prev => prev.map(r => (r.id === id ? { ...r, hcpManual: hcp } : r)))
+  }
+  const hcpManualDe = (id: string): number | null =>
+    id === ID_DEL_CREADOR ? hcpManualCreador : (rivales.find(r => r.id === id)?.hcpManual ?? null)
+
+  /**
+   * Abre la pantalla con lo de la última ronda: cancha, tee, hoyos (y la vuelta), juego y hándicap. Sin la gente (19 %
+   * repite grupo: aparecen como sugerencias al escribir) y sin juegos con plata (se arman de nuevo; repetir un Skins
+   * entero sigue en «Repetir»). La salida simultánea nunca se precarga. Quien llama la aplica una sola vez y solo si
+   * el usuario todavía no tocó nada.
+   */
+  const precargarUltimaRonda = (r: RondaReciente) => {
+    setCancha(r.course_name)
+    setCourseId(r.course_id)
+    setTees(r.tees)
+    elegirHoyos(r.holes === 9 ? 9 : 18)
+    if (r.holes === 9) setMitad(r.hoyo_inicio === 10 ? 'back' : 'front')
+    if (r.modo_juego === 'gross' || r.modo_juego === 'neto') setModo(r.modo_juego)
+    const formatoRepetido = esJuegoConPlata(r.formato_juego) ? 'stroke_play' : ((r.formato_juego as FormatoJuego) ?? 'stroke_play')
+    acomodarAlFormato(formatoRepetido, rivales, formato)
   }
 
   const elegirCancha = (nueva: { id: string | null; nombre: string }) => {
@@ -382,19 +391,20 @@ export function useFormularioDeRonda() {
 
   const elegirMitad = (nueva: MitadDeCancha) => setMitad(nueva)
 
-  const alternarShotgun = () => {
-    setShotgun(prev => {
-      if (prev) setHoyoShotgun(1)
-      return !prev
-    })
+  /**
+   * «Salida simultánea»: el hoyo en que empieza el grupo. El 1 es la salida normal (sin salida simultánea). Solo con
+   * 18 hoyos (la pantalla no la ofrece en 9, y `formaDeLaRonda` la ignora ahí: la vuelta elegida define el arranque).
+   */
+  const elegirHoyoDeSalida = (hoyo: number) => {
+    setShotgun(hoyo !== 1)
+    setHoyoShotgun(hoyo)
   }
 
   /**
    * Repite la configuración de una ronda anterior (cancha, tees, hoyos, formato,
-   * modo y gente) y deja al usuario en el paso de la cancha, con todo cargado:
-   * ahí se eligen la fecha, los recorridos de una cancha de 27 hoyos y la mitad
-   * de un 9 hoyos, que la ronda anterior no guarda. Saltar más adelante los
-   * dejaba en su valor por defecto sin que nadie los viera.
+   * modo y gente), con todo a la vista en la misma pantalla: la fecha, los
+   * recorridos de una cancha de 27 hoyos y la vuelta de un 9 hoyos se ven y se
+   * cambian ahí mismo.
    */
   const repetirRonda = (r: RondaReciente) => {
     setCancha(r.course_name)
@@ -410,10 +420,9 @@ export function useFormularioDeRonda() {
     // jugadores que devuelve la base no está garantizado.
     const traidos = r.jugadores
       .filter(j => !j.esCreador)
-      .map(j => rivalVacio({ nombre: j.nombre, handicap: j.handicap, tees: j.tees }))
-    setAnotaPorTodos(traidos.length > 0)
+      .map(j => rivalVacio({ nombre: j.nombre, handicap: j.handicap, tees: j.tees, profileId: j.perfilId }))
+    setAnotaPorTodos(true)
     acomodarAlFormato(formatoRepetido, traidos, formato)
-    setPaso(1)
   }
 
   /** Rivales con nombre cargado — los únicos que llegan a la ronda. */
@@ -433,7 +442,6 @@ export function useFormularioDeRonda() {
   const filasSinNombre = rivalesEnJuego.length - rivalesConNombre.length
 
   return {
-    paso, setPaso,
     cancha, courseId, elegirCancha, limpiarCancha,
     tees, setTees,
     fecha, setFecha,
@@ -446,7 +454,8 @@ export function useFormularioDeRonda() {
     equipos, agregarEquipoRival, quitarEquipo, renombrarEquipo, moverAlEquipo,
     hoyosElegidos, elegirHoyos,
     mitad, elegirMitad,
-    shotgun, alternarShotgun, hoyoShotgun, setHoyoShotgun,
+    shotgun, hoyoShotgun, elegirHoyoDeSalida,
+    hcpManualDe, ponerHcpManual, precargarUltimaRonda,
   }
 }
 

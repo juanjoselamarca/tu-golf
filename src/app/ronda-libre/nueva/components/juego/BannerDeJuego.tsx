@@ -3,7 +3,21 @@
 import type { ReactNode } from 'react'
 import { X } from '@/components/icons'
 import { BottomSheet } from '@/components/ui/BottomSheet'
-import { MarcaProximamente } from './FilaJuegoConCandado'
+
+export const MARCA_PROXIMAMENTE = 'Próximamente'
+
+/** Marca "Próximamente": contorno gris, sin color de estado (no es un error ni un aviso). Ningún plan lo desbloquea. */
+export function MarcaProximamente() {
+  return (
+    <span style={{
+      fontSize: '11px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase',
+      color: 'var(--text-2)', border: '1px solid var(--text-3)', borderRadius: '10px', padding: '3px 8px',
+      whiteSpace: 'nowrap',
+    }}>
+      {MARCA_PROXIMAMENTE}
+    </span>
+  )
+}
 
 interface Props {
   abierto: boolean

@@ -14,6 +14,12 @@ import { loginUrl } from '@/lib/auth/login-url'
 /** Clave de la última cancha jugada, para precargarla en la próxima ronda. */
 const CLAVE_ULTIMA_CANCHA = 'gp_last_course'
 
+/**
+ * Rondas que se leen para recordar a los invitados de siempre (`sugerenciasDeJugador`): con 3, la mitad de los que
+ * vuelven a jugar quedaba fuera. «Repetir» muestra solo las primeras (`RONDAS_PARA_REPETIR`).
+ */
+const RONDAS_PARA_RECORDAR = 10
+
 export interface UltimaCancha {
   id: string
   nombre: string
@@ -29,6 +35,12 @@ export interface CreadorDeRonda {
   rondasRecientes: RondaReciente[]
   /** Cancha de la ronda anterior, si el navegador la recuerda. */
   ultimaCancha: UltimaCancha | null
+  /**
+   * Ya se intentó leer todo (perfil, cancha recordada y últimas rondas), haya resultado o no. La pantalla espera esto
+   * para decidir con qué abre: la cancha recordada llega antes que las rondas, y decidir con ella sola perdía la última
+   * ronda de casi todos.
+   */
+  cargado: boolean
 }
 
 /**
@@ -71,6 +83,7 @@ export function useCreadorDeRonda(): CreadorDeRonda {
   const [genero, setGenero] = useState<string | null>(null)
   const [rondasRecientes, setRondasRecientes] = useState<RondaReciente[]>([])
   const [ultimaCancha, setUltimaCancha] = useState<UltimaCancha | null>(null)
+  const [cargado, setCargado] = useState(false)
 
   useEffect(() => {
     let cancelado = false
@@ -125,19 +138,22 @@ export function useCreadorDeRonda(): CreadorDeRonda {
       // Las rondas recientes son un atajo, no un requisito: si fallan, la
       // pantalla tiene que quedar utilizable igual.
       try {
-        const recientes = await fetchRondasRecientes(user.id)
+        const recientes = await fetchRondasRecientes(user.id, RONDAS_PARA_RECORDAR)
         if (!cancelado) setRondasRecientes(recientes)
       } catch (err) {
         captureError(err, { context: 'ronda-libre.nueva.rondas-recientes', userId: user.id })
       }
+      if (!cancelado) setCargado(true)
     }
 
     cargar().catch(err => {
       captureError(err, { context: 'ronda-libre.nueva.creador' })
+      // Sin perfil la pantalla igual tiene que quedar usable: se elige la cancha a mano.
+      if (!cancelado) setCargado(true)
     })
 
     return () => { cancelado = true }
   }, [router])
 
-  return { userId, nombre, indice, genero, setIndice, rondasRecientes, ultimaCancha }
+  return { userId, nombre, indice, genero, setIndice, rondasRecientes, ultimaCancha, cargado }
 }

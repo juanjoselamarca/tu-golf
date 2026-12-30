@@ -1,6 +1,7 @@
 'use client'
 
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import { ChevronDown } from '@/components/icons'
 import { colores } from '../estilos'
 
 /**
@@ -95,23 +96,30 @@ export function SelectorPuntosEspeciales<T extends string>({ tipos, nombre, acti
   )
 }
 
-/** Neto | Gross de un juego (el mismo orden que el selector estándar). Sin candado Pro: los juegos no son features Pro. */
-export function SegmentoModo({ modo, onModo }: { modo: 'neto' | 'gross'; onModo: (m: 'neto' | 'gross') => void }) {
+/**
+ * «Más reglas» de un juego (Timba, Skins): lo que casi nadie cambia, plegado. `resumen`: qué hay adentro, en una línea,
+ * para que nadie tenga que abrirlo para saber si le sirve.
+ */
+export function MasReglas({ resumen, children }: { resumen: string; children: ReactNode }) {
+  const [abierto, setAbierto] = useState(false)
   return (
-    <div role="group" aria-label="Modo" style={{
-      display: 'flex', gap: '8px', background: colores.tarjeta, border: `1px solid ${colores.borde}`, borderRadius: '12px', padding: '4px',
-    }}>
-      {(['neto', 'gross'] as const).map(m => (
-        <button
-          key={m}
-          type="button"
-          aria-pressed={modo === m}
-          onClick={() => onModo(m)}
-          style={{ ...pastilla(modo === m), flex: 1, border: 0, borderRadius: '9px' }}
-        >
-          {m === 'neto' ? 'Neto' : 'Gross'}
-        </button>
-      ))}
+    <div>
+      <button
+        type="button"
+        aria-expanded={abierto}
+        onClick={() => setAbierto(v => !v)}
+        style={{
+          width: '100%', minHeight: '48px', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          border: 0, background: 'transparent', padding: '0 4px', color: colores.texto, cursor: 'pointer', textAlign: 'left',
+        }}
+      >
+        <span style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+          <span style={{ fontSize: '15px', fontWeight: 600 }}>Más reglas</span>
+          <span style={{ fontSize: '13px', color: colores.texto2 }}>{resumen}</span>
+        </span>
+        <ChevronDown size={20} aria-hidden="true" style={{ transform: abierto ? 'rotate(180deg)' : undefined, transition: 'transform 0.15s' }} />
+      </button>
+      {abierto && <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '8px 4px 0' }}>{children}</div>}
     </div>
   )
 }

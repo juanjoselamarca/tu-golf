@@ -3,46 +3,49 @@
 import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { Stepper } from '@/components/ui/Stepper'
 import { teesDeLosRecorridos } from '@/golf/courses/tees-de-recorridos'
+import { HCP_PCT_DEFAULT } from '@/golf/core/playing-handicap'
+import { isMatchPlayFormat } from '@/golf/formats'
+import { admiteEquiposDeClub } from '@/golf/ronda-libre/equipos-de-club'
 import { esMultiRecorrido, formaDeLaRonda } from '@/golf/ronda-libre/forma-de-la-ronda'
+import { AvisoDeRepetir } from './components/AvisoDeRepetir'
+import { BotonReintentar } from './components/BotonReintentar'
+import { DiferenciaDeHandicap } from './components/DiferenciaDeHandicap'
 import { colores } from './components/estilos'
 import { PantallaCompartir } from './components/PantallaCompartir'
-import { PasoCancha } from './components/PasoCancha'
-import { PasoConfirmar } from './components/PasoConfirmar'
-import { PasoFormato } from './components/PasoFormato'
-import { PasoJugadores } from './components/PasoJugadores'
+import { CabeceraDeLaCancha } from './components/pantalla/CabeceraDeLaCancha'
+import { LineaDeFecha } from './components/pantalla/LineaDeFecha'
+import { ListaDeJugadores } from './components/pantalla/ListaDeJugadores'
+import { OpcionesEnFila } from './components/pantalla/OpcionesEnFila'
+import { PieDeLaRonda } from './components/pantalla/PieDeLaRonda'
+import { Seccion } from './components/pantalla/Seccion'
+import { SeccionEquipos } from './components/pantalla/SeccionEquipos'
+import { SeccionHandicap } from './components/pantalla/SeccionHandicap'
+import { SeccionHoyos } from './components/pantalla/SeccionHoyos'
+import { SeccionJuego } from './components/pantalla/SeccionJuego'
+import { SoloEquiposDeClub } from './components/pantalla/SoloEquiposDeClub'
 import { ParejasDeLaTimba } from './components/timba/ParejasDeLaTimba'
+import { conHcpAMano } from './hooks/hcp-a-mano'
+import { jugadoresRecordados } from './hooks/sugerencias-de-jugador'
+import { textoDelCta } from './hooks/texto-del-cta'
+import { queSePrecarga } from './hooks/precarga-de-la-ronda'
+import { configParaEnviar } from './hooks/timba-del-formulario'
 import { useCreadorDeRonda, recordarUltimaCancha } from './hooks/useCreadorDeRonda'
 import { useCrearRonda, jugadoresDeLaRonda } from './hooks/useCrearRonda'
-import { useFormularioDeRonda, volverDeEtapa } from './hooks/useFormularioDeRonda'
-import { useHandicapDeCancha } from './hooks/useHandicapDeCancha'
 import { useEquiposDeClub } from './hooks/useEquiposDeClub'
-import { admiteEquiposDeClub } from '@/golf/ronda-libre/equipos-de-club'
-import { useSetupDeCancha } from './hooks/useSetupDeCancha'
-import { useTeesCoherentes } from './hooks/useTeesCoherentes'
-import { configParaEnviar } from './hooks/timba-del-formulario'
-import { problemaDeLaTimbaEnJugadores, problemaParaCrearLaTimba, useTimbaDeLaRonda } from './hooks/useTimbaDeLaRonda'
-import { NOMBRE_FORMATO_PERSONALIZADO, NOMBRE_PLANTILLA } from '@/golf/formats/personalizado'
+import { teeDelRival, useFormularioDeRonda } from './hooks/useFormularioDeRonda'
+import { useHandicapDeCancha } from './hooks/useHandicapDeCancha'
 import { useEstadoDelPermisoDeJuegosDeLaRonda } from './hooks/usePermisoDeJuego'
 import { useRepetirRonda } from './hooks/useRepetirRonda'
-import { AvisoDeRepetir } from './components/AvisoDeRepetir'
+import { useSetupDeCancha } from './hooks/useSetupDeCancha'
 import { useSkinsDeLaRonda } from './hooks/useSkinsDeLaRonda'
-import { ResumenSkins } from './components/skins/ResumenSkins'
-import { TITULO_SKINS } from './components/skins/catalogo'
+import { useTeesCoherentes } from './hooks/useTeesCoherentes'
+import { problemaDeLaTimbaEnJugadores, problemaParaCrearLaTimba, useTimbaDeLaRonda } from './hooks/useTimbaDeLaRonda'
 
-// Cancha → formato → jugadores. El formato va antes que la gente porque decide
-// cuánta hace falta y quién anota; antes el asistente abría preguntando "¿quién
-// anota?" sin saber todavía qué se iba a jugar.
-const PASOS = ['Cancha', 'Formato', 'Jugadores', 'Confirmar']
-
-const SUBTITULOS: Record<number, string> = {
-  1: '¿Dónde juegas?',
-  2: '¿Cómo quieres jugar?',
-  3: '¿Con quién juegas?',
-  4: 'Confirmar ronda',
-}
-
+/**
+ * Nueva ronda, en una pantalla: cancha → hoyos → juego → hándicap → jugadores → «Ir al hoyo N». Todo viene elegido
+ * (la última ronda, o lo de casi todos) y se cambia solo lo distinto: la ronda de siempre son dos toques.
+ */
 export default function NuevaRondaLibrePage() {
   const router = useRouter()
   const creador = useCreadorDeRonda()
@@ -52,9 +55,10 @@ export default function NuevaRondaLibrePage() {
   const permisoDeJuego = estadoDelPermiso === 'si'
   const timba = useTimbaDeLaRonda(permisoDeJuego)
   const setup = useSetupDeCancha({ courseId: form.courseId })
+  const tees = teesDeLosRecorridos(setup.tees, setup.recorridosElegidos)
 
-  // Sólo los rivales que van a la ronda: en "cada uno en su celular" los que el
-  // usuario haya escrito quedan guardados pero no viajan ni se validan.
+  // Sólo los rivales que van a la ronda: en "cada uno en su celular" los que el usuario haya escrito quedan guardados
+  // pero no viajan ni se validan.
   useTeesCoherentes({
     tees: setup.tees,
     recorridos: setup.recorridosElegidos,
@@ -65,19 +69,21 @@ export default function NuevaRondaLibrePage() {
     onTeeDeRival: (idx, tee) => form.actualizarRival(idx, 'tees', tee),
   })
 
-  // U11: precargar la cancha de la ronda anterior. Se aplica UNA vez y sólo si
-  // el usuario todavía no eligió: llega asincrónica desde localStorage y sin el
-  // guard pisaría la cancha que ya haya seleccionado mientras tanto.
-  const canchaPrecargada = useRef(false)
+  // La pantalla abre con la última ronda (cancha, tee, hoyos, juego, hándicap), o al menos con la última cancha
+  // (`queSePrecarga`). Se decide una sola vez, cuando ya llegó todo lo del creador (la cancha recordada llega antes que
+  // las rondas), y solo si el usuario no eligió nada.
+  const precargada = useRef(false)
   useEffect(() => {
-    if (canchaPrecargada.current || !creador.ultimaCancha || form.courseId) return
-    canchaPrecargada.current = true
-    form.elegirCancha(creador.ultimaCancha)
+    if (!creador.cargado || precargada.current) return
+    precargada.current = true
+    if (form.courseId) return
+    const precarga = queSePrecarga(creador.rondasRecientes[0] ?? null, creador.ultimaCancha)
+    if (precarga && 'ronda' in precarga) form.precargarUltimaRonda(precarga.ronda)
+    else if (precarga) form.elegirCancha(precarga.cancha)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [creador.ultimaCancha])
+  }, [creador.cargado])
 
-  // Forma de la ronda: una sola respuesta a "cuántos hoyos y desde cuál",
-  // consumida por la previsualización de handicap, el resumen y el payload.
+  // Forma de la ronda: una sola respuesta a "cuántos hoyos y desde cuál", para el HCP, el botón y el payload.
   const forma = formaDeLaRonda({
     loops: setup.loops,
     loopsElegidos: setup.recorridosElegidos,
@@ -91,18 +97,30 @@ export default function NuevaRondaLibrePage() {
   const club = useEquiposDeClub({
     formato: form.formato,
     modo: form.modo,
-    // De la forma de la ronda: el mínimo de drives por defecto y su tope dependen de los hoyos.
     holes: forma.holes,
     netoBloqueado: form.netoBloqueado,
     onModo: form.setModo,
   })
+  const conClub = admiteEquiposDeClub(form.formato)
 
-  const jugadores = jugadoresDeLaRonda({
+  const jugadoresBase = jugadoresDeLaRonda({
     creador: { nombre: creador.nombre, indice: creador.indice },
     teeGlobal: form.tees,
     // «Solo equipos»: el creador es la única tarjeta (los rivales escritos quedan guardados por si vuelve).
     rivales: club.soloEquipos ? [] : form.rivalesEnJuego,
   })
+  const handicap = useHandicapDeCancha({
+    courseId: form.courseId,
+    parTotal: setup.details?.par_total ?? null,
+    holes: forma.holes,
+    hoyoInicio: forma.hoyoInicio,
+    recorridos: setup.recorridosElegidos,
+    teesEnJuego: jugadoresBase.flatMap(j => (j.tees ? [j.tees] : [])),
+  })
+  // «HCP a mano»: la única puerta del índice con que se juega. Todo lo que sigue lee estos jugadores.
+  const hcpAMano = conHcpAMano(jugadoresBase, form.hcpManualDe, handicap.indiceParaHcp)
+  const jugadores = hcpAMano.jugadores
+
   // Skins: valida con el MISMO validador y el mismo contexto (CH y SI de la cancha) que la API.
   const skins = useSkinsDeLaRonda(permisoDeJuego, {
     courseId: form.courseId,
@@ -116,30 +134,22 @@ export default function NuevaRondaLibrePage() {
     filasSinNombre: form.filasSinNombre,
   })
   // Repetir: un Skins se repite con sus reglas, armado igual que al elegirlo (ronda individual, un solo celular), y
-  // espera el permiso si todavía no llegó; sin permiso queda la ronda individual y se avisa.
+  // espera el permiso si todavía no llegó; sin permiso queda la ronda individual y se avisa. El % de hándicap es 100
+  // siempre: un Skins viejo al 85 % se repite al 100.
   const repetir = useRepetirRonda({
     permiso: estadoDelPermiso,
     repetirBase: (r: Parameters<typeof form.repetirRonda>[0]) => { form.repetirRonda(r); club.restaurar(r.equiposDeClub) },
-    ponerSkins: s => { timba.soltar(); form.elegirQuienAnota(true); club.elegirModo(s.modo); skins.setSkins(s) },
+    ponerSkins: s => {
+      timba.soltar(); form.elegirQuienAnota(true); club.elegirModo(s.modo); skins.setSkins({ ...s, hcpPct: HCP_PCT_DEFAULT })
+    },
     soltarSkins: skins.soltar,
   })
-  // Las tarjetas de jugador sin nombre no frenan una ronda que no las lleva.
+  // Las filas de jugador sin nombre no frenan una ronda que no las lleva.
   const problemaDelFormulario = club.soloEquipos ? null : form.problemaDelFormulario
 
-  const { golpesDe, hcpVisibleDe } = useHandicapDeCancha({
-    courseId: form.courseId,
-    parTotal: setup.details?.par_total ?? null,
-    holes: forma.holes,
-    hoyoInicio: forma.hoyoInicio,
-    recorridos: setup.recorridosElegidos,
-    teesEnJuego: jugadores.flatMap(j => (j.tees ? [j.tees] : [])),
-  })
-
-  // Timba libre: el juego se valida con la MISMA función que la API. En Jugadores todavía no frenan las parejas
-  // (se eligen en Confirmar); en Confirmar, todo.
+  // Timba libre: el juego se valida con la MISMA función que la API. Sus jugadores quedan fijos al crearla (sus puntos
+  // van por identidad): no pueden sumarse después por el link, así que se anota en un solo celular.
   const jugadoresDeLaTimba = jugadores.map(j => ({ id: j.id, nombre: j.nombre, indice: j.indice }))
-  // Los jugadores de la Timba quedan fijos al crearla (sus puntos van por identidad): no pueden sumarse después
-  // por el link, así que se anota en un solo celular.
   const problemaTimbaJugadores = timba.timba
     ? problemaDeLaTimbaEnJugadores(timba.timba, jugadoresDeLaTimba, forma.holes, form.modo, form.courseId, form.llevaElScoreDelGrupo,
         form.filasSinNombre)
@@ -151,7 +161,7 @@ export default function NuevaRondaLibrePage() {
       }
     : null
 
-  const { crear, creando, creada, problema, problemaDeLaRonda } = useCrearRonda({
+  const { crear, creando, creada, problema } = useCrearRonda({
     userId: creador.userId,
     courseId: form.courseId,
     cancha: form.cancha,
@@ -171,14 +181,17 @@ export default function NuevaRondaLibrePage() {
     anotarDrivesEquiposDeClub: club.anotarDrivesParaEnviar,
     drivesMinimoEquiposDeClub: club.drivesMinimoParaEnviar,
   })
-  const problemaEnJugadores = problemaDelFormulario ?? problemaTimbaJugadores ?? skins.problemaEnJugadores ?? problemaDeLaRonda
+  const problemaQueFrena = repetir.bloqueoDeCrear ?? problemaDelFormulario ?? hcpAMano.problema ?? problemaTimbaJugadores
+    ?? skins.problemaEnJugadores ?? problema
+  const cta = textoDelCta({ hayCancha: !!form.cancha, creando, problema: problemaQueFrena, hoyoInicio: forma.hoyoInicio })
+  const reintentar = problemaQueFrena != null && problemaQueFrena === hcpAMano.problema && hcpAMano.reintentable
+    ? handicap.reintentarCarga
+    : skins.reintentarSiMuestra(problemaQueFrena)
 
-  // Cada paso (y «Ronda creada») abre desde arriba: sin esto heredaba el scroll del paso anterior y el título
-  // quedaba fuera de la vista (capturas 27-nov: Confirmar y «Ronda creada» abrían en «Compartir»).
-  const pantalla = creada ? 'creada' : form.paso
+  // «Ronda creada» abre desde arriba: sin esto heredaba el scroll de la pantalla y su título quedaba fuera de la vista.
   useEffect(() => {
-    window.scrollTo({ top: 0 })
-  }, [pantalla])
+    if (creada) window.scrollTo({ top: 0 })
+  }, [creada])
 
   if (creada) {
     return (
@@ -201,38 +214,31 @@ export default function NuevaRondaLibrePage() {
     )
   }
 
+  const hayCancha = !!form.cancha
+  const hayGente = form.rivales.some(r => r.nombre.trim())
+  // El tee del creador es el de la ronda: los que lo heredaban quedan con el que tenían (cada fila muestra el suyo y no
+  // cambia porque se tocó otra).
+  const cambiarTeeDelCreador = (tee: string) => {
+    if (form.tees) {
+      form.rivales.forEach((r, i) => {
+        if (r.tees == null && teeDelRival(r, form.tees)) form.actualizarRival(i, 'tees', form.tees)
+      })
+    }
+    form.setTees(tee)
+  }
+  const esMatchNeto = isMatchPlayFormat(form.formato) && form.modo === 'neto' && form.llevaElScoreDelGrupo && jugadores.length === 2
+  const hcpMostrado = (j: (typeof jugadores)[number]) => j.hcpManual ?? (j.tees ? handicap.hcpVisibleDe(j.indice, j.tees) : null)
+
   return (
-    <div style={{ background: colores.fondo, flex: '1 0 auto', padding: '20px 16px 32px' }}>
-      <div style={{ maxWidth: '600px', margin: '0 auto' }}>
-        <Link
-          href="/dashboard"
-          style={{
-            color: colores.texto2, fontSize: '13px', textDecoration: 'none',
-            display: 'inline-block', marginBottom: '24px',
-          }}
-        >
-          ← Dashboard
-        </Link>
-
-        <h1 style={{
-          fontFamily: '"Playfair Display", serif', fontSize: '32px',
-          color: colores.texto, marginBottom: '4px', marginTop: 0, fontWeight: 700,
-        }}>
-          Nueva Ronda
-        </h1>
-        {/* aria-live: al volver a una etapa tocándola en el stepper, el botón que tenía el foco desaparece (ese
-            paso pasa a ser el actual). Así el lector de pantalla anuncia dónde quedó. */}
-        <p aria-live="polite" style={{ fontSize: '14px', color: colores.texto2, marginTop: 0, marginBottom: '20px' }}>
-          {SUBTITULOS[form.paso]}
-        </p>
-
-        <div className="mb-7">
-          <Stepper
-            steps={4}
-            current={form.paso}
-            labels={PASOS}
-            onVolverAPaso={volverDeEtapa(creando, form.setPaso)}
-          />
+    <div style={{ background: colores.fondo, flex: '1 0 auto', padding: '20px 16px 0' }}>
+      <div style={{ maxWidth: 600, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 28 }}>
+        <div>
+          <Link href="/dashboard" style={{ color: colores.texto2, fontSize: 14, textDecoration: 'none', display: 'inline-flex', alignItems: 'center', minHeight: 44 }}>
+            ← Dashboard
+          </Link>
+          <h1 style={{ fontFamily: '"Playfair Display", serif', fontSize: 30, color: colores.texto, margin: '4px 0 0', fontWeight: 700 }}>
+            Nueva ronda
+          </h1>
         </div>
 
         {(repetir.esperandoPermiso || repetir.aviso) && (
@@ -244,139 +250,135 @@ export default function NuevaRondaLibrePage() {
           />
         )}
 
-        {form.paso === 1 && (
-          <PasoCancha
-            rondasRecientes={creador.rondasRecientes}
-            onRepetir={repetir.repetir}
-            cancha={form.cancha}
-            onElegirCancha={c => { form.elegirCancha(c); recordarUltimaCancha(c) }}
-            onLimpiarCancha={form.limpiarCancha}
-            setup={setup}
-            esMultiRecorrido={esMultiRecorrido(setup.loops)}
-            hoyos={form.hoyosElegidos}
-            onHoyos={form.elegirHoyos}
-            mitad={form.mitad}
-            onMitad={form.elegirMitad}
-            tees={form.tees}
-            onTees={form.setTees}
-            fecha={form.fecha}
-            onFecha={form.setFecha}
-            shotgun={form.shotgun}
-            onAlternarShotgun={form.alternarShotgun}
-            hoyoShotgun={form.hoyoShotgun}
-            onHoyoShotgun={form.setHoyoShotgun}
-            onSiguiente={() => form.setPaso(2)}
-          />
-        )}
+        <CabeceraDeLaCancha
+          cancha={form.cancha}
+          cargando={!creador.cargado && !form.cancha}
+          setup={setup}
+          onElegirCancha={c => { form.elegirCancha(c); recordarUltimaCancha(c) }}
+          rondasRecientes={creador.rondasRecientes}
+          onRepetir={repetir.repetir}
+        />
 
-        {form.paso === 2 && (
-          <PasoFormato
-            formato={form.formato}
-            onFormato={f => { repetir.descartar(); timba.soltar(); skins.soltar(); form.elegirFormato(f) }}
-            modo={form.modo}
-            onModo={club.elegirModo}
-            netoBloqueado={form.netoBloqueado}
-            holes={forma.holes}
-            timba={{
-              puedeElegir: timba.puedeElegir,
-              actual: timba.timba,
-              // Timba libre se arma sobre la ronda individual base (cada uno con su tarjeta).
-              onElegir: () => { repetir.descartar(); skins.soltar(); form.elegirFormato('stroke_play'); form.elegirQuienAnota(true); timba.elegir() },
-              onTimba: timba.setTimba,
-            }}
-            skins={{
-              puedeElegir: skins.puedeElegir,
-              actual: skins.skins,
-              // Como la Timba: sobre la ronda individual base, un solo celular. Abre en neto (default del spec).
-              onElegir: () => {
-                if (skins.skins) return
-                repetir.descartar(); timba.soltar(); form.elegirFormato('stroke_play'); form.elegirQuienAnota(true); club.elegirModo('neto'); skins.elegir()
-              },
-              onSkins: skins.setSkins,
-            }}
-            onAtras={() => form.setPaso(1)}
-            onSiguiente={() => form.setPaso(3)}
-          />
-        )}
+        {hayCancha && (
+          <>
+            <SeccionHoyos
+              esMultiRecorrido={esMultiRecorrido(setup.loops)}
+              loops={setup.loops}
+              recorridosElegidos={setup.recorridosElegidos}
+              onElegirRecorridos={setup.setRecorridosElegidos}
+              hoyosElegidos={form.hoyosElegidos}
+              onElegirHoyos={form.elegirHoyos}
+              mitad={form.mitad}
+              onElegirMitad={form.elegirMitad}
+              holes={forma.holes}
+              hoyoInicio={forma.hoyoInicio}
+              onElegirHoyoDeSalida={form.elegirHoyoDeSalida}
+            />
 
-        {form.paso === 3 && (
-          <PasoJugadores
-            creador={{ nombre: creador.nombre, indice: creador.indice }}
-            onIndiceCreador={creador.setIndice}
-            teeGlobal={form.tees}
-            onTeeGlobal={form.setTees}
-            tees={teesDeLosRecorridos(setup.tees, setup.recorridosElegidos)}
-            formato={form.formato}
-            modo={form.modo}
-            esFormatoDeEquipo={form.esFormatoDeEquipo}
-            preguntaQuienAnota={form.preguntaQuienAnota}
-            anotaPorTodos={form.anotaPorTodos}
-            onQuienAnota={form.elegirQuienAnota}
-            llevaElScoreDelGrupo={form.llevaElScoreDelGrupo}
-            rivales={form.rivales}
-            onCampoRival={form.actualizarRival}
-            onQuitarRival={form.quitarRival}
-            onAgregarRival={form.agregarRival}
-            equipos={form.equipos}
-            onAgregarEquipo={() => { repetir.descartar(); form.agregarEquipoRival() }}
-            onQuitarEquipo={id => { repetir.descartar(); form.quitarEquipo(id) }}
-            onRenombrarEquipo={form.renombrarEquipo}
-            onMoverAlEquipo={(...a: Parameters<typeof form.moverAlEquipo>) => { repetir.descartar(); form.moverAlEquipo(...a) }}
-            golpesDe={golpesDe}
-            hcpVisibleDe={hcpVisibleDe}
-            hoyos={forma.holes}
-            rondasRecientes={creador.rondasRecientes}
-            problema={problemaEnJugadores}
-            onReintentar={skins.reintentarSiMuestra(problemaEnJugadores)}
-            club={admiteEquiposDeClub(form.formato) ? club : null}
-            onAtras={() => form.setPaso(2)}
-            onSiguiente={() => form.setPaso(4)}
-          />
-        )}
+            <SeccionJuego
+              formato={form.formato}
+              juego={timba.timba ? 'timba' : skins.skins ? 'skins' : null}
+              onFormato={f => { repetir.descartar(); timba.soltar(); skins.soltar(); form.elegirFormato(f) }}
+              modo={form.modo}
+              holes={forma.holes}
+              timba={{
+                puedeElegir: timba.puedeElegir,
+                actual: timba.timba,
+                // Timba libre se arma sobre la ronda individual base, anotada en un solo celular.
+                onElegir: () => { repetir.descartar(); skins.soltar(); form.elegirFormato('stroke_play'); form.elegirQuienAnota(true); timba.elegir() },
+                onTimba: timba.setTimba,
+              }}
+              skins={{
+                puedeElegir: skins.puedeElegir,
+                actual: skins.skins,
+                // Como la Timba: sobre la ronda individual base, un solo celular. Abre en neto (default del spec).
+                onElegir: () => {
+                  if (skins.skins) return
+                  repetir.descartar(); timba.soltar(); form.elegirFormato('stroke_play'); form.elegirQuienAnota(true); club.elegirModo('neto'); skins.elegir()
+                },
+                onSkins: skins.setSkins,
+              }}
+            />
 
-        {form.paso === 4 && (
-          <PasoConfirmar
-            cancha={form.cancha}
-            forma={forma}
-            mitad={form.mitad}
-            recorridosElegidos={setup.recorridosElegidos}
-            formato={form.formato}
-            modo={form.modo}
-            teeGlobal={form.tees}
-            fecha={form.fecha}
-            jugadores={jugadores}
-            equipos={form.esFormatoDeEquipo && !club.soloEquipos ? form.equipos : []}
-            equiposDeClub={club.paraEnviar}
-            unCelularPorEquipo={club.unCelularPorEquipo}
-            drivesMinimo={club.drivesMinimoParaEnviar}
-            llevaElScoreDelGrupo={form.llevaElScoreDelGrupo}
-            hcpVisibleDe={hcpVisibleDe}
-            hayVariosTees={setup.tees.length > 1}
-            problema={repetir.bloqueoDeCrear ?? problemaDelFormulario ?? problema}
-            juego={timba.timba ? {
-              nombre: `${NOMBRE_FORMATO_PERSONALIZADO} · ${NOMBRE_PLANTILLA[timba.timba.config.plantilla]}`,
-              detalle: (
-                <ParejasDeLaTimba
-                  timba={timba.timba}
-                  onTimba={timba.setTimba}
-                  jugadores={jugadoresDeLaTimba}
-                  holes={forma.holes}
+            <SeccionHandicap modo={form.modo} onModo={club.elegirModo} netoBloqueado={form.netoBloqueado} />
+
+            {conClub && <SoloEquiposDeClub club={club} modo={form.modo} holes={forma.holes} />}
+
+            {conClub && club.soloEquipos ? null : (
+              <>
+                <ListaDeJugadores
+                  modo={form.modo}
+                  formato={form.formato}
+                  esFormatoDeEquipo={form.esFormatoDeEquipo}
+                  tees={tees}
+                  teeGlobal={form.tees}
+                  creador={{ id: creador.userId, nombre: creador.nombre, indice: creador.indice }}
+                  rivales={form.rivales}
+                  equipos={form.equipos}
+                  ocultarRivales={form.preguntaQuienAnota && !form.anotaPorTodos}
+                  recordados={jugadoresRecordados(creador.rondasRecientes, t => tees.some(x => x.nombre.toLowerCase() === t.toLowerCase()))}
+                  hcpManualDe={form.hcpManualDe}
+                  onHcpManual={form.ponerHcpManual}
+                  hcpVisibleDe={handicap.hcpVisibleDe}
+                  datosParaMostrar={handicap.datosParaMostrar}
+                  onIndiceCreador={creador.setIndice}
+                  onTeeGlobal={cambiarTeeDelCreador}
+                  onAgregarRival={base => form.agregarRival(base)}
+                  onCampoRival={form.actualizarRival}
+                  onQuitarRival={form.quitarRival}
                 />
-              ),
-            } : skins.skins ? {
-              nombre: TITULO_SKINS,
-              detalle: (
-                <ResumenSkins
-                  skins={skins.skins} modo={form.modo} jugadores={jugadores.length} problema={skins.problema}
-                  onReintentar={skins.reintentarSiMuestra(skins.problema)}
-                />
-              ),
-            } : undefined}
-            creando={creando}
-            onEditar={() => form.setPaso(3)}
-            onCrear={() => { if (!repetir.esperandoPermiso) void crear() }}
-          />
+
+                {form.esFormatoDeEquipo && (
+                  <SeccionEquipos
+                    formato={form.formato}
+                    equipos={form.equipos}
+                    rivales={form.rivales}
+                    nombreDelCreador={creador.nombre}
+                    onAgregarEquipo={() => { repetir.descartar(); form.agregarEquipoRival() }}
+                    onQuitarEquipo={i => { repetir.descartar(); form.quitarEquipo(i) }}
+                    onRenombrarEquipo={form.renombrarEquipo}
+                    onMoverAlEquipo={id => { repetir.descartar(); form.moverAlEquipo(id) }}
+                  />
+                )}
+
+                {esMatchNeto && (
+                  <DiferenciaDeHandicap
+                    hoyos={forma.holes}
+                    jugadorA={{ nombre: jugadores[0].nombre, golpes: handicap.golpesDe(jugadores[0].indice, jugadores[0].tees), hcp: hcpMostrado(jugadores[0]) }}
+                    jugadorB={{ nombre: jugadores[1].nombre, golpes: handicap.golpesDe(jugadores[1].indice, jugadores[1].tees), hcp: hcpMostrado(jugadores[1]) }}
+                  />
+                )}
+
+                {timba.timba && (
+                  <ParejasDeLaTimba timba={timba.timba} onTimba={timba.setTimba} jugadores={jugadoresDeLaTimba} holes={forma.holes} />
+                )}
+
+                {form.preguntaQuienAnota && hayGente && (
+                  <Seccion id="nueva-ronda-quien-anota" titulo="¿Quién anota?">
+                    <OpcionesEnFila<'yo' | 'cada-uno'>
+                      tituloId="nueva-ronda-quien-anota"
+                      opciones={[
+                        { valor: 'yo', texto: 'Yo, por todos', detalle: 'Tú marcas el score del grupo' },
+                        { valor: 'cada-uno', texto: 'Cada uno', detalle: 'En su celular, con el enlace' },
+                      ]}
+                      valor={form.anotaPorTodos ? 'yo' : 'cada-uno'}
+                      onElegir={v => form.elegirQuienAnota(v === 'yo')}
+                    />
+                  </Seccion>
+                )}
+              </>
+            )}
+
+            <LineaDeFecha fecha={form.fecha} onFecha={form.setFecha} />
+          </>
         )}
+
+        <PieDeLaRonda
+          cta={cta}
+          creando={creando}
+          onCrear={() => { if (!repetir.esperandoPermiso) void crear() }}
+          extra={reintentar ? <BotonReintentar onReintentar={reintentar} /> : undefined}
+        />
       </div>
     </div>
   )

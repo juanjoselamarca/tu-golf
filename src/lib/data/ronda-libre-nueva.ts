@@ -37,6 +37,8 @@ export interface RondaReciente {
   course_id: string | null
   tees: string
   holes: number
+  /** Hoyo de salida: en una ronda de 9 dice qué vuelta se jugó (1 = la primera, 10 = la segunda). */
+  hoyo_inicio: number
   formato_juego: string | null
   modo_juego: string | null
   fecha: string
@@ -85,6 +87,8 @@ export interface JugadorReciente {
   tees: string | null
   /** El creador de la ronda (quien la está repitiendo). */
   esCreador: boolean
+  /** Cuenta Golfers+ del jugador (`ronda_libre_jugadores.user_id`); `null` = invitado. */
+  perfilId: string | null
 }
 
 /** Fila hija de `courses`: cada recorrido de una cancha 27/36h. */
@@ -186,10 +190,12 @@ export async function fetchRondasRecientes(
   const supabase = createClient()
   const { data, error } = await supabase
     .from('rondas_libres')
-    .select('course_name, course_id, ficha:courses!rondas_libres_course_id_fkey(nombre, fedegolf_club_id), tees, holes, formato_juego, modo_juego, reglas_juego, fecha, ronda_libre_jugadores(nombre, user_id, handicap, tees), ronda_equipos(nombre, handicap_origen)')
+    .select('course_name, course_id, ficha:courses!rondas_libres_course_id_fkey(nombre, fedegolf_club_id), tees, holes, hoyo_inicio, formato_juego, modo_juego, reglas_juego, fecha, ronda_libre_jugadores(nombre, user_id, handicap, tees), ronda_equipos(nombre, handicap_origen)')
     .eq('creador_id', userId)
     .eq('estado', 'finalizada')
     .order('fecha', { ascending: false })
+    // Dos rondas el mismo día: la última creada es «la última ronda» con que abre la pantalla (`queSePrecarga`).
+    .order('created_at', { ascending: false })
     .order('created_at', { referencedTable: 'ronda_libre_jugadores', ascending: true })
     // Mismo orden que la ronda (`fetchEquiposDeRondas`): "Equipo 2" sigue siendo el segundo.
     .order('created_at', { referencedTable: 'ronda_equipos', ascending: true })
@@ -220,6 +226,7 @@ export async function fetchRondasRecientes(
     course_id: courseIdParaRepetir(r.course_id, vigentes, normalizeGender(genero)),
     tees: sinRojoHeredado(r.tees) ?? TEE_SUGERIDO_POR_DEFECTO,
     holes: r.holes,
+    hoyo_inicio: r.hoyo_inicio ?? 1,
     formato_juego: r.formato_juego,
     modo_juego: r.modo_juego,
     fecha: r.fecha,
@@ -228,6 +235,7 @@ export async function fetchRondasRecientes(
       handicap: j.handicap == null ? null : Number(j.handicap),
       tees: j.user_id === userId ? sinRojoHeredado(j.tees || null) : j.tees || null,
       esCreador: j.user_id === userId,
+      perfilId: j.user_id ?? null,
     })),
     equiposDeClub: equiposDeClubDeLaRonda(r.ronda_equipos as FilaDeEquipoReciente[] | null),
     skins: esFormatoSkins(r.formato_juego) ? (leerReglasSkins(r.reglas_juego)?.config ?? null) : null,

@@ -83,3 +83,21 @@ jugadores NO se precargan (19 % repite grupo): aparecen como sugerencias. Repeti
   pregunta queda DEBAJO de los nombres: mantener el comportamiento y que se vea claro.
 - Repetir Skins espera el permiso: la precarga hereda esa lógica (`useRepetirRonda`).
 - Toda la UI con tokens de color (tri-state), objetivos ≥44 px, sin letras fuera de escala.
+
+## Cómo quedó (30-dic-2026)
+
+Construido en `chore/ronda-libre-toques-claude`. Diferencias con el plan, decididas al construir:
+
+- Componentes en `components/pantalla/` (`CabeceraDeLaCancha`, `SeccionHoyos`, `SeccionJuego`, `SeccionHandicap`,
+  `ListaDeJugadores` + `FilaDeJugador` + `HojaDelHandicap`, `SeccionEquipos`, `LineaDeFecha`, `PieDeLaRonda`,
+  `SoloEquiposDeClub`); `page.tsx` arma los hooks y las secciones, sin pantalla intermedia.
+- Se quedan `TarjetaDeRival` y `SelectorDeTeeDelJugador`: los usa «Editar Skins» de la ronda en juego.
+- «Tus últimas rondas» (repetir) se queda, bajo el buscador de la cancha: se leen 10 rondas para recordar
+  invitados y se muestran 3.
+- Abre con la última ronda (`queSePrecarga`): la ronda entera si la cancha recordada es la misma (o no hay), solo la
+  cancha si la recordada es otra. Se decide cuando ya llegó todo lo del creador; mientras, la tarjeta del club se ve
+  vacía (antes el buscador aparecía un instante y la cancha recordada pisaba a la última ronda: test e2e «D»).
+- Invitado sin índice en neto juega gross («Sin índice juega gross.»). HCP a mano solo entero.
+- Fecha = línea «Se juega hoy · Cambiar» con hoja de −7 a +1 días.
+- Toques medidos (e2e `crear-ronda-toques`, cuenta sin índice): A solo 9 → 3, B con tres amigos 15 → 6, C repetir
+  8 → 5.
