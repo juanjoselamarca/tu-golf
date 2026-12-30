@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { captureError } from '@/lib/error-tracking'
 import { useToast } from '@/hooks/useToast'
 
 interface UseCupoArgs {
@@ -40,6 +41,10 @@ export function useCupo({ slug, initialMax }: UseCupoArgs) {
         value == null ? 'El torneo quedó sin tope de jugadores.' : `Cupo máximo: ${value} jugadores.`
       )
       return true
+    } catch (err) {
+      void captureError(err, { context: 'organizador-jugadores.cupo', level: 'warning', meta: { slug } })
+      showError('No se pudo actualizar el cupo', 'Revisa tu conexión e intenta de nuevo.')
+      return false
     } finally {
       setSaving(false)
     }

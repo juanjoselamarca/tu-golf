@@ -62,7 +62,7 @@ test.describe('Página /planes — pricing', () => {
     expect(serverErrors, '5xx en /planes').toEqual([])
   })
 
-  test('plan Gratis muestra $0 y botón deshabilitado "Plan actual"', async ({ page }) => {
+  test('plan Gratis muestra $0 y sin sesión nadie tiene «Plan actual»', async ({ page }) => {
     await page.goto('/planes', { waitUntil: 'domcontentloaded' })
     await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {})
 
@@ -75,10 +75,9 @@ test.describe('Página /planes — pricing', () => {
     const freePrice = page.getByText('$0')
     await expect(freePrice).toBeVisible()
 
-    // Botón "Plan actual" deshabilitado
-    const planActualBtn = page.getByRole('button', { name: 'Plan actual' })
-    await expect(planActualBtn).toBeVisible()
-    await expect(planActualBtn).toBeDisabled()
+    // Sin sesión no hay plan que marcar; el CTA visible confirma que el plan ya se resolvió.
+    await expect(page.getByRole('button', { name: 'Probar 14 días gratis' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Plan actual' })).toHaveCount(0)
   })
 
   test('plan Pro muestra precio correcto con toggle anual por defecto', async ({ page }) => {
