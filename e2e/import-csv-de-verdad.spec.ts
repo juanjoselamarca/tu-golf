@@ -1,5 +1,6 @@
 import { test, expect, devices, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { adminClient, createEphemeralUserConCredenciales, deleteEphemeralUser, sinError } from './helpers/ronda-fixture'
+import { entrarComo } from './helpers/scramble-club-fixture'
 import { esperarStreaming } from './helpers/streaming'
 
 /**
@@ -9,7 +10,8 @@ import { esperarStreaming } from './helpers/streaming'
  * si el servidor leyera mal una fecha o calculara mal un diferencial, seguiría en verde. Aquí el archivo lo lee el
  * servidor y se mira la fila que quedó en la base. Cada caso usa una cuenta efímera, que se borra con sus rondas.
  *
- * Los valores esperados están calculados a mano (WHS), no con las funciones de la app.
+ * Los valores esperados están calculados a mano, no con las funciones de la app. Los de 18 hoyos siguen WHS; el de 9
+ * sigue la aproximación de la app (diferencial de la vuelta × 2), que no es el método WHS vigente.
  *
  *   node --env-file=.env.local scripts/test-db/e2e-local.mjs -- import-csv-de-verdad.spec.ts --project=mobile-chromium-auth
  */
@@ -60,11 +62,7 @@ async function socioNuevo(browser: Browser, baseURL: string | undefined) {
   })
   contextos.push(ctx)
   const page = await ctx.newPage()
-  await page.goto('/login')
-  await page.locator('input[type="email"]').first().fill(cuenta.email)
-  await page.locator('input[placeholder="Tu contraseña"]').first().fill(cuenta.password)
-  await page.locator('form button[type="submit"]').first().click()
-  await page.waitForURL(url => !/\/login/.test(url.pathname), { timeout: 45_000 })
+  await entrarComo(page, cuenta)
   return { id: cuenta.id, page }
 }
 
@@ -86,7 +84,7 @@ async function guardadas(userId: string) {
 
 test.describe('Importar un CSV de verdad', () => {
   test.afterAll(async () => {
-    for (const ctx of contextos) await ctx.close()
+    await Promise.allSettled(contextos.map(ctx => ctx.close()))
     const errores = (await Promise.all(creados.map(deleteEphemeralUser))).flat()
     expect(errores, 'las cuentas efímeras se borran con sus rondas').toEqual([])
   })
@@ -140,8 +138,10 @@ test.describe('Importar un CSV de verdad', () => {
     })
 
     // Back 9: guarda los golpes con su número de hoyo y el par del 10 al 18, no el de la ida.
+    // Su diferencial va en el fixme de abajo: hoy sale con el rating de la ida (#1274).
     expect(filas[1]).toMatchObject({
       total_gross: 45, scores: BACK9, holes_played: 9, par_per_hole: porPosicion(PARES.slice(9)),
+      adjusted_gross: 45,
       metadata: { hoyos: [10, 11, 12, 13, 14, 15, 16, 17, 18] },
     })
 
@@ -153,7 +153,7 @@ test.describe('Importar un CSV de verdad', () => {
     await page.goto('/perfil/historial')
     await esperarStreaming(page)
     const tarjeta = (i: number) => page.locator(`#round-card-${filas[i].id}`)
-    for (const [i, gross, vsPar, fecha] of [[0, '96', '+24', /0?5 oct/i], [1, '45', '+9', /25 oct/i], [2, '92', '+20', /0?3 nov/i]] as const) {
+    for (const [i, gross, vsPar, fecha] of [[0, '96', '+24', /^0?5 oct/i], [1, '45', '+9', /^25 oct/i], [2, '92', '+20', /^0?3 nov/i]] as const) {
       await expect(tarjeta(i)).toContainText(CANCHA)
       await expect(tarjeta(i).getByText(gross, { exact: true })).toBeVisible()
       await expect(tarjeta(i).getByText(vsPar, { exact: true })).toBeVisible()
@@ -187,8 +187,20 @@ test.describe('Importar un CSV de verdad', () => {
     expect(despues.map(f => [f.played_at, f.total_gross])).toEqual([['2026-10-05', 96], ['2026-10-25', 45], ['2026-11-03', 90]])
   })
 
+  // Bug de la app, issue #1274: el resolver de ratings siempre entrega los de la ida. Hoy guarda 15,54, un diferencial
+  // más bajo que el real. Quitar el fixme al arreglarlo.
+  test.fixme('back 9: el diferencial sale del rating de la vuelta, no del de la ida', async ({ browser, baseURL }) => {
+    const { id, page } = await socioNuevo(browser, baseURL)
+    await subir(page, csv(FILA_BACK9), 1)
+    await page.getByRole('button', { name: 'Importar 1 ronda' }).click()
+    await expect(page.getByRole('heading', { name: 'Tarjeta guardada' })).toBeVisible({ timeout: 30_000 })
+    // Vuelta 35,6 / 131: (45 − 35,6) × 113 / 131 × 2 = 16,22. Con la ida (36,2 / 128) da 15,54.
+    expect((await guardadas(id)).map(f => f.diferencial)).toEqual([16.22])
+  })
+
   // Bug de la app (30-dic-2026): `FilaDeHoyos` (TarjetaRevision.tsx) siempre pinta desde el hoyo 1. Un back 9 sale con
   // nueve «?» y OUT 0 bajo un total de 45, y tocar un «?» agrega un décimo hoyo que deja la ronda sin poder guardarse.
+  // La barra de hoyos de la misma tarjeta (`HoleBar`) también lee del 1 al 9 y sale vacía: hay que arreglar las dos.
   // Guardar sin tocar nada sí funciona (primer test). Quitar el fixme al arreglarlo.
   test.fixme('back 9 en la revisión: se ven los golpes del 10 al 18', async ({ browser, baseURL }) => {
     const { page } = await socioNuevo(browser, baseURL)
