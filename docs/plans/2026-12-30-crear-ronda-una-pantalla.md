@@ -115,3 +115,12 @@ Tras la primera vuelta de revisión (3 revisores Opus, noche del 30-dic):
 - La pantalla queda usable a los 5 s aunque una lectura no vuelva (`PLAZO_PARA_CARGAR_MS`).
 - El pie deja el espacio de lo que sobresale el botón «Jugar» de la barra (`--bottom-nav-overhang`, con canario).
 - Sugerencias de jugador con teclado (↑/↓/Enter/Esc, `aria-activedescendant`).
+
+### Tras la segunda vuelta
+
+- Un 9 en una cancha de recorridos ofrece solo tees de una combinación que incluye ese nueve, uno por color
+  (`teesDeLosRecorridos`); antes podía quedar el tee de otro nueve. El rating de ese 9 ya era el del recorrido hijo.
+- Repetir o precargar una ronda trae sus nueves (`nuevesAlLlegar`), no los dos primeros del catálogo.
+- Tras Esc, seguir escribiendo vuelve a abrir las sugerencias.
+- HCP a mano de un rival con cuenta: ya se podía en el flujo anterior (índice editable aunque estuviera vinculado). Toca
+  su tope WHS solo si ese rival guarda la tarjeta en su historial; entra en la misma decisión de producto de arriba.
