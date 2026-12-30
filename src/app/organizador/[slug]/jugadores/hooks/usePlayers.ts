@@ -84,6 +84,24 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
     }
   }
 
+  /**
+   * Pide el alta de UN jugador. `null` = se cortó la conexión, ya avisado: sin respuesta no se sabe si el servidor lo
+   * inscribió, así que el aviso manda a mirar la lista antes de repetir (antes el botón se soltaba sin decir nada).
+   */
+  const pedirAlta = async (alta: Record<string, unknown>, nombre: string): Promise<Response | null> => {
+    try {
+      return await fetch(`/api/torneos/${tournament.slug}/players`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(alta),
+      })
+    } catch (err) {
+      void captureError(err, { context: 'organizador-jugadores.inscribir', level: 'warning', meta: { tournamentId: tournament.id } })
+      showError('Sin conexión', `Revisa si ${nombre} ya aparece inscrito antes de reintentar.`)
+      return null
+    }
+  }
+
   const inscribirPlayer = async (
     selectedProfile: Profile | null,
     /** Tee de salida tocado por el organizador; null = hereda el de su categoría o el del torneo. */
@@ -98,11 +116,8 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
     const catId = selectedCat || categories[0]?.id || null
 
     try {
-      const res = await fetch(`/api/torneos/${tournament.slug}/players`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'registered', userId: selectedProfile.id, categoryId: catId, teeId: teeId ?? undefined }),
-      })
+      const res = await pedirAlta({ mode: 'registered', userId: selectedProfile.id, categoryId: catId, teeId: teeId ?? undefined }, selectedProfile.name)
+      if (!res) return
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
         showEnrollError(data?.error, data?.message, 'Jugador')
@@ -142,11 +157,8 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
     const catId = selectedCat || categories[0]?.id || null
 
     try {
-      const res = await fetch(`/api/torneos/${tournament.slug}/players`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: 'guest', guestName: name, handicapIndex, categoryId: catId, teeId: teeId ?? undefined }),
-      })
+      const res = await pedirAlta({ mode: 'guest', guestName: name, handicapIndex, categoryId: catId, teeId: teeId ?? undefined }, name)
+      if (!res) return
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
         showEnrollError(data?.error, data?.message, 'Invitado')
@@ -237,16 +249,23 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
       campo: { etiqueta: 'Motivo (opcional)', maxLength: MOTIVO_DQ_MAX },
     })
     if (reason === null) return // canceló
-    const res = await fetch('/api/game', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'disqualify_player',
-        tournament_id: tournament.id,
-        player_id: playerId,
-        reason: reason || null,
-      }),
-    })
+    let res: Response
+    try {
+      res = await fetch('/api/game', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'disqualify_player',
+          tournament_id: tournament.id,
+          player_id: playerId,
+          reason: reason || null,
+        }),
+      })
+    } catch (err) {
+      void captureError(err, { context: 'organizador-jugadores.descalificar', level: 'error', meta: { playerId } })
+      showError('Error', 'No se pudo descalificar al jugador. Revisa tu conexión.')
+      return
+    }
     const data = (await res.json().catch(() => ({}))) as RespuestaDelRetiro
     if (!res.ok) {
       showError('Error', data.error || 'No se pudo descalificar al jugador.')
