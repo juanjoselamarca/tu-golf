@@ -3,6 +3,8 @@
 import type { ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import type { ImportSource } from './ImportWizard'
+import { ChevronRight } from '@/components/icons'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface StepSelectorProps {
   onSelect: (source: ImportSource) => void
@@ -64,11 +66,10 @@ const GARMIN_CARD = {
 
 const RecomendadoLabel = () => (
   <span style={{
-    fontSize: '10px', fontWeight: 700, color: 'var(--brand-on-bg)',
-    letterSpacing: '0.08em', textTransform: 'uppercase',
+    fontSize: FONT_SIZE.caption, fontWeight: 700, color: 'var(--brand-on-bg)',
     animation: 'selectorFadeIn 0.4s ease-out 0.12s both',
   }}>
-    RECOMENDADO PARA TI
+    Recomendado para ti
   </span>
 )
 
@@ -90,7 +91,7 @@ interface SourceCardProps {
  * pintar solo Garmin de verde lo hacía leer como la opción "correcta".
  */
 function SourceCard({ icon, title, badge, description, chip, time, recommended, delay, onClick }: SourceCardProps) {
-  const restBorder = recommended ? 'rgba(196,153,42,0.5)' : 'rgba(196,153,42,0.25)'
+  const restBorder = recommended ? 'var(--brand-on-bg)' : 'var(--border-md)'
   return (
     <button
       onClick={onClick}
@@ -101,61 +102,42 @@ function SourceCard({ icon, title, badge, description, chip, time, recommended, 
         borderRadius: '16px', cursor: 'pointer',
         textAlign: 'left', color: 'var(--text)',
         minHeight: CARD_HEIGHT, overflow: 'hidden',
-        transition: 'transform 0.2s, border-color 0.2s, box-shadow 0.2s',
-        animation: recommended
-          ? `selectorFadeIn 0.5s ease-out ${delay}s both, recommendedPulse 3s ease-in-out 1s infinite`
-          : `selectorFadeIn 0.5s ease-out ${delay}s both`,
+        transition: 'border-color 0.2s',
+        animation: `selectorFadeIn 200ms ease-out ${delay}s both`,
         padding: 0,
       }}
-      onMouseEnter={e => {
-        e.currentTarget.style.transform = 'scale(1.01)'
-        e.currentTarget.style.borderColor = recommended ? 'rgba(196,153,42,0.7)' : 'rgba(196,153,42,0.5)'
-        e.currentTarget.style.boxShadow = '0 4px 20px rgba(196,153,42,0.1)'
-      }}
-      onMouseLeave={e => {
-        e.currentTarget.style.transform = 'scale(1)'
-        e.currentTarget.style.borderColor = restBorder
-        e.currentTarget.style.boxShadow = 'none'
-      }}
+      onMouseEnter={e => { e.currentTarget.style.borderColor = 'var(--brand-on-bg)' }}
+      onMouseLeave={e => { e.currentTarget.style.borderColor = restBorder }}
     >
       <div style={{
         width: '56px', minWidth: '56px',
         display: 'flex', alignItems: 'center', justifyContent: 'center',
-        background: 'rgba(196,153,42,0.08)',
-        borderRight: '1px solid rgba(196,153,42,0.1)',
-        color: 'var(--brand-on-bg)',
+        color: 'var(--text-2)',
       }}>
         {icon}
       </div>
-      <div style={{ flex: 1, padding: '16px 16px 14px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '4px' }}>
-          <span style={{ fontWeight: 700, fontSize: '16px', color: 'var(--text)' }}>
+      <div style={{ flex: 1, padding: '16px 8px 16px 0', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '4px 8px', flexWrap: 'wrap', marginBottom: '4px' }}>
+          <span style={{ fontWeight: 700, fontSize: FONT_SIZE.body, color: 'var(--text)' }}>
             {title}
           </span>
-          <span style={{ fontSize: '10px', fontWeight: 600, color: 'var(--brand-on-bg)', letterSpacing: '0.04em' }}>
+          <span style={{ fontSize: FONT_SIZE.caption, fontWeight: 500, color: 'var(--text-2)' }}>
             {badge}
           </span>
         </div>
-        <p style={{ color: 'var(--text-2)', fontSize: '13px', margin: '0 0 10px', lineHeight: 1.4 }}>
+        <p style={{ color: 'var(--text-2)', fontSize: FONT_SIZE.caption, margin: '0 0 10px', lineHeight: 1.4 }}>
           {description}
         </p>
-        <div style={{
-          padding: '8px 12px', borderRadius: '10px',
-          background: 'rgba(196,153,42,0.06)',
-          border: '1px solid rgba(196,153,42,0.12)',
-          marginBottom: '6px',
-        }}>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--brand-on-bg)' }}>
-            {chip}
-          </span>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '5px', color: 'var(--text-3)' }}>
+        <p style={{ fontSize: FONT_SIZE.caption, fontWeight: 500, color: 'var(--text)', margin: '0 0 8px', lineHeight: 1.4 }}>
+          {chip}
+        </p>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: 'var(--text-2)' }}>
           <ClockIcon />
-          <span style={{ fontSize: '11px' }}>{time}</span>
+          <span style={{ fontSize: FONT_SIZE.caption }}>{time}</span>
         </div>
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', paddingRight: '16px', color: 'var(--text-2)', fontSize: '18px' }}>
-        {'\u203A'}
+      <div style={{ display: 'flex', alignItems: 'center', paddingRight: '16px', color: 'var(--text-2)' }}>
+        <ChevronRight size={20} strokeWidth={1.75} aria-hidden />
       </div>
     </button>
   )
@@ -172,25 +154,21 @@ export default function StepSelector({ onSelect, recommendation }: StepSelectorP
     <div style={{ paddingTop: '24px' }}>
       <style>{`
         @keyframes selectorFadeIn {
-          from { opacity: 0; transform: translateY(14px); }
+          from { opacity: 0; transform: translateY(8px); }
           to   { opacity: 1; transform: translateY(0); }
-        }
-        @keyframes recommendedPulse {
-          0%, 100% { box-shadow: 0 0 0 0 rgba(196,153,42,0.3); }
-          50%      { box-shadow: 0 0 16px 2px rgba(196,153,42,0.15); }
         }
       `}</style>
 
       <h1 style={{
         fontFamily: "var(--font-playfair, 'Playfair Display', serif)",
-        fontSize: '24px', fontWeight: 700, color: 'var(--text)',
-        marginBottom: '6px', lineHeight: 1.2,
+        fontSize: FONT_SIZE.h1, fontWeight: 600, color: 'var(--text)',
+        marginBottom: '8px', lineHeight: 1.2, paddingRight: '48px',
         animation: 'selectorFadeIn 0.4s ease-out both',
       }}>
         Importa tu historial de golf
       </h1>
       <p style={{
-        color: 'var(--text-2)', fontSize: '14px', lineHeight: 1.5,
+        color: 'var(--text-2)', fontSize: FONT_SIZE.small, lineHeight: 1.5,
         marginBottom: '28px',
         animation: 'selectorFadeIn 0.4s ease-out 0.08s both',
       }}>
@@ -202,7 +180,7 @@ export default function StepSelector({ onSelect, recommendation }: StepSelectorP
         {/* Recommendation banner */}
         {hasRecommendation && (
           <p style={{
-            fontSize: '13px',
+            fontSize: FONT_SIZE.caption,
             color: 'var(--text-2)',
             marginBottom: '4px',
             animation: 'selectorFadeIn 0.4s ease-out 0.1s both',
@@ -232,7 +210,7 @@ export default function StepSelector({ onSelect, recommendation }: StepSelectorP
             animation: 'selectorFadeIn 0.5s ease-out 0.22s both',
           }}>
             <div style={{ flex: 1, height: '1px', background: 'var(--border)' }} />
-            <span style={{ fontSize: '11px', color: 'var(--text-3)' }}>Otras opciones</span>
+            <span style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }}>Otras opciones</span>
             <div style={{ flex: 1, height: '1px', background: 'var(--border)' }} />
           </div>
         )}
@@ -251,20 +229,11 @@ export default function StepSelector({ onSelect, recommendation }: StepSelectorP
             display: 'flex', alignItems: 'stretch',
             background: 'var(--surface-soft)',
             border: '1px solid var(--border)',
-            borderRadius: '14px', cursor: 'pointer',
+            borderRadius: '16px', cursor: 'pointer',
             textAlign: 'left', color: 'var(--text)',
             minHeight: '72px', overflow: 'hidden',
-            transition: 'transform 0.2s, background 0.2s',
             animation: 'selectorFadeIn 0.5s ease-out 0.28s both',
             padding: 0,
-          }}
-          onMouseEnter={e => {
-            e.currentTarget.style.transform = 'scale(1.01)'
-            e.currentTarget.style.background = 'var(--surface-soft)'
-          }}
-          onMouseLeave={e => {
-            e.currentTarget.style.transform = 'scale(1)'
-            e.currentTarget.style.background = 'var(--surface-soft)'
           }}
         >
           <div style={{
@@ -277,24 +246,24 @@ export default function StepSelector({ onSelect, recommendation }: StepSelectorP
 
           <div style={{ flex: 1, padding: '14px 14px 14px 0', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '2px' }}>
-              <span style={{ fontWeight: 600, fontSize: '14px', color: 'var(--text-2)' }}>
+              <span style={{ fontWeight: 600, fontSize: FONT_SIZE.body, color: 'var(--text)' }}>
                 Agregar ronda manual
               </span>
-              <span style={{ fontSize: '11px', color: 'var(--text-2)' }}>
+              <span style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }}>
                 Una por una
               </span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '5px', color: 'var(--text-2)' }}>
               <ClockIcon />
-              <span style={{ fontSize: '11px' }}>~1 min por tarjeta</span>
+              <span style={{ fontSize: FONT_SIZE.caption }}>~1 min por tarjeta</span>
             </div>
           </div>
 
           <div style={{
             display: 'flex', alignItems: 'center', paddingRight: '14px',
-            color: 'var(--text-2)', fontSize: '16px',
+            color: 'var(--text-2)',
           }}>
-            {'\u203A'}
+            <ChevronRight size={20} strokeWidth={1.75} aria-hidden />
           </div>
         </button>
 

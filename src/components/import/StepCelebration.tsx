@@ -22,6 +22,8 @@ import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import type { ResultadoCPI } from '@/golf/stats/cpi'
 import { Check } from '@/components/icons'
+import { Button } from '@/components/ui/Button'
+import { FONT_SIZE } from '@/lib/font-size'
 import { opcionesDeTeeParaElGenero } from '@/golf/courses/tee-colors'
 
 interface StepCelebrationProps {
@@ -47,9 +49,8 @@ const KEYFRAMES = `
   to   { opacity: 1; transform: translateY(0); }
 }
 @keyframes celebCheckPop {
-  0%   { transform: scale(0); opacity: 0; }
-  60%  { transform: scale(1.15); opacity: 1; }
-  100% { transform: scale(1); opacity: 1; }
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 `
 
@@ -160,14 +161,13 @@ export default function StepCelebration({ roundCount, teelessCount, detalle = nu
             width: '72px',
             height: '72px',
             borderRadius: '50%',
-            background: 'rgba(34,197,94,0.12)',
-            border: '1.5px solid rgba(34,197,94,0.35)',
+            background: 'var(--status-live-bg)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             color: 'var(--status-live-fg)',
             marginBottom: '24px',
-            animation: 'celebCheckPop 480ms cubic-bezier(0.16,1,0.3,1) both',
+            animation: 'celebCheckPop 200ms ease-out both',
           }}
         >
           <Check size={36} strokeWidth={2} />
@@ -176,15 +176,15 @@ export default function StepCelebration({ roundCount, teelessCount, detalle = nu
         {/* Mensaje principal. */}
         <h1
           style={{
-            fontFamily: '"Playfair Display", serif',
-            fontSize: '28px',
-            fontWeight: 700,
+            fontFamily: "var(--font-playfair, 'Playfair Display', serif)",
+            fontSize: FONT_SIZE.h1,
+            fontWeight: 600,
             color: 'var(--text)',
             margin: '0 0 10px',
             textAlign: 'center',
             lineHeight: 1.2,
             opacity: 0,
-            animation: 'celebFadeIn 480ms ease 80ms forwards',
+            animation: 'celebFadeIn 200ms ease-out 80ms forwards',
           }}
         >
           {roundCount === 1 ? 'Tarjeta guardada' : `${roundCount} tarjetas guardadas`}
@@ -194,13 +194,13 @@ export default function StepCelebration({ roundCount, teelessCount, detalle = nu
         {detalle && (
           <p
             style={{
-              fontSize: '13px',
+              fontSize: FONT_SIZE.caption,
               color: 'var(--text-2)',
               margin: '0 0 6px',
               textAlign: 'center',
               lineHeight: 1.5,
               opacity: 0,
-              animation: 'celebFadeIn 480ms ease 120ms forwards',
+              animation: 'celebFadeIn 200ms ease-out 120ms forwards',
             }}
           >
             {detalle}
@@ -210,13 +210,13 @@ export default function StepCelebration({ roundCount, teelessCount, detalle = nu
         {/* Resumen "tienes N tarjetas en total". */}
         <p
           style={{
-            fontSize: '14px',
+            fontSize: FONT_SIZE.small,
             color: 'var(--text-2)',
             margin: '0 0 36px',
             textAlign: 'center',
             lineHeight: 1.5,
             opacity: 0,
-            animation: 'celebFadeIn 480ms ease 160ms forwards',
+            animation: 'celebFadeIn 200ms ease-out 160ms forwards',
             minHeight: '21px',  /* reserva línea para que no salte el layout mientras carga */
           }}
         >
@@ -234,14 +234,14 @@ export default function StepCelebration({ roundCount, teelessCount, detalle = nu
               width: '100%',
               background: 'var(--bg-surface)',
               border: '1px solid var(--border)',
-              borderRadius: '14px',
-              padding: '18px',
+              borderRadius: '16px',
+              padding: '16px',
               marginBottom: '20px',
               opacity: 0,
-              animation: 'celebFadeIn 480ms ease 220ms forwards',
+              animation: 'celebFadeIn 200ms ease-out 220ms forwards',
             }}
           >
-            <p style={{ fontSize: '14px', color: 'var(--text)', margin: '0 0 14px', lineHeight: 1.5, textAlign: 'center' }}>
+            <p style={{ fontSize: FONT_SIZE.small, color: 'var(--text)', margin: '0 0 14px', lineHeight: 1.5, textAlign: 'center' }}>
               Algunas tarjetas no traían el tee de salida. Para calcular bien tu hándicap, cuéntanos cómo juegas.
             </p>
 
@@ -258,12 +258,12 @@ export default function StepCelebration({ roundCount, teelessCount, detalle = nu
                   }}
                   style={{
                     flex: 1,
-                    padding: '10px',
-                    borderRadius: '10px',
-                    border: `1px solid ${genero === g ? 'var(--status-live-fg)' : 'var(--border)'}`,
-                    background: genero === g ? 'rgba(34,197,94,0.10)' : 'transparent',
+                    minHeight: '44px',
+                    borderRadius: '12px',
+                    border: `1px solid ${genero === g ? 'var(--brand-on-bg)' : 'var(--text-3)'}`,
+                    background: genero === g ? 'var(--status-open-bg)' : 'transparent',
                     color: 'var(--text)',
-                    fontSize: '14px',
+                    fontSize: FONT_SIZE.small,
                     fontWeight: 600,
                     cursor: savingTee ? 'default' : 'pointer',
                   }}
@@ -274,7 +274,7 @@ export default function StepCelebration({ roundCount, teelessCount, detalle = nu
             </div>
 
             {/* Color de tee habitual. */}
-            <p style={{ fontSize: '13px', color: 'var(--text-2)', margin: '0 0 8px', textAlign: 'center' }}>
+            <p style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-2)', margin: '0 0 8px', textAlign: 'center' }}>
               ¿Desde qué color sales normalmente?
             </p>
             <div style={{ display: 'flex', gap: '8px', justifyContent: 'center', flexWrap: 'wrap' }}>
@@ -287,12 +287,12 @@ export default function StepCelebration({ roundCount, teelessCount, detalle = nu
                     display: 'flex',
                     alignItems: 'center',
                     gap: '7px',
-                    padding: '9px 14px',
-                    borderRadius: '10px',
-                    border: `1px solid ${selectedColor === t.color ? 'var(--status-live-fg)' : 'var(--border)'}`,
-                    background: selectedColor === t.color ? 'rgba(34,197,94,0.10)' : 'transparent',
+                    minHeight: '44px', padding: '0 16px',
+                    borderRadius: '12px',
+                    border: `1px solid ${selectedColor === t.color ? 'var(--brand-on-bg)' : 'var(--text-3)'}`,
+                    background: selectedColor === t.color ? 'var(--status-open-bg)' : 'transparent',
                     color: 'var(--text)',
-                    fontSize: '14px',
+                    fontSize: FONT_SIZE.small,
                     fontWeight: 600,
                     cursor: savingTee ? 'default' : 'pointer',
                   }}
@@ -312,27 +312,14 @@ export default function StepCelebration({ roundCount, teelessCount, detalle = nu
               ))}
             </div>
 
-            <button
-              disabled={savingTee || !genero || !selectedColor}
-              onClick={submitTeePrefs}
-              style={{
-                width: '100%',
-                marginTop: '16px',
-                padding: '13px',
-                borderRadius: '12px',
-                border: 'none',
-                background: !genero || !selectedColor ? 'var(--border)' : 'var(--status-live-fg)',
-                color: '#fff',
-                fontSize: '15px',
-                fontWeight: 700,
-                cursor: savingTee || !genero || !selectedColor ? 'default' : 'pointer',
-                opacity: savingTee || !genero || !selectedColor ? 0.6 : 1,
-              }}
+            <Button
+              variant="nav" fullWidth className="mt-4"
+              loading={savingTee} disabled={!genero || !selectedColor} onClick={submitTeePrefs}
             >
               {savingTee ? 'Guardando…' : 'Guardar'}
-            </button>
+            </Button>
             {teeError && (
-              <p style={{ fontSize: '13px', color: 'var(--error-fg)', margin: '12px 0 0', textAlign: 'center' }}>
+              <p style={{ fontSize: FONT_SIZE.caption, color: 'var(--error-fg)', margin: '12px 0 0', textAlign: 'center' }}>
                 No pudimos guardar. Prueba de nuevo.
               </p>
             )}
@@ -343,7 +330,7 @@ export default function StepCelebration({ roundCount, teelessCount, detalle = nu
         {teeResult && (
           <p
             style={{
-              fontSize: '14px',
+              fontSize: FONT_SIZE.small,
               color: 'var(--text-2)',
               margin: '0 0 24px',
               textAlign: 'center',
@@ -358,50 +345,14 @@ export default function StepCelebration({ roundCount, teelessCount, detalle = nu
         )}
 
         {/* CTA primario — el botón único que pide el reporte. */}
-        <button
-          onClick={() => router.push('/perfil/historial')}
-          style={{
-            width: '100%',
-            padding: '16px 24px',
-            borderRadius: '14px',
-            fontSize: '16px',
-            fontWeight: 700,
-            background: 'linear-gradient(135deg, var(--brand) 0%, #d4a94a 100%)',
-            color: 'var(--brand-dark)',
-            border: 'none',
-            cursor: 'pointer',
-            minHeight: '52px',
-            fontFamily: '"DM Sans", sans-serif',
-            letterSpacing: '0.3px',
-            opacity: 0,
-            animation: 'celebFadeIn 480ms ease 240ms forwards',
-            marginBottom: '12px',
-          }}
-        >
-          Ver mis rondas históricas →
-        </button>
+        <Button size="lg" fullWidth className="mb-3" onClick={() => router.push('/perfil/historial')}>
+          Ver mis rondas históricas
+        </Button>
 
         {/* CTA secundario opcional — para usuarios que quieran ver el CPI. */}
-        <button
-          onClick={() => router.push('/perfil/stats')}
-          style={{
-            width: '100%',
-            padding: '14px 24px',
-            borderRadius: '14px',
-            fontSize: '14px',
-            fontWeight: 600,
-            background: 'transparent',
-            color: 'var(--text-2)',
-            border: '1px solid var(--border)',
-            cursor: 'pointer',
-            minHeight: '46px',
-            fontFamily: '"DM Sans", sans-serif',
-            opacity: 0,
-            animation: 'celebFadeIn 480ms ease 320ms forwards',
-          }}
-        >
+        <Button variant="ghost" fullWidth onClick={() => router.push('/perfil/stats')}>
           Ver mis estadísticas
-        </button>
+        </Button>
       </div>
     </div>
   )

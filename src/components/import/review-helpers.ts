@@ -1,5 +1,5 @@
 // Clasificación visual de cada tarjeta en el paso de revisión del import
-// (nivel de confianza, etiqueta, borde, sombra). Funciones puras, sin React.
+// (nivel de confianza, etiqueta, borde). Funciones puras, sin React.
 import type { ImportRoundData } from '@/lib/import-types'
 import { tarjetaDelImport } from '@/golf/core/tarjeta-del-import'
 import { esParDeHoyo } from '@/golf/core/holes'
@@ -31,30 +31,17 @@ export function getConfidenceLevel(round: ImportRoundData): ConfidenceLevel {
 
 export function getStatusLabel(level: ConfidenceLevel): { text: string; color: string; bg: string } {
   switch (level) {
-    case 'garmin': return { text: 'DATOS DE GARMIN', color: 'var(--status-live-fg)', bg: 'var(--status-live-bg)' }
-    case 'high': return { text: 'VERIFICADA', color: 'var(--brand-on-bg)', bg: 'var(--status-open-bg)' }
-    case 'medium': return { text: 'REVISAR', color: 'var(--status-open-fg)', bg: 'var(--status-open-bg)' }
-    case 'low': return { text: 'REVISAR', color: 'var(--status-open-fg)', bg: 'var(--status-open-bg)' }
-    case 'incomplete': return { text: 'INCOMPLETA', color: 'var(--status-closed-fg)', bg: 'var(--status-closed-bg)' }
+    case 'garmin': return { text: 'Datos de Garmin', color: 'var(--status-live-fg)', bg: 'var(--status-live-bg)' }
+    case 'high': return { text: 'Verificada', color: 'var(--brand-on-bg)', bg: 'var(--status-open-bg)' }
+    case 'medium': return { text: 'Revisar', color: 'var(--status-open-fg)', bg: 'var(--status-open-bg)' }
+    case 'low': return { text: 'Revisar', color: 'var(--status-open-fg)', bg: 'var(--status-open-bg)' }
+    case 'incomplete': return { text: 'Incompleta', color: 'var(--status-closed-fg)', bg: 'var(--status-closed-bg)' }
   }
 }
 
 export function getCardBorder(level: ConfidenceLevel, status: CardStatus | undefined): string {
   if (status === 'rejected') return '1px solid var(--border)'
-  switch (level) {
-    case 'garmin': return '1px solid rgba(34,197,94,0.3)'
-    case 'high': return '1px solid rgba(196,153,42,0.25)'
-    case 'medium': return '1px solid rgba(245,158,11,0.2)'
-    case 'low': return '1px solid rgba(245,158,11,0.15)'
-    case 'incomplete': return '1px solid rgba(239,68,68,0.2)'
-  }
-}
-
-export function getCardShadow(level: ConfidenceLevel, status: CardStatus | undefined): string {
-  if (status === 'rejected') return 'none'
-  if (level === 'garmin') return '0 0 16px rgba(34,197,94,0.06)'
-  if (level === 'high') return '0 0 16px rgba(196,153,42,0.08)'
-  return 'none'
+  return level === 'incomplete' ? '1px solid var(--error-border)' : '1px solid var(--border-md)'
 }
 
 /** Contadores de los chips del encabezado y del botón Importar. */

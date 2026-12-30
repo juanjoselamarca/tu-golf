@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useCallback } from 'react'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface StepSurveyProps {
   onComplete: (recommendation: 'photos' | 'garmin_zip' | null) => void
@@ -89,12 +90,12 @@ export default function StepSurvey({ onComplete }: StepSurveyProps) {
     }}>
       <style>{`
         @keyframes surveySlideIn {
-          from { opacity: 0; transform: translateX(40px); }
+          from { opacity: 0; transform: translateX(8px); }
           to   { opacity: 1; transform: translateX(0); }
         }
         @keyframes surveySlideOut {
           from { opacity: 1; transform: translateX(0); }
-          to   { opacity: 0; transform: translateX(-40px); }
+          to   { opacity: 0; transform: translateX(-8px); }
         }
         @keyframes surveyFadeIn {
           from { opacity: 0; transform: translateY(8px); }
@@ -111,10 +112,9 @@ export default function StepSurvey({ onComplete }: StepSurveyProps) {
       <div style={{
         position: 'absolute',
         top: '0px',
-        fontSize: '12px',
+        fontSize: FONT_SIZE.caption,
         color: 'var(--text-2)',
-        fontFamily: "'DM Mono', monospace",
-        letterSpacing: '0.05em',
+        fontVariantNumeric: 'tabular-nums lining-nums',
         opacity: finishing ? 0 : 1,
         transition: 'opacity 0.3s ease',
       }}>
@@ -131,12 +131,11 @@ export default function StepSurvey({ onComplete }: StepSurveyProps) {
           animation: 'surveyCheckmark 0.5s ease-out both',
         }}>
           <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
-            <circle cx="24" cy="24" r="22" stroke="var(--brand-on-bg)" strokeWidth="2" fill="rgba(196,153,42,0.08)" />
+            <circle cx="24" cy="24" r="22" stroke="var(--brand-on-bg)" strokeWidth="2" fill="none" />
             <polyline points="15,24 22,31 33,18" fill="none" stroke="var(--brand-on-bg)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
           <span style={{
-            fontFamily: "var(--font-playfair, 'Playfair Display', serif)",
-            fontSize: '20px',
+            fontSize: FONT_SIZE.h2,
             fontWeight: 700,
             color: 'var(--text)',
           }}>
@@ -159,17 +158,17 @@ export default function StepSurvey({ onComplete }: StepSurveyProps) {
         >
           {question === 1 && (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-              <h2 style={{
+              <h1 style={{
                 fontFamily: "var(--font-playfair, 'Playfair Display', serif)",
-                fontSize: '22px',
-                fontWeight: 700,
+                fontSize: FONT_SIZE.h1,
+                fontWeight: 600,
                 color: 'var(--text)',
                 textAlign: 'center',
-                marginBottom: '32px',
-                lineHeight: 1.3,
+                marginBottom: '24px',
+                lineHeight: 1.2,
               }}>
                 ¿Cuántas rondas tienes en Garmin Golf?
-              </h2>
+              </h1>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', width: '100%' }}>
                 {Q1_OPTIONS.map((opt, i) => (
@@ -178,29 +177,27 @@ export default function StepSurvey({ onComplete }: StepSurveyProps) {
                     onClick={() => handleQ1(opt.value)}
                     style={{
                       width: '100%',
-                      height: '56px',
-                      borderRadius: '14px',
-                      border: '1px solid var(--border)',
+                      minHeight: '56px',
+                      borderRadius: '12px',
+                      border: '1px solid var(--border-md)',
                       background: 'var(--bg-surface)',
                       color: 'var(--text)',
-                      fontSize: '15px',
+                      fontSize: FONT_SIZE.body,
                       fontWeight: 500,
                       fontFamily: "'DM Sans', sans-serif",
                       cursor: 'pointer',
-                      transition: 'border-color 0.2s, background 0.2s, color 0.2s, transform 0.15s',
+                      transition: 'border-color 0.2s, background 0.2s, color 0.2s',
                       animation: `surveyFadeIn 0.3s ease-out ${0.05 + i * 0.06}s both`,
-                      padding: '0 20px',
+                      padding: '8px 16px',
                       textAlign: 'center',
                     }}
                     onMouseEnter={e => {
-                      e.currentTarget.style.borderColor = 'rgba(196,153,42,0.5)'
+                      e.currentTarget.style.borderColor = 'var(--brand-on-bg)'
                       e.currentTarget.style.color = 'var(--brand-on-bg)'
-                      e.currentTarget.style.transform = 'scale(1.01)'
                     }}
                     onMouseLeave={e => {
-                      e.currentTarget.style.borderColor = 'var(--border)'
+                      e.currentTarget.style.borderColor = 'var(--border-md)'
                       e.currentTarget.style.color = 'var(--text)'
-                      e.currentTarget.style.transform = 'scale(1)'
                     }}
                   >
                     {opt.label}
@@ -212,17 +209,17 @@ export default function StepSurvey({ onComplete }: StepSurveyProps) {
 
           {question === 2 && (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-              <h2 style={{
+              <h1 style={{
                 fontFamily: "var(--font-playfair, 'Playfair Display', serif)",
-                fontSize: '22px',
-                fontWeight: 700,
+                fontSize: FONT_SIZE.h1,
+                fontWeight: 600,
                 color: 'var(--text)',
                 textAlign: 'center',
-                marginBottom: '32px',
-                lineHeight: 1.3,
+                marginBottom: '24px',
+                lineHeight: 1.2,
               }}>
                 ¿Qué nivel de análisis buscas?
-              </h2>
+              </h1>
 
               <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', width: '100%' }}>
                 {Q2_OPTIONS.map((opt, i) => (
@@ -231,29 +228,27 @@ export default function StepSurvey({ onComplete }: StepSurveyProps) {
                     onClick={() => handleQ2(opt.value)}
                     style={{
                       width: '100%',
-                      height: '56px',
-                      borderRadius: '14px',
-                      border: '1px solid var(--border)',
+                      minHeight: '56px',
+                      borderRadius: '12px',
+                      border: '1px solid var(--border-md)',
                       background: 'var(--bg-surface)',
                       color: 'var(--text)',
-                      fontSize: '15px',
+                      fontSize: FONT_SIZE.body,
                       fontWeight: 500,
                       fontFamily: "'DM Sans', sans-serif",
                       cursor: 'pointer',
-                      transition: 'border-color 0.2s, background 0.2s, color 0.2s, transform 0.15s',
+                      transition: 'border-color 0.2s, background 0.2s, color 0.2s',
                       animation: `surveyFadeIn 0.3s ease-out ${0.05 + i * 0.06}s both`,
-                      padding: '0 20px',
+                      padding: '8px 16px',
                       textAlign: 'center',
                     }}
                     onMouseEnter={e => {
-                      e.currentTarget.style.borderColor = 'rgba(196,153,42,0.5)'
+                      e.currentTarget.style.borderColor = 'var(--brand-on-bg)'
                       e.currentTarget.style.color = 'var(--brand-on-bg)'
-                      e.currentTarget.style.transform = 'scale(1.01)'
                     }}
                     onMouseLeave={e => {
-                      e.currentTarget.style.borderColor = 'var(--border)'
+                      e.currentTarget.style.borderColor = 'var(--border-md)'
                       e.currentTarget.style.color = 'var(--text)'
-                      e.currentTarget.style.transform = 'scale(1)'
                     }}
                   >
                     {opt.label}

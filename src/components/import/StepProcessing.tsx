@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react'
 import type { ImportRoundData } from '@/lib/import-types'
 import type { ImportState } from './ImportWizard'
+import { FONT_SIZE } from '@/lib/font-size'
 
 interface StepProcessingProps {
   state: ImportState
@@ -11,7 +12,7 @@ interface StepProcessingProps {
 }
 
 const MESSAGES_PHOTO = [
-  'Analizando imagenes...',
+  'Analizando imágenes...',
   'Detectando campos y cursos...',
   'Leyendo scores hoyo por hoyo...',
   'Validando datos...',
@@ -141,8 +142,8 @@ export default function StepProcessing({ state, onStateUpdate, onComplete }: Ste
 
       <h2
         style={{
-          fontSize: '20px',
-          fontWeight: 700,
+          fontSize: FONT_SIZE.h2,
+          fontWeight: 600,
           color: 'var(--text)',
           marginBottom: '8px',
         }}
@@ -153,7 +154,7 @@ export default function StepProcessing({ state, onStateUpdate, onComplete }: Ste
       <p
         style={{
           color: 'var(--text-2)',
-          fontSize: '14px',
+          fontSize: FONT_SIZE.small,
           marginBottom: '32px',
           minHeight: '20px',
           transition: 'opacity 0.3s',
@@ -168,7 +169,7 @@ export default function StepProcessing({ state, onStateUpdate, onComplete }: Ste
           width: '100%',
           maxWidth: '300px',
           height: '6px',
-          background: 'rgba(255,255,255,0.05)',
+          background: 'var(--surface-border)',
           borderRadius: '3px',
           overflow: 'hidden',
           marginBottom: '16px',
@@ -178,14 +179,14 @@ export default function StepProcessing({ state, onStateUpdate, onComplete }: Ste
           style={{
             height: '100%',
             width: `${state.processingProgress}%`,
-            background: 'linear-gradient(90deg, var(--brand), #d4a93a)',
+            background: 'var(--brand)',
             borderRadius: '3px',
             transition: 'width 0.5s ease',
           }}
         />
       </div>
 
-      <p style={{ color: 'var(--text-3)', fontSize: '12px' }}>
+      <p style={{ color: 'var(--text-2)', fontSize: FONT_SIZE.caption }}>
         {state.rounds.length > 0
           ? `${state.rounds.length} rondas detectadas`
           : 'Esto puede tomar unos segundos'}
