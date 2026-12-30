@@ -39,11 +39,12 @@ function calza(nombre: string, texto: string): boolean {
 
 /**
  * Un jugador por nombre (sin el creador), con los datos de la ronda MÁS reciente en que jugó: las rondas llegan de la
- * más nueva a la más vieja. El tee se conserva solo si `teeValido` (existe en la cancha de hoy); si no, hereda.
+ * más nueva a la más vieja. El tee es el que `teeDeHoy` le encuentra en la cancha de hoy (el mismo, o su color en
+ * otra combinación de nueves); sin uno: null, y hereda.
  */
 export function jugadoresRecordados(
   rondas: RondaReciente[],
-  teeValido: (tee: string) => boolean,
+  teeDeHoy: (tee: string) => string | null,
 ): SugerenciaDeJugador[] {
   const vistos = new Map<string, SugerenciaDeJugador>()
   for (const j of rondas.flatMap(r => r.jugadores)) {
@@ -53,7 +54,7 @@ export function jugadoresRecordados(
       clave: j.perfilId ?? clave,
       nombre: j.nombre.trim(),
       indice: j.handicap,
-      tee: j.tees && teeValido(j.tees) ? j.tees.toLowerCase() : null,
+      tee: j.tees ? teeDeHoy(j.tees) : null,
       perfilId: j.perfilId,
       genero: null,
       origen: 'reciente',

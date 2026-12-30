@@ -1,3 +1,4 @@
+import { teeIgualODelMismoColor } from '@/golf/courses/tees-de-recorridos'
 import { describe, expect, it } from 'vitest'
 import type { RondaReciente } from '@/lib/data/ronda-libre-nueva'
 import {
@@ -18,7 +19,7 @@ const j = (nombre: string, extra: Partial<RondaReciente['jugadores'][number]> = 
   nombre, handicap: 16, tees: 'blanco', esCreador: false, perfilId: null, ...extra,
 })
 
-const todos = () => true
+const todos = (t: string) => t.toLowerCase()
 const vacio = new Set<string>()
 
 describe('jugadoresRecordados', () => {
@@ -31,8 +32,14 @@ describe('jugadoresRecordados', () => {
   })
 
   it('un tee que no existe en la cancha de hoy no se arrastra: hereda el de la ronda', () => {
-    const [r] = jugadoresRecordados([ronda([j('Rodrigo', { tees: 'dorado' })])], t => t !== 'dorado')
+    const [r] = jugadoresRecordados([ronda([j('Rodrigo', { tees: 'dorado' })])], t => teeIgualODelMismoColor(['azul', 'blanco'], t))
     expect(r.tee).toBeNull()
+  })
+
+  it('en una cancha de nueves conserva su color aunque hoy sea otra combinación', () => {
+    const lista = ['azul_norte_este', 'blanco_norte_este']
+    const [r] = jugadoresRecordados([ronda([j('Rodrigo', { tees: 'azul_norte_sur' })])], t => teeIgualODelMismoColor(lista, t))
+    expect(r.tee).toBe('azul_norte_este')
   })
 
   it('conserva la cuenta del jugador si la tenía', () => {

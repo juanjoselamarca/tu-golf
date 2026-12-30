@@ -87,6 +87,18 @@ export const SIN_TEE_ELEGIDO = ''
  * 2 siguen lo que ya eligió (el mismo tee o su color en la otra combinación) y se respetan sin filtro de género: el
  * filtro es para lo que se hereda, no para una elección. Sin otro tee que sugerirle: null.
  */
+/**
+ * Pasos 1 y 2 de `teeSugerido`: el mismo tee si está en la lista, o el de su color (el tee de la otra combinación de
+ * nueves). Sin ninguno de los dos: null, sin sugerir otro. `nombres` = la lista que se muestra (`teesDeLosRecorridos`).
+ */
+export function teeIgualODelMismoColor(nombres: string[], tee: string | null | undefined): string | null {
+  if (!tee) return null
+  const todos = nombres.map(normalizar)
+  const actual = normalizar(tee)
+  if (todos.includes(actual)) return actual
+  return todos.find(n => colorDeTee(n) === colorDeTee(actual)) ?? null
+}
+
 export function teeSugerido<T extends TeeConNombre>(
   tees: T[],
   recorridos: string[],
@@ -97,13 +109,8 @@ export function teeSugerido<T extends TeeConNombre>(
   if (disponibles.length === 0) return null
   const todos = disponibles.map(t => normalizar(t.nombre))
 
-  const actual = teeActual ? normalizar(teeActual) : null
-  if (actual && todos.includes(actual)) return actual
-
-  if (actual) {
-    const mismoColor = todos.find(n => colorDeTee(n) === colorDeTee(actual))
-    if (mismoColor) return mismoColor
-  }
+  const elegido = teeIgualODelMismoColor(todos, teeActual)
+  if (elegido) return elegido
 
   const nombres = todos.filter(n => teeHeredadoPara(n, genero) != null)
   if (nombres.length === 0) return null
