@@ -55,7 +55,7 @@ export default function NuevaRondaLibrePage() {
   const estadoDelPermiso = useEstadoDelPermisoDeJuegosDeLaRonda()
   const permisoDeJuego = estadoDelPermiso === 'si'
   const timba = useTimbaDeLaRonda(permisoDeJuego)
-  const setup = useSetupDeCancha({ courseId: form.courseId, nuevesRepetidos: form.nuevesRepetidos })
+  const setup = useSetupDeCancha({ courseId: form.courseId, nuevesRepetidos: form.nuevesRepetidos, hoyos: form.hoyosElegidos })
   // Los nueves que se juegan, en orden y cortados al botón 18 / 9: todo lo que sigue lee estos, no lo tocado.
   const recorridos = recorridosDeLaRonda(setup.loops, setup.recorridosElegidos, form.hoyosElegidos)
   const faltanNueves = nuevesQueFaltan(setup.loops, setup.recorridosElegidos, form.hoyosElegidos)

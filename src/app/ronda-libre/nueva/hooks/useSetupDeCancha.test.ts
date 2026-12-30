@@ -147,12 +147,13 @@ describe('nuevesAlLlegar — repetir una ronda en una cancha de recorridos', () 
   })
 
   it('la ronda repetida de esta cancha trae sus nueves, en su orden (un 9 en Sur no queda en Este)', () => {
-    expect(nuevesAlLlegar(catalogo, 'c1', { courseId: 'c1', recorridos: ['Sur'] })).toEqual(['Sur'])
+    expect(nuevesAlLlegar(catalogo, 'c1', { courseId: 'c1', recorridos: ['Sur'] }, 9)).toEqual(['Sur'])
+    expect(nuevesAlLlegar(catalogo, 'c1', { courseId: 'c1', recorridos: ['Sur'] }, 18)).toEqual(['Sur', 'Este'])
     expect(nuevesAlLlegar(catalogo, 'c1', { courseId: 'c1', recorridos: ['Sur', 'Este'] })).toEqual(['Sur', 'Este'])
   })
 
   it('nueves que la cancha ya no tiene o repetidos no pasan; si no queda ninguno, el catálogo', () => {
-    expect(nuevesAlLlegar(catalogo, 'c1', { courseId: 'c1', recorridos: ['Oeste', 'Sur', 'Sur'] })).toEqual(['Sur'])
+    expect(nuevesAlLlegar(catalogo, 'c1', { courseId: 'c1', recorridos: ['Oeste', 'Sur', 'Sur'] }, 9)).toEqual(['Sur'])
     expect(nuevesAlLlegar(catalogo, 'c1', { courseId: 'c1', recorridos: ['Oeste'] })).toEqual(['Este', 'Norte'])
     expect(nuevesAlLlegar(catalogo, 'c1', { courseId: 'c1', recorridos: [] })).toEqual(['Este', 'Norte'])
   })
@@ -165,8 +166,38 @@ describe('nuevesAlLlegar — repetir una ronda en una cancha de recorridos', () 
 describe('useSetupDeCancha — la ronda repetida elige sus nueves al llegar la cancha', () => {
   it('9 hoyos en Sur: al cargar quedan [Sur], no los dos primeros', async () => {
     fetchSetupDeCancha.mockResolvedValue(setupCon(['blanco_sur_este'], ['Este', 'Norte', 'Sur']))
-    const { result } = renderHook(() => useSetupDeCancha({ courseId: 'c1', nuevesRepetidos: { courseId: 'c1', recorridos: ['Sur'] } }))
+    const { result } = renderHook(() => useSetupDeCancha({ courseId: 'c1', nuevesRepetidos: { courseId: 'c1', recorridos: ['Sur'] }, hoyos: 9 }))
     await waitFor(() => expect(result.current.cargando).toBe(false))
     expect(result.current.recorridosElegidos).toEqual(['Sur'])
+  })
+})
+
+describe('useSetupDeCancha — repetir en la cancha ya cargada y pasar a 18 antes de que llegue', () => {
+  it('cancha ya cargada (por defecto Este + Norte): repetir una ronda de esa cancha aplica sus nueves, una sola vez', async () => {
+    fetchSetupDeCancha.mockResolvedValue(setupCon(['blanco_sur_este'], ['Este', 'Norte', 'Sur']))
+    const { result, rerender } = renderHook(
+      (p: { rep: { courseId: string; recorridos: string[] } | null; hoyos: 9 | 18 }) =>
+        useSetupDeCancha({ courseId: 'c1', nuevesRepetidos: p.rep, hoyos: p.hoyos }),
+      { initialProps: { rep: null, hoyos: 18 } },
+    )
+    await waitFor(() => expect(result.current.cargando).toBe(false))
+    expect(result.current.recorridosElegidos).toEqual(['Este', 'Norte'])
+
+    const rep = { courseId: 'c1', recorridos: ['Sur'] }
+    rerender({ rep, hoyos: 9 })
+    expect(result.current.recorridosElegidos).toEqual(['Sur'])
+
+    // Después manda el usuario: lo que toque no lo pisa la misma ronda repetida.
+    act(() => result.current.setRecorridosElegidos(['Norte']))
+    rerender({ rep, hoyos: 9 })
+    expect(result.current.recorridosElegidos).toEqual(['Norte'])
+    expect(fetchSetupDeCancha).toHaveBeenCalledTimes(1)
+  })
+
+  it('una ronda de 9 repetida y el usuario ya en 18 cuando llega la cancha: se completa con el siguiente nueve', async () => {
+    fetchSetupDeCancha.mockResolvedValue(setupCon(['blanco_sur_este'], ['Este', 'Norte', 'Sur']))
+    const { result } = renderHook(() => useSetupDeCancha({ courseId: 'c1', nuevesRepetidos: { courseId: 'c1', recorridos: ['Norte'] }, hoyos: 18 }))
+    await waitFor(() => expect(result.current.cargando).toBe(false))
+    expect(result.current.recorridosElegidos).toEqual(['Norte', 'Este'])
   })
 })
