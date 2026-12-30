@@ -52,7 +52,7 @@ describe('Timba libre — sin ranking ni neto genérico', () => {
   })
 
   it('buildShareText: no nombra un líder por golpes ni por neto', () => {
-    const texto = buildShareText(ronda, parMap, siMap, {}, new Set())
+    const texto = buildShareText({ ronda, leaderboard: [], equipos: [], parMap, siMap, courseHcpMap: {}, isFinished: false })
     expect(texto).not.toMatch(/Juan|Pedro|Diego/)
     expect(texto).toContain('Timba libre')
     expect(texto).toContain('Los Leones')
@@ -170,7 +170,7 @@ describe('Skins — sin ranking ni neto genérico', () => {
   })
 
   it('compartir: ni líder en el texto ni jugadores ordenados en la imagen', () => {
-    const texto = buildShareText(rondaSkins, parMap, siMap, {}, new Set())
+    const texto = buildShareText({ ronda: rondaSkins, leaderboard: [], equipos: [], parMap, siMap, courseHcpMap: {}, isFinished: false })
     expect(texto).not.toMatch(/Juan|Pedro|Diego/)
     expect(texto).toContain('Skins en Los Leones')
     const lbFalso = buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL,

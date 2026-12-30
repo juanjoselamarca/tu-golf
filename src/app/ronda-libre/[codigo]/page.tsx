@@ -228,7 +228,7 @@ function RondaLibrePageContent() {
 
   /* ── Share handlers ── */
   const shareUrl = `${SITE_URL}/ronda-libre/${codigo}`
-  const shareText = buildShareText(ronda, parMap, siMap, courseHcpMap, compitenSoloEnGross)
+  const shareText = buildShareText({ ronda, leaderboard, equipos: teamRanking, parMap, siMap, courseHcpMap, isFinished })
   const handleCopy = async () => {
     if (await copyToClipboard(shareUrl)) { setCopied(true); setTimeout(() => setCopied(false), 2000) }
   }

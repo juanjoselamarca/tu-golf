@@ -42,7 +42,9 @@ export async function generateMetadata(props: { params: Promise<{ codigo: string
   if (isTeamFormat) {
     const formato = formatLabel(ronda.formato_juego)
     teamContext = teamCount > 0 ? `${teamCount} equipos en ${formato}` : formato
-  } else if (nJugadores > 0) {
+  } else if (nJugadores > 0 && ronda.formato_juego === 'stroke_play' && ronda.modo_juego !== 'neto') {
+    // Solo stroke play gross: esta consulta no trae hándicap, y ordenar por gross una ronda neta, stableford o
+    // match play nombraba a otro líder (#1277).
     // Individual: líder por vs-par (gross si no hay cancha linkeada).
     const hoyos = hoyosDeLaRonda(ronda.hoyo_inicio, ronda.holes)
     const sorted = [...jugadores]
@@ -56,7 +58,8 @@ export async function generateMetadata(props: { params: Promise<{ codigo: string
       .filter(j => j.hp > 0)
       .sort((a, b) => a.vsPar - b.vsPar || b.hp - a.hp)
 
-    if (sorted.length > 0) {
+    // Empate en la punta: no se nombra a uno solo.
+    if (sorted.length > 0 && sorted[0].vsPar !== sorted[1]?.vsPar) {
       leaderName = sorted[0].nombre
       leaderScore = hasCourse ? formatVsPar(sorted[0].vsPar) : String(sorted[0].vsPar)
     }

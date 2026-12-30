@@ -741,10 +741,10 @@ export async function compartirResultado(data: ShareCardData): Promise<{ success
   const resultadoDeRondaLibre = (r: ShareCardRondaLibre) =>
     r.contraElPar ? `${r.ganador} jugó contra el par`
       : r.sinGanadorNeto ? COPY_SIN_GANADOR_NETO
-      : r.esEmpate ? 'Empate épico' : `${r.ganador} gano`
+      : r.esEmpate ? 'Empate' : `${r.ganador} ganó`
   const texto = data.tipo === 'ronda_libre'
-    ? `${resultadoDeRondaLibre(data)} en ${data.courseName}! Score: ${scoreText}. Golfers+ golfersplus.vercel.app`
-    : `${(data as ShareCardTorneo).jugadorNombre} quedo #${(data as ShareCardTorneo).posicion} en ${(data as ShareCardTorneo).torneoNombre}. Score: ${scoreText}. Golfers+ golfersplus.vercel.app`
+    ? `${resultadoDeRondaLibre(data)} en ${data.courseName}. Score: ${scoreText}. Golfers+ golfersplus.vercel.app`
+    : `${(data as ShareCardTorneo).jugadorNombre} quedó #${(data as ShareCardTorneo).posicion} en ${(data as ShareCardTorneo).torneoNombre}. Score: ${scoreText}. Golfers+ golfersplus.vercel.app`
 
   if (typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: 'Resultado — Golfers+', text: texto }); return { success: true, method: 'share' } } catch (e) { if ((e as Error).name === 'AbortError') return { success: false, method: 'share' } }
@@ -873,6 +873,8 @@ export function tarjetaIndividual(data: LeaderboardShareData, winner: Leaderboar
     // Stableford: scoreGross = puntos, scoreDiff = 0 (no aplica vs-par)
     scoreGross: isStableford ? winner.vsPar : parTotal + winner.vsPar,
     scoreDiff: isStableford ? 0 : winner.vsPar,
+    // Neto: el número grande es el vs par rotulado «neto», igual que en equipos (#1277).
+    scoreEsNeto: netoPorGolpes,
     courseName: data.courseName, fecha: data.fecha, birdies: 0, eagles: 0,
     scoresByHole: {}, parsByHole: {}, holesPlayed: winner.totalHoles,
     formato_juego: data.formato_juego,
