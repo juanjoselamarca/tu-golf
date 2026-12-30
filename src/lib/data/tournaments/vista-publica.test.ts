@@ -69,8 +69,21 @@ describe('datosRondaLibrePublicos (vista en vivo de ronda libre, respuesta públ
     courseHcpMap: { inv: 13 }, courseHcpCompletoMap: { inv: 15 }, displayHcpMap: { inv: 13 }, sinIndice: ['cuenta'],
     equipos: [{ id: 'e', handicap_equipo: 7 }],
   })
-  it('ronda NETO: sólo bruto, sin handicap de nadie (invitados incluidos), sin CH ni handicap de equipo', () => {
-    const r = datosRondaLibrePublicos(datos('neto', 'stableford'))
+  // Decisión de Juanjo (28-dic): el espectador sin cuenta ve lo mismo que un visor con sesión que no participa. Lo que
+  // antes se anulaba sin sesión (08-oct) ahora viaja: el invariante completo está en visor-sin-sesion-ve-lo-mismo.test.ts.
+  it('ronda NETO: el neto a la vista, con el hándicap de todos, lo que puntúa y el hándicap de equipo', () => {
+    const d = datos('neto', 'stableford')
+    const r = datosRondaLibrePublicos(d)
+    expect(r.vista).toMatchObject({ sinNeto: false, soloBruto: false, ocultaHandicap: false, modo: 'neto', formato: 'stableford' })
+    expect(r.ronda.ronda_libre_jugadores.map((j) => j.handicap)).toEqual([12, null, 8.4, 14.2, 20])
+    expect(r.courseHcpMap).toEqual({ inv: 13 })
+    expect(r.courseHcpCompletoMap).toEqual({ inv: 15 })
+    expect(r.displayHcpMap).toEqual({ inv: 13 })
+    expect(r.sinIndice).toEqual(['cuenta'])
+    expect(r.equipos[0].handicap_equipo).toBe(7)
+  })
+  it('ronda NETO cuyo neto no se pudo armar (falla permanente): el único estado en bruto, sin hándicap de nadie', () => {
+    const r = datosRondaLibrePublicos({ ...datos('neto', 'stableford'), netoPublicoSinLeer: 'ratings' })
     expect(r.vista).toMatchObject({ sinNeto: true, soloBruto: true, modo: 'gross', formato: 'stroke_play' })
     expect(r.ronda.ronda_libre_jugadores.map((j) => j.handicap)).toEqual([null, null, null, null, null])
     expect(r.courseHcpMap).toEqual({})
@@ -79,15 +92,36 @@ describe('datosRondaLibrePublicos (vista en vivo de ronda libre, respuesta públ
     expect(r.sinIndice).toEqual([])
     expect(r.equipos[0].handicap_equipo).toBeNull()
   })
-  it('ronda GROSS: los datos de tarjeta quedan (el handicap de perfil ya no viaja); vista sin neto', () => {
+  // Fable PR1: el hándicap FIJADO del equipo (club o comité) no sale de ratings, así que si lo único que faltó son los
+  // ratings, su neto viaja entero. Si faltaron los HOYOS no: el motor lo reparte hoyo a hoyo con el SI (2ª vuelta, P1).
+  it('ratings sin leer en scramble o foursome con hándicap fijado del equipo (club o comité): viaja entero, en neto', () => {
+    for (const [formato, origen] of [['scramble', 'club'], ['scramble', 'comite'], ['foursome', 'comite']] as const) {
+      const d = { ...datos('neto', formato), equipos: [{ id: 'e', handicap_equipo: 7, handicap_equipo_juego: 7, handicap_origen: origen }, { id: 'f', handicap_equipo: 9, handicap_equipo_juego: 9, handicap_origen: origen }] }
+      const r = datosRondaLibrePublicos({ ...d, netoPublicoSinLeer: 'ratings' })
+      expect(r.vista).toEqual(vistaPublica({ visorConSesion: true, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: formato }))
+      expect(r.equipos.map((e) => [e.handicap_equipo, e.handicap_equipo_juego])).toEqual([[7, 7], [9, 9]])
+      // Sin hoyos (sin SI): bruto, sin el hándicap del equipo.
+      const sinHoyos = datosRondaLibrePublicos({ ...d, netoPublicoSinLeer: 'hoyos' })
+      expect(sinHoyos.vista.soloBruto).toBe(true)
+      expect(sinHoyos.equipos.map((e) => e.handicap_equipo)).toEqual([null, null])
+    }
+    // Con un equipo de hándicap calculado (de sus jugadores), o en un formato sin bola compartida: bruto, como siempre.
+    const mixto = { ...datos('neto', 'scramble'), equipos: [{ id: 'e', handicap_equipo: 7, handicap_origen: 'club' as const }, { id: 'f', handicap_equipo: 9, handicap_origen: 'calculado' as const }] }
+    expect(datosRondaLibrePublicos({ ...mixto, netoPublicoSinLeer: 'ratings' }).vista.soloBruto).toBe(true)
+    const bestBall = { ...datos('neto', 'best_ball'), equipos: [{ id: 'e', handicap_equipo: 7, handicap_origen: 'comite' as const }] }
+    expect(datosRondaLibrePublicos({ ...bestBall, netoPublicoSinLeer: 'ratings' }).vista.soloBruto).toBe(true)
+    // Sin equipos: no hay hándicap fijado que valga.
+    expect(datosRondaLibrePublicos({ ...datos('neto', 'scramble'), equipos: [], netoPublicoSinLeer: 'ratings' }).vista.soloBruto).toBe(true)
+  })
+  it('ronda GROSS: los datos de tarjeta quedan; vista completa', () => {
     const r = datosRondaLibrePublicos(datos('gross'))
-    expect(r.vista).toMatchObject({ sinNeto: true, soloBruto: false, modo: 'gross' })
+    expect(r.vista).toMatchObject({ sinNeto: false, soloBruto: false, modo: 'gross' })
     expect(r.courseHcpMap).toEqual({ inv: 13 })
     expect(r.ronda.ronda_libre_jugadores[0].handicap).toBe(12)
   })
-  it('ronda GROSS: el hándicap de un inscrito de torneo con cuenta (marca true) NO viaja', () => {
+  it('ronda GROSS: el hándicap de un inscrito de torneo con cuenta (marca true) viaja', () => {
     const r = datosRondaLibrePublicos(datos('gross'))
-    expect(r.ronda.ronda_libre_jugadores.find((j) => j.id === 'inscrito')?.handicap).toBeNull()
+    expect(r.ronda.ronda_libre_jugadores.find((j) => j.id === 'inscrito')?.handicap).toBe(14.2)
   })
   it('ronda GROSS: el creador de una ronda libre con índice tipeado (marca false) se sigue viendo, como hoy', () => {
     const r = datosRondaLibrePublicos(datos('gross'))
@@ -97,24 +131,24 @@ describe('datosRondaLibrePublicos (vista en vivo de ronda libre, respuesta públ
     const r = datosRondaLibrePublicos(datos('gross'))
     expect(r.ronda.ronda_libre_jugadores.find((j) => j.id === 'invTorneo')?.handicap).toBe(20)
   })
-  // Ronda libre SUELTA (ninguna fila con la marca de inscripción): la regla del 08-oct sigue igual.
+  // Ronda libre SUELTA (ninguna fila con la marca de inscripción).
   const suelta = (modo_juego: string, formato_juego: string) => {
     const d = datos(modo_juego, formato_juego)
     return { ...d, ronda: { ...d.ronda, ronda_libre_jugadores: d.ronda.ronda_libre_jugadores.map((j) => ({ ...j, handicap_de_inscripcion: false })) } }
   }
-  it('match play neto de una ronda libre suelta: se ve el match en bruto, sin hándicap de nadie', () => {
+  it('match play neto de una ronda libre suelta: el match en neto, con lo que puntúa; las filas individuales en gross (3-dic)', () => {
     const r = datosRondaLibrePublicos(suelta('neto', 'match_play'))
-    expect(r.vista).toMatchObject({ sinNeto: true, soloBruto: true, modo: 'gross', formato: 'match_play' })
-    expect(r.courseHcpMap).toEqual({})
+    expect(r.vista).toMatchObject({ sinNeto: false, soloBruto: false, filasSoloBruto: true, modo: 'neto', formato: 'match_play' })
+    expect(r.courseHcpMap).toEqual({ inv: 13 })
   })
-  it('scramble neto de una ronda libre suelta: solo bruto, sin hándicap de equipo', () => {
+  it('scramble neto de una ronda libre suelta: neto con el hándicap de equipo', () => {
     const r = datosRondaLibrePublicos(suelta('neto', 'scramble'))
-    expect(r.vista).toMatchObject({ sinNeto: true, soloBruto: true })
-    expect(r.equipos[0].handicap_equipo).toBeNull()
+    expect(r.vista).toMatchObject({ sinNeto: false, soloBruto: false })
+    expect(r.equipos[0].handicap_equipo).toBe(7)
   })
 
-  // Juanjo 8-dic «Neto en copas»: la tarjeta de un match o de una pareja de un torneo publica su neto completo (como la
-  // ficha, `torneoPublicaNetoCompleto`), sin el índice de nadie.
+  // Juanjo 8-dic «Neto en copas» (y 28-dic, todo a la vista): la tarjeta de un match o de una pareja de un torneo
+  // publica lo mismo que ve un visor con sesión.
   describe('tarjeta de una copa (tarjetaPublicaNetoCompleto)', () => {
     const copa = (formato_juego: string) => ({
       ronda: { modo_juego: 'neto', formato_juego, ronda_libre_jugadores: [
@@ -124,40 +158,37 @@ describe('datosRondaLibrePublicos (vista en vivo de ronda libre, respuesta públ
       courseHcpMap: { a: 7, b: 10 }, courseHcpCompletoMap: { a: 7, b: 10 }, displayHcpMap: { a: 14, b: 20 }, sinIndice: [] as string[],
       equipos: [{ id: 'e', handicap_equipo: 6, handicap_equipo_juego: 6 }],
     })
-    it('match play: neto a la vista (estado real del match) con lo que puntúa; sin índice ni HCP de columna', () => {
+    it('match play: neto a la vista (estado real del match) con lo que puntúa y el HCP de cada uno', () => {
       const r = datosRondaLibrePublicos(copa('match_play'))
-      expect(r.vista).toMatchObject({ sinNeto: false, soloBruto: false, ocultaHandicap: true, modo: 'neto', formato: 'match_play' })
+      expect(r.vista).toMatchObject({ sinNeto: false, soloBruto: false, ocultaHandicap: false, modo: 'neto', formato: 'match_play' })
       expect(r.courseHcpMap).toEqual({ a: 7, b: 10 }) // los golpes del match
-      expect(r.ronda.ronda_libre_jugadores.map((j) => j.handicap)).toEqual([null, null]) // el índice no viaja, ni del invitado
-      expect(r.displayHcpMap).toEqual({})
-      expect(r.courseHcpCompletoMap).toEqual({})
+      expect(r.ronda.ronda_libre_jugadores.map((j) => j.handicap)).toEqual([12.7, 17.8])
+      expect(r.displayHcpMap).toEqual({ a: 14, b: 20 })
+      expect(r.courseHcpCompletoMap).toEqual({ a: 7, b: 10 })
     })
-    it('scramble (Padre-Hijo): neto con el hándicap de la pareja, que no es el índice de nadie', () => {
+    it('scramble (Padre-Hijo): neto con el hándicap de la pareja', () => {
       const r = datosRondaLibrePublicos(copa('scramble'))
       expect(r.vista).toMatchObject({ sinNeto: false, soloBruto: false, modo: 'neto', formato: 'scramble' })
       expect(r.equipos[0]).toMatchObject({ handicap_equipo: 6, handicap_equipo_juego: 6 })
-      expect(r.ronda.ronda_libre_jugadores.map((j) => j.handicap)).toEqual([null, null])
-      // El neto es de la pareja: el HCP de cada integrante no lo usa nadie y no viaja.
-      expect(r.courseHcpMap).toEqual({})
-      expect(r.sinIndice).toEqual([])
+      expect(r.ronda.ronda_libre_jugadores.map((j) => j.handicap)).toEqual([12.7, 17.8])
     })
-    // Fable #1037 P1-1: tarjeta mixta en modo raw (jugador con cuenta SIN marca contra un inscrito). Sin sesión su índice
-    // (del perfil) no se lee: jugaría con 0 y un neto falso quedaría en el CDN. Sigue en bruto.
-    it('tarjeta mixta (una fila cuyo índice sale del perfil): solo bruto, sin hándicap de nadie', () => {
+    // Fable #1037 P1-1: tarjeta mixta (jugador con cuenta SIN marca contra un inscrito). Antes sin sesión su índice del
+    // perfil no se leía y la tarjeta iba en bruto; ahora `/live` lo lee con `indicesDePerfil` y llega su course handicap.
+    it('tarjeta mixta (una fila cuyo índice sale del perfil): el neto a la vista con lo que puntúa', () => {
       const mixta = copa('match_play')
       mixta.ronda.ronda_libre_jugadores[1] = { id: 'b', user_id: 'u2', handicap: null, handicap_de_inscripcion: false }
       const r = datosRondaLibrePublicos(mixta)
-      expect(r.vista.soloBruto).toBe(true)
-      expect(r.courseHcpMap).toEqual({})
+      expect(r.vista.soloBruto).toBe(false)
+      expect(r.courseHcpMap).toEqual({ a: 7, b: 10 })
     })
     it('una copa GROSS no publica lo que puntúa (no hay neto que mostrar)', () => {
       const gross = copa('match_play')
       gross.ronda.modo_juego = 'gross'
       expect(tarjetaPublicaNetoCompleto(gross.ronda)).toBe(false)
     })
-    it('el resto de los formatos del torneo siguen solo bruto sin sesión (stroke play, stableford, mejor bola)', () => {
+    it('el resto de los formatos del torneo también se ven en neto sin sesión (stroke play, stableford, mejor bola)', () => {
       for (const f of ['stroke_play', 'stableford', 'best_ball']) {
-        expect(datosRondaLibrePublicos(copa(f)).vista.soloBruto).toBe(true)
+        expect(datosRondaLibrePublicos(copa(f)).vista.soloBruto).toBe(false)
       }
     })
     it('predicado: neto, tarjeta de inscripción sin filas del perfil y formato que la ficha publica completo', () => {
@@ -182,25 +213,23 @@ describe('datosRondaLibrePublicos (vista en vivo de ronda libre, respuesta públ
     })
     it('scramble NETO: el espectador sin sesión ve el neto, en su modalidad real, con el HCP del club', () => {
       const r = datosRondaLibrePublicos(club('neto'))
-      expect(r.vista).toEqual({ sinNeto: false, soloBruto: false, ocultaHandicap: true, filasSoloBruto: false, modo: 'neto', formato: 'scramble', modoFilas: 'neto', formatoFilas: 'scramble' })
+      expect(r.vista).toEqual({ sinNeto: false, soloBruto: false, ocultaHandicap: false, filasSoloBruto: false, modo: 'neto', formato: 'scramble', modoFilas: 'neto', formatoFilas: 'scramble' })
       expect(r.equipos.map((e) => [e.handicap_equipo, e.handicap_equipo_juego])).toEqual([[10, 10], [11, 11]])
     })
-    it('el hándicap personal de los jugadores de la ronda NO viaja (ni índice ni course handicap)', () => {
+    it('el hándicap de los jugadores de la ronda viaja como a un visor con sesión', () => {
       const r = datosRondaLibrePublicos(club('neto'))
-      expect(r.ronda.ronda_libre_jugadores.map((j) => j.handicap)).toEqual([null, null, null, null, null])
-      expect(r.courseHcpMap).toEqual({})
-      expect(r.courseHcpCompletoMap).toEqual({})
-      expect(r.displayHcpMap).toEqual({})
-      expect(r.sinIndice).toEqual([])
+      expect(r.ronda.ronda_libre_jugadores.map((j) => j.handicap)).toEqual([12, null, 8.4, 14.2, 20])
+      expect(r.courseHcpMap).toEqual({ inv: 13 })
+      expect(r.sinIndice).toEqual(['cuenta'])
     })
     it('scramble GROSS de club: misma vista completa, modalidad gross', () => {
-      expect(datosRondaLibrePublicos(club('gross')).vista).toEqual({ sinNeto: false, soloBruto: false, ocultaHandicap: true, filasSoloBruto: false, modo: 'gross', formato: 'scramble', modoFilas: 'gross', formatoFilas: 'scramble' })
+      expect(datosRondaLibrePublicos(club('gross')).vista).toEqual({ sinNeto: false, soloBruto: false, ocultaHandicap: false, filasSoloBruto: false, modo: 'gross', formato: 'scramble', modoFilas: 'gross', formatoFilas: 'scramble' })
     })
-    it('un equipo calculado en la ronda (mixta) o sin equipos: la regla de siempre (solo bruto, sin hándicap)', () => {
+    it('un equipo calculado en la ronda (mixta) o sin equipos: también en neto, con el hándicap de equipo', () => {
       const mixta = datosRondaLibrePublicos(club('neto', [{ handicap_origen: 'club' }, { handicap_origen: 'calculado' }]))
-      expect(mixta.vista.soloBruto).toBe(true)
-      expect(mixta.equipos.every((e) => e.handicap_equipo == null && e.handicap_equipo_juego == null)).toBe(true)
-      expect(datosRondaLibrePublicos(club('neto', [])).vista.soloBruto).toBe(true)
+      expect(mixta.vista.soloBruto).toBe(false)
+      expect(mixta.equipos.map((e) => e.handicap_equipo)).toEqual([10, 11])
+      expect(datosRondaLibrePublicos(club('neto', [])).vista.soloBruto).toBe(false)
     })
     // Plan 2026-11-28-hcp-equipo-de-club-despues: en neto el equipo de club se crea sin su hándicap. Viaja null (la
     // tabla lo rotula «Sin HCP · gross» con `faltaHandicapDeClub`), nunca un 0 de relleno.
@@ -210,8 +239,8 @@ describe('datosRondaLibrePublicos (vista en vivo de ronda libre, respuesta públ
       expect(r.vista.soloBruto).toBe(false)
       expect(r.equipos.map((e) => [e.handicap_equipo, e.handicap_equipo_juego])).toEqual([[null, null], [11, 11]])
     })
-    it('equipos sin la columna (lectura vieja) no cuentan como de club', () => {
-      expect(datosRondaLibrePublicos(club('neto', [{}, {}])).vista.soloBruto).toBe(true)
+    it('equipos sin la columna (lectura vieja): también en neto', () => {
+      expect(datosRondaLibrePublicos(club('neto', [{}, {}])).vista.soloBruto).toBe(false)
     })
   })
 })
@@ -228,10 +257,12 @@ describe('vistaPublicaDeRondaLibre (la fila de la ronda → qué publica un feed
     expect(vistaPublicaDeRondaLibre({})).toMatchObject({ soloBruto: false, modo: 'gross', formato: 'stroke_play' })
     expect(vistaPublicaDeRondaLibre({ modo_juego: null, formato_juego: null })).toMatchObject({ soloBruto: false, formato: 'stroke_play' })
   })
-  it('es la misma regla que usa la vista en vivo de la ronda (datosRondaLibrePublicos)', () => {
+  it('la vista en vivo de la ronda (datosRondaLibrePublicos) la usa solo cuando el neto no se pudo armar', () => {
     const fila = { modo_juego: 'neto', formato_juego: 'stableford', ronda_libre_jugadores: [] }
-    const r = datosRondaLibrePublicos({ ronda: fila, courseHcpMap: {}, displayHcpMap: {}, sinIndice: [], equipos: [] })
-    expect(r.vista).toEqual(vistaPublicaDeRondaLibre(fila))
+    const sinArmar = datosRondaLibrePublicos({ ronda: fila, courseHcpMap: {}, displayHcpMap: {}, sinIndice: [], equipos: [], netoPublicoSinLeer: 'hoyos' })
+    expect(sinArmar.vista).toEqual(vistaPublicaDeRondaLibre(fila))
+    const armado = datosRondaLibrePublicos({ ronda: fila, courseHcpMap: {}, displayHcpMap: {}, sinIndice: [], equipos: [] })
+    expect(armado.vista).toEqual(vistaPublica({ visorConSesion: true, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'stableford' }))
   })
 })
 

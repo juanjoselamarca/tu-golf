@@ -204,7 +204,7 @@ describe('resolverHandicapsDelScorer', () => {
   })
   // #1037: en la tarjeta de una copa el scorer sin sesión puntúa al inscrito con el índice de su inscripción (está en la
   // fila), el mismo neto que la vista pública. En stroke play el inscrito con cuenta sigue en sinIndice.
-  it('sin sesión, tarjeta de una copa: el inscrito con cuenta puntúa con el índice de la inscripción', async () => {
+  it('sin sesión: el inscrito con cuenta puntúa con el índice de la inscripción y su HCP se pinta, en la copa y en stroke play', async () => {
     const inscritos = [
       { id: 'a', nombre: 'A', user_id: 'u1', handicap_de_inscripcion: true, scores: {}, handicap: 11.1, tees: null },
       { id: 'b', nombre: 'B', user_id: null, handicap_de_inscripcion: true, scores: {}, handicap: 4.2, tees: null },
@@ -212,12 +212,13 @@ describe('resolverHandicapsDelScorer', () => {
     const copa = await resolverHandicapsDelScorer(fakeSupabase({}) as never, { ...ronda, modo_juego: 'neto', formato_juego: 'match_play', ronda_libre_jugadores: inscritos } as never, 72, null)
     expect([...copa.sinIndice]).toEqual([])
     expect(copa.hcpMap.a).toBe(11)
-    // Puntuar no es mostrar (Fable #1037 v2): su HCP no se pinta sin sesión; el del invitado sí.
-    expect(copa.hcpAMostrar('a')).toBeNull()
+    // 28-dic: el espectador sin cuenta ve el HCP de todos (antes, Fable #1037 v2, el del inscrito no se pintaba).
+    expect(copa.hcpAMostrar('a')).not.toBeNull()
     expect(copa.hcpAMostrar('b')).not.toBeNull()
     const medal = await resolverHandicapsDelScorer(fakeSupabase({}) as never, { ...ronda, modo_juego: 'neto', formato_juego: 'stroke_play', ronda_libre_jugadores: inscritos } as never, 72, null)
-    expect([...medal.sinIndice]).toEqual(['a'])
-    expect(medal.hcpAMostrar('a')).toBeNull()
+    expect([...medal.sinIndice]).toEqual([])
+    expect(medal.hcpMap.a).toBe(11)
+    expect(medal.hcpAMostrar('a')).not.toBeNull()
   })
   it.each([2, -2])('cancha donde el índice 0 da HCP %i: en neto individual el sin índice va con 0; el match iniciado no cambia', async fantasma => {
     const { resolverCourseData } = await import('@/golf/core/course-handicap')

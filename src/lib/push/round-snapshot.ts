@@ -21,8 +21,7 @@ import { buildTeamRows, type TeamHole } from '@/golf/notifications/team-rows'
 import type { SpectatorPlayer } from '@/golf/notifications/spectator'
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { anotadoresDeEquipos, equiposQueAnota } from '@/golf/ronda-libre/anotador-de-equipo'
-import { esRondaDeEquiposDeClub, type HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
-import { tarjetaPublicaNetoCompleto } from '@/golf/ronda-libre/permisos'
+import type { HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
 import { hoyosCerradosDeLaRonda } from '@/golf/ronda-libre/hoyos-cerrados-del-grupo'
 import { retirosDeLaTarjetaDeTorneo, type RetirosDeLaTarjeta } from '@/golf/ronda-libre/retiros-de-torneo'
 import { retirosDesdeLaBase, type FilaRetiro } from '@/golf/ronda-libre/juego-de-la-ronda'
@@ -200,7 +199,13 @@ export async function loadRoundForPush(admin: SupabaseClient, codigo: string, sc
   // cancha de 9 jugada a 18 = dos vueltas (el hoyo 12 tiene el par del 3), sin
   // catálogo = par 4 y SI = número. Antes se usaba el catálogo tal cual y una
   // ronda de 18 en cancha de 9 puntuaba la segunda vuelta a par 4 (review I-1).
-  const catalogo = await fetchHoyosDeLaRondaLibre(admin, ronda, 'numero, par, stroke_index')
+  // A net shared-ball round tells the net of each team, spread hole by hole with the SI: a read that fails stops the
+  // push (it is never told with an invented SI). Without holes in its course it is told in gross, like the page.
+  const modo = (ronda.modo_juego ?? 'gross') as ModoJuego
+  const formato = (ronda.formato_juego ?? 'stroke_play') as FormatoJuego
+  const bolaCompartida = isSharedBallFormat(formato)
+  const netoDeEquipos = bolaCompartida && modo === 'neto'
+  const catalogo = await fetchHoyosDeLaRondaLibre(admin, ronda, 'numero, par, stroke_index', { lanzarSiFalla: netoDeEquipos })
   // Sólo los hoyos DE ESTA RONDA (una de 9 desde el 10 juega 10..18; hoyosDeLaVuelta
   // devuelve la cancha entera a propósito), con los MISMOS respaldos que el marcador
   // (hoyosDelMotor: par 4 y SI = número). Filtrar la vuelta por los hoyos jugados
@@ -212,11 +217,9 @@ export async function loadRoundForPush(admin: SupabaseClient, codigo: string, sc
   const parMap: Record<number, number> = {}
   for (const h of teamHoles) parMap[h.numero] = h.par
 
-  const formato = (ronda.formato_juego ?? 'stroke_play') as FormatoJuego
   const jugadores = jugadoresRaw.map(j => ({ id: j.id, nombre: j.nombre ?? 'Jugador' }))
   const scores: Record<string, Record<string, number>> = {}
   for (const j of jugadoresRaw) scores[j.id] = j.scores ?? {}
-  const bolaCompartida = isSharedBallFormat(formato)
   const equipos: Equipo[] = bolaCompartida ? (await fetchEquiposDeRondas(admin, [ronda.id])).get(ronda.id) ?? [] : []
   const players: SpectatorPlayer[] = bolaCompartida ? [] : buildRoundUpdatePlayers({ jugadores, scores, parMap, totalHoles: holes, hoyos })
   const retiros = await retirosDeLaRonda(admin, ronda.id, formato, { ordenHoyos: hoyos, jugadores, scores, equipos })
@@ -226,11 +229,13 @@ export async function loadRoundForPush(admin: SupabaseClient, codigo: string, sc
 
   const teamRows = (modo: ModoJuego) =>
     buildTeamRows({ equipos, holes: teamHoles, formato, modo })
-  const modo = (ronda.modo_juego ?? 'gross') as ModoJuego
-  // The same net a viewer without an account gets on the page of the round (`datosRondaLibrePublicos`).
-  const netHidden = modo === 'neto' && !esRondaDeEquiposDeClub(formato, equipos)
-    && !tarjetaPublicaNetoCompleto({ formato_juego: formato, modo_juego: modo, ronda_libre_jugadores: jugadoresRaw })
-  const forDevice = netHidden ? teamRows('gross').map(r => ({ ...r, netHidden })) : teamRows(modo)
+  // A follower without an account reads the same as one with it: the page of the round shows them the net too
+  // (`datosRondaLibrePublicos`, decision of 28-dec). Its course without holes (no SI) leaves no net to tell
+  // (`netoPublicoSinLeer: 'hoyos'`): everybody reads the gross table, and the push says so. Accepted divergence: with
+  // the ratings down for good (`'ratings'`) the page of a team without a fixed handicap shows gross with an error
+  // notice, while the push still tells the net from the saved `handicap_equipo` (the right number).
+  const sinSi = netoDeEquipos && !!ronda.course_id && catalogo.length === 0
+  const rows = !bolaCompartida ? [] : sinSi ? teamRows('gross').map(r => ({ ...r, netHidden: true })) : teamRows(modo)
 
   return {
     rondaId: ronda.id,
@@ -240,7 +245,7 @@ export async function loadRoundForPush(admin: SupabaseClient, codigo: string, sc
     estado: ronda.estado ?? 'en_curso',
     players,
     teams: bolaCompartida
-      ? { version, rows: { user: teamRows(modo), device: forDevice }, scoredByCaller: teamsScoredBy(ronda, equipos, scorerUserId) }
+      ? { version, rows: { user: rows, device: rows }, scoredByCaller: teamsScoredBy(ronda, equipos, scorerUserId) }
       : null,
     formato: ronda.formato_juego,
     hoyosCerrados,

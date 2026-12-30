@@ -107,7 +107,7 @@ describe('GET /api/ronda-libre/[codigo]/juego', () => {
 
   it('el neto se calcula con el lector real de índices, no con el mapa vacío de la respuesta pública', async () => {
     await llamar()
-    expect(cargarRondaLibreEnVivo).toHaveBeenCalledWith(expect.anything(), 'ABC123', expect.any(Function))
+    expect(cargarRondaLibreEnVivo).toHaveBeenCalledWith(expect.anything(), 'ABC123', expect.any(Function), { respuestaPublica: false })
   })
 
   it('hoy la respuesta trae puntos y golpes recibidos por hoyo, sin CH ni índice', async () => {
@@ -282,7 +282,7 @@ describe('GET /api/ronda-libre/[codigo]/juego/publico', () => {
 
   it('el neto también sale del lector real de índices (nunca del mapa vacío de /live)', async () => {
     await llamarPublico()
-    expect(cargarRondaLibreEnVivo).toHaveBeenCalledWith(expect.anything(), 'ABC123', expect.any(Function))
+    expect(cargarRondaLibreEnVivo).toHaveBeenCalledWith(expect.anything(), 'ABC123', expect.any(Function), { respuestaPublica: false })
   })
 
   it('un query string es 400 sin tocar la base (saltaría el CDN)', async () => {

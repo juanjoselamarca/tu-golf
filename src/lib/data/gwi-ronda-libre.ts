@@ -5,9 +5,8 @@
 
 import { leerConColumnaOpcional } from '@/lib/data/pg-errors'
 import { tablaStablefordDeLaRonda } from '@/golf/formats/tabla-stableford'
-import { handicapOcultoSinSesion } from '@/golf/ronda-libre/permisos'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { publicarGWIParaVisor, vistaPublica } from './tournaments/vista-publica'
+import { vistaPublica } from './tournaments/vista-publica'
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
 import { parTotalEstandar } from '@/golf/core/round-score'
 import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
@@ -51,7 +50,7 @@ const VENTANA_HISTORIAL = { revisadas: 60, usadas: 30 } as const
  * tarjeta. La ruta atiende también a anónimos, para quienes `profiles` devuelve 0
  * filas sin error: el caller de servidor inyecta `indicesDePerfil` (servicio), así
  * el GWI modela a todos con su índice real y da LO MISMO a cualquier visor (#511).
- * El índice sólo entra al cálculo; a un anónimo no le viaja (`publicarGWIParaVisor`).
+ * Todo visor ve el mismo panel (decisión 28-dic): el hándicap de cada fila, también sin sesión.
  */
 export async function gwiDeRondaLibre(
   supabase: SupabaseClient,
@@ -74,11 +73,10 @@ export async function gwiDeRondaLibre(
   const totalHoyos = (ronda.holes as number | null) ?? 18
   const tabla = tablaStablefordDeLaRonda(ronda as { formato_juego?: string | null; stableford_points?: unknown })
 
-  // Regla canónica (`vistaPublica`, la misma de /torneo y de la vista en vivo): sin
-  // sesión, en una ronda NETO sólo se ve el bruto, y el GWI modela el neto — no se
-  // publica (inputs vacíos, como `boardPublicoRondaLibre`). La página lo oculta con
-  // `hayGWIParaMostrar`.
-  const vista = vistaPublica({ visorConSesion: !!viewerUserId, caminoRondaLibre: true, modoJuego: modo, formatoJuego: formato })
+  // Decisión de Juanjo (28-dic): el espectador sin cuenta ve lo mismo que un visor con sesión que no participa, la
+  // misma regla de la vista en vivo (`datosRondaLibrePublicos`). Lo que depende de quién mira es solo su historial
+  // (`participa`, abajo).
+  const vista = vistaPublica({ visorConSesion: true, caminoRondaLibre: true, modoJuego: modo, formatoJuego: formato })
   // Timba libre (formato `personalizado`): no hay ranking por golpes ni neto genérico (gana quien suma puntos,
   // que se leen solo de GET /juego). El GWI modela golpes/neto: no se calcula ni se publica.
   if (vista.soloBruto || !formatoTieneGWI(ronda.formato_juego as string | null)) {
@@ -168,14 +166,7 @@ export async function gwiDeRondaLibre(
     }
   })
 
-  const respuesta = construirRespuestaGWI(participa ? inputs : redactarGWIParaPublico(inputs), {
+  return construirRespuestaGWI(participa ? inputs : redactarGWIParaPublico(inputs), {
     totalHoyos, modoJuego: modo, formatoJuego: formato,
   }, filasDelVisorGWI(jugadores, viewerUserId))
-  // Sin sesión, el handicap de un jugador con cuenta (índice del perfil o de su
-  // inscripción en el torneo) no viaja: de ahí se deduce su índice (decisión de
-  // producto 08-oct). Se compone DESPUÉS de la máscara por visor (#506), que no toca `handicapInfo`.
-  const ocultos = viewerUserId
-    ? new Set<string>()
-    : new Set(jugadores.filter(handicapOcultoSinSesion).map(j => j.id))
-  return publicarGWIParaVisor(respuesta, ocultos)
 }

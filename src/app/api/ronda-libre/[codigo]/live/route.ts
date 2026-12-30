@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createAnonClient } from '@/utils/supabase/anon'
 import { cargarRondaLibreEnVivo } from '@/lib/data/ronda-libre'
+import { indicesDePerfil } from '@/lib/data/indices-de-perfil'
 import { datosRondaLibrePublicos } from '@/lib/data/tournaments/vista-publica'
 import { captureError } from '@/lib/error-tracking'
 import { HEADERS_PRIVADO_NO_STORE } from '@/lib/api-response'
@@ -16,14 +17,13 @@ import { CODIGO_RONDA_VALIDO, HEADERS_EN_VIVO_CDN, HEADERS_EN_VIVO_NO_ENCONTRADA
 //
 // Para que el CDN pueda colapsar, la respuesta NO depende de quién pregunta:
 // cliente anónimo sin cookies (`createAnonClient`) y el navegador pide con
-// `credentials: 'omit'`. Sólo viaja lo que un anónimo ya podía leer (tablas con
-// RLS de lectura pública). Privacidad (decisión de Juanjo 08-oct): NO se leen
-// perfiles; cuenta sólo el índice de la tarjeta y los jugadores con cuenta sin
-// índice en la tarjeta salen `sinIndice`. Su course handicap lo ve sólo un visor
-// con sesión, por `/api/ronda-libre/[codigo]/hcp` (privada, no-store).
-// Ronda NETO (decisión de Juanjo 08-oct): sólo gross, sin handicap de nadie —
-// regla canónica `datosRondaLibrePublicos`/`vistaPublica` (vista-publica.ts); el
-// neto lo arma el visor con sesión con esa misma ruta privada.
+// `credentials: 'omit'`. Las tablas de la ronda se leen con el cliente anónimo (RLS de lectura pública).
+// Decisión de Juanjo (28-dic): el espectador sin cuenta ve TODO, neto incluido; la cuenta es para crear y anotar.
+// El índice de quien no lo fijó en la tarjeta se lee con `indicesDePerfil` (servicio, solo `id, indice`) y entra
+// solo al cálculo: de él viajan derivados (lo que puntúa, el HCP de la columna), nunca ese índice ni otras columnas
+// del perfil. El hándicap anotado en la tarjeta (tipeado o de la inscripción) sí viaja, como siempre.
+// Si esa lectura falla, la carga da error → 503 no-store (nunca un índice 0). Regla de qué viaja:
+// `datosRondaLibrePublicos` (vista-publica.ts); la Timba sigue sin publicar hándicaps.
 
 export const dynamic = 'force-dynamic'
 
@@ -35,12 +35,11 @@ export async function GET(req: Request, props: { params: Promise<{ codigo: strin
     return NextResponse.json({ error: 'No encontrada' }, { status: 404, headers: HEADERS_EN_VIVO_NO_ENCONTRADA })
   }
   try {
-    // `null`: la respuesta pública no lee perfiles (ver arriba).
-    const res = await cargarRondaLibreEnVivo(createAnonClient(), codigo, null)
+    const res = await cargarRondaLibreEnVivo(createAnonClient(), codigo, indicesDePerfil, { respuestaPublica: true })
     if (res.status === 'ok') {
       const { ronda, parMap, siMap, courseHcpMap, courseHcpCompletoMap, displayHcpMap, sinIndice, equipos, vista } = datosRondaLibrePublicos(res)
-      // `escalaDelHcpSinLeer`: el HCP visible quedó a 18 sin poder leer el torneo; `netoPublicoSinLeer`: la copa salió
-      // solo bruto. Son fallas permanentes: la respuesta NO queda en el CDN y el próximo poll reintenta contra la base.
+      // `escalaDelHcpSinLeer`: el HCP visible quedó a 18 sin poder leer el torneo; `netoPublicoSinLeer`: la ronda neto
+      // salió solo bruto. Son fallas permanentes: la respuesta NO queda en el CDN y el próximo poll reintenta contra la base.
       return NextResponse.json(
         { ronda, parMap, siMap, courseHcpMap, courseHcpCompletoMap, displayHcpMap, sinIndice, equipos, vista },
         { headers: res.escalaDelHcpSinLeer || res.netoPublicoSinLeer ? HEADERS_PRIVADO_NO_STORE : HEADERS_EN_VIVO_CDN },

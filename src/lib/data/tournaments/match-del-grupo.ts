@@ -92,7 +92,7 @@ export async function leerMatchDelGrupo(
   grupo: { codigo: string; playerDeFila: ReadonlyMap<string, string> },
   leerIndices: LeerIndicesDePerfil | null,
 ): Promise<MatchDelGrupo> {
-  const res = await cargarRondaLibreEnVivo(supabase, grupo.codigo, leerIndices)
+  const res = await cargarRondaLibreEnVivo(supabase, grupo.codigo, leerIndices, { respuestaPublica: false })
   if (res.status !== 'ok') throw new Error(`la tarjeta ${grupo.codigo} respondió ${res.status}`)
   return matchDelGrupoDesdeLaTarjeta(res, grupo.playerDeFila)
 }

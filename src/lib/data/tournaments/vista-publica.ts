@@ -27,9 +27,10 @@ import type { HcpConSesion } from '@/lib/data/ronda-libre-live-api'
 import { formatLabel, modoDeJuego, type FormatoJuego, type ModoJuego } from '@/golf/core/rules'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
 import { isMatchPlayFormat, isSharedBallFormat } from '@/golf/formats'
-import { handicapOcultoSinSesion, tarjetaPublicaNetoCompleto, torneoPublicaNetoCompleto, type FilaIndice } from '@/golf/ronda-libre/permisos'
-import { esRondaDeEquiposDeClub, type HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
+import { tarjetaPublicaNetoCompleto, torneoPublicaNetoCompleto, type FilaIndice } from '@/golf/ronda-libre/permisos'
+import { handicapDeEquipoFijado, type HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
 import { COPY_CLASIFICACION_BRUTA } from '@/lib/vista-publica-copy'
+import type { MotivoNetoPublicoSinLeer } from '@/app/ronda-libre/[codigo]/types'
 import {
   construirRespuestaGWI, hoyosJugadosGWI, narrativaNeutraGWI, SIN_FILAS_DEL_VISOR,
   type GWIResponse, type JugadorGWIInput,
@@ -245,14 +246,10 @@ export function etiquetaDelFormato(vista: VistaPublica, formatoJuego: FormatoJue
 }
 
 /**
- * La vista pública de UNA ronda libre a partir de su fila: lo que ve un visor SIN
- * sesión. La usan las respuestas cacheadas (`/api/ronda-libre/[codigo]/live`,
- * `/api/en-vivo`) y el scorer cuando no puede leer el neto (`netoNoDisponible`).
+ * La vista en BRUTO de UNA ronda libre a partir de su fila: la de un visor que no tiene el neto. La usan el feed
+ * `/api/en-vivo` (hasta su PR), el scorer cuando no puede leer el neto (`netoNoDisponible`) y `/live` en sus dos
+ * excepciones (Timba y neto sin armar, `datosRondaLibrePublicos`): fuera de ellas, `/live` publica todo.
  * Una fila sin `modo_juego` es gross (`modoDeJuego`), y sin `formato_juego`, stroke play.
- * Única fuente de cómo se lee la FILA (sin sus equipos). EXCEPCIÓN: una ronda de equipos de club
- * (`esRondaDeEquiposDeClub`, decisión de Juanjo 25-nov) se publica completa con el HCP del club, y eso solo lo
- * sabe quien lee los equipos: `datosRondaLibrePublicos` (vista en vivo). El feed `/api/en-vivo` no los lee y
- * todavía la publica solo bruto (follow-up).
  */
 export function vistaPublicaDeRondaLibre(ronda: { modo_juego?: string | null; formato_juego?: string | null }): VistaPublica {
   return vistaPublica({
@@ -266,26 +263,21 @@ export function vistaPublicaDeRondaLibre(ronda: { modo_juego?: string | null; fo
 /**
  * La vista en vivo de una RONDA LIBRE (`/ronda-libre/[codigo]`, ruta pública
  * cacheada `/api/ronda-libre/[codigo]/live`) viaja como datos CRUDOS (golpes +
- * handicap de tarjeta) y el navegador arma el ranking. Misma regla que el board de
- * torneo (`vistaPublica`): la respuesta pública es la de un visor SIN sesión.
- *  - Siempre: no se leen perfiles y no viaja el handicap de quien lo tiene oculto sin
- *    sesión (`handicapOcultoSinSesion`: cuenta con índice del perfil o inscrito de torneo):
- *    queda en `sinIndice` y su `handicap` va en null.
- *  - Ronda NETO (`soloBruto`): no viaja el handicap de NADIE (ni de invitados), ni
- *    course handicap, ni el handicap de equipo: con cualquiera de ellos más el bruto
- *    se deduce el neto.
- *  - Ronda de equipos de club (`esRondaDeEquiposDeClub`; decisión de Juanjo 25-nov, «ambos bien mostrados»): el
- *    espectador sin sesión ve gross Y neto con el HCP del club, y el ganador según la modalidad. Ese número lo da
- *    el club al equipo (vive en `ronda_equipos`), no es el índice de nadie: viaja. Los jugadores de la ronda (solo
- *    el creador, por estructura) no juegan con su índice, y su hándicap personal NO viaja.
- *  - Tarjeta de una copa (`tarjetaPublicaNetoCompleto`, Juanjo 8-dic «Neto en copas»): el neto completo, como la ficha
- *    del torneo. Viaja lo que puntúa: los golpes del match (`courseHcpMap`) o el hándicap de la pareja; el índice, el HCP
- *    de la columna y el de cada integrante de una pareja, no.
+ * handicap de tarjeta + lo que puntúa) y el navegador arma el ranking.
+ *
+ * Decisión de Juanjo (28-dic-2026): el espectador sin cuenta ve lo MISMO que un visor con sesión que no participa
+ * —neto, posición neta, Stableford neto, ganador del match y HCP—; la cuenta es para crear y anotar. La carga
+ * (`cargarRondaLibreEnVivo` con `indicesDePerfil`) ya trae solo derivados: el índice del perfil entra al cálculo y no
+ * viaja. Invariante con test propio (`visor-sin-sesion-ve-lo-mismo.test.ts`). Quedan dos excepciones:
  *  - Timba libre (`personalizado`): no viaja el índice ni el hándicap de nadie, ni en gross; el
  *    propio llega por `/hcp` (la regla y su porqué están en `handicapsVisiblesParaElVisor`). El juego lo entrega
  *    ya calculado `/api/ronda-libre/[codigo]/juego` (puntos y golpes recibidos por hoyo).
- * `vista` le dice al navegador qué puede mostrar (sin neto; clasificación bruta en
- * `vista.modo`/`vista.formato`). El visor con sesión completa con su ruta privada.
+ *  - El neto no se pudo armar (`netoPublicoSinLeer`: cancha sin hoyos o ratings caídos de forma permanente): un
+ *    estado de ERROR, no de privacidad. Viaja solo el bruto (`vista.soloBruto`), sin hándicaps, y fuera del CDN.
+ *    Salvo cuando lo único que faltó son los RATINGS en una ronda de bola compartida cuyos equipos traen el hándicap
+ *    FIJADO (club o comité): ese número no sale de ratings y viaja entero (`netoDeEquiposFijados`). Si faltaron los
+ *    HOYOS no hay excepción: el motor reparte el hándicap del equipo hoyo a hoyo con el SI, y sin SI lo inventaría.
+ * `vista` le dice al navegador qué puede mostrar (match play neto: filas individuales en gross, regla 3-dic).
  */
 export function datosRondaLibrePublicos<B extends {
   ronda: { modo_juego?: string | null; formato_juego?: string | null; ronda_libre_jugadores: Array<FilaIndice> }
@@ -294,10 +286,12 @@ export function datosRondaLibrePublicos<B extends {
   displayHcpMap: Record<string, number>
   sinIndice: string[]
   equipos: Array<{ handicap_equipo: number | null; handicap_equipo_juego?: number | null; handicap_origen?: HandicapOrigen | null }>
-  /** La copa no pudo armar su neto público (falla permanente): va como una ronda neto sin sesión, solo bruto. */
-  netoPublicoSinLeer?: boolean
+  /** El neto público no se pudo armar (falla permanente) y qué faltó: va solo bruto, con aviso de error. */
+  netoPublicoSinLeer?: MotivoNetoPublicoSinLeer | null
 }>(b: B): B & { vista: VistaPublica } {
-  if (esRondaDeEquiposDeClub(b.ronda.formato_juego, b.equipos)) {
+  const degradado = !!b.netoPublicoSinLeer
+    && !(b.netoPublicoSinLeer === 'ratings' && netoDeEquiposFijados(b.ronda.formato_juego, b.equipos))
+  if (degradado || esJuegoConPlata(b.ronda.formato_juego)) {
     return {
       ...b,
       ronda: { ...b.ronda, ronda_libre_jugadores: b.ronda.ronda_libre_jugadores.map((j) => ({ ...j, handicap: null })) },
@@ -305,64 +299,31 @@ export function datosRondaLibrePublicos<B extends {
       courseHcpCompletoMap: {},
       displayHcpMap: {},
       sinIndice: [],
-      // Todo a la vista: el neto sale del HCP del club, que viaja. El hándicap personal, no.
-      vista: {
-        ...vistaPublica({
-          visorConSesion: true,
-          caminoRondaLibre: true,
-          modoJuego: modoDeJuego(b.ronda.modo_juego),
-          formatoJuego: (b.ronda.formato_juego ?? 'stroke_play') as FormatoJuego,
-        }),
-        ocultaHandicap: true,
-      },
-    }
-  }
-  if (!b.netoPublicoSinLeer && tarjetaPublicaNetoCompleto(b.ronda)) {
-    // Copa (match o bola compartida de un torneo): viaja lo que PUNTÚA (`courseHcpMap`: los golpes del match o de la
-    // pareja) y el hándicap de la pareja, que no es el índice de nadie. No viajan el índice de la fila, ni el HCP de la
-    // columna (`displayHcpMap`), ni el course handicap completo (solo sirve al historial de quien anota).
-    // `cargarRondaLibreEnVivo` ya calculó lo que puntúa con el índice de la inscripción (`indiceDeInscripcionPublico`).
-    // En bola compartida el neto es de la pareja (`handicap_equipo_juego`): el HCP de cada integrante no lo usa nadie
-    // (tabla, scorecard y GwiScramble leen el del equipo) y no viaja.
-    const bolaCompartida = isSharedBallFormat(b.ronda.formato_juego)
-    return {
-      ...b,
-      ronda: { ...b.ronda, ronda_libre_jugadores: b.ronda.ronda_libre_jugadores.map((j) => ({ ...j, handicap: null })) },
-      ...(bolaCompartida ? { courseHcpMap: {}, sinIndice: [] } : {}),
-      courseHcpCompletoMap: {},
-      displayHcpMap: {},
-      vista: vistaPublica({
-        visorConSesion: false,
-        caminoRondaLibre: true,
-        modoJuego: modoDeJuego(b.ronda.modo_juego),
-        formatoJuego: (b.ronda.formato_juego ?? 'stroke_play') as FormatoJuego,
-        publicaNetoCompleto: true,
-      }),
-    }
-  }
-  const vista = vistaPublicaDeRondaLibre(b.ronda)
-  if (!vista.soloBruto && !esJuegoConPlata(b.ronda.formato_juego)) {
-    // El hándicap de la fila de quien tiene oculto el suyo (inscrito de torneo con cuenta)
-    // no viaja; su course handicap ya salió en `sinIndice` (`courseHandicapsDeRonda` con `null`).
-    return {
-      ...b,
-      ronda: {
-        ...b.ronda,
-        ronda_libre_jugadores: b.ronda.ronda_libre_jugadores.map((j) => (handicapOcultoSinSesion(j) ? { ...j, handicap: null } : j)),
-      },
-      vista,
+      equipos: b.equipos.map((e) => ({ ...e, handicap_equipo: null, handicap_equipo_juego: null })),
+      vista: vistaPublicaDeRondaLibre(b.ronda),
     }
   }
   return {
     ...b,
-    ronda: { ...b.ronda, ronda_libre_jugadores: b.ronda.ronda_libre_jugadores.map((j) => ({ ...j, handicap: null })) },
-    courseHcpMap: {},
-    courseHcpCompletoMap: {},
-    displayHcpMap: {},
-    sinIndice: [],
-    equipos: b.equipos.map((e) => ({ ...e, handicap_equipo: null, handicap_equipo_juego: null })),
-    vista,
+    vista: vistaPublica({
+      visorConSesion: true,
+      caminoRondaLibre: true,
+      modoJuego: modoDeJuego(b.ronda.modo_juego),
+      formatoJuego: (b.ronda.formato_juego ?? 'stroke_play') as FormatoJuego,
+    }),
   }
+}
+
+/**
+ * El hándicap de cada equipo está fijado (bola compartida con equipos de club o del comité): no sale de ratings ni de
+ * los índices de los jugadores, así que una falla al leer los RATINGS no degrada su neto. Los hoyos sí hacen falta
+ * (el motor reparte ese hándicap hoyo a hoyo con el SI): con ellos caídos no aplica.
+ */
+function netoDeEquiposFijados(
+  formato: string | null | undefined,
+  equipos: ReadonlyArray<{ handicap_origen?: HandicapOrigen | null }>,
+): boolean {
+  return isSharedBallFormat(formato) && equipos.length > 0 && equipos.every(handicapDeEquipoFijado)
 }
 
 /**

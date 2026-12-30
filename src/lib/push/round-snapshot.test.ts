@@ -140,10 +140,31 @@ describe('loadRoundForPush — the teams of a shared-ball round', () => {
     return loadRoundForPush(fakeAdmin({ ...scramble, ...row }), 'X', userId)
   }
 
-  it('net with the handicap of the players: who has no account reads only the gross', async () => {
+  // Decision of Juanjo (28-dec): who has no account sees the net too, on the page and in the notification.
+  it('net with the handicap of the players: who has no account reads the same net', async () => {
     const teams = (await load({}, [equipo('e1')]))?.teams
     expect(teams?.rows.user[0]).toMatchObject({ thru: 2, gross: { strokes: 10, vsPar: 2 }, netVsPar: 0 })
-    expect(teams?.rows.device[0]).toMatchObject({ gross: { strokes: 10, vsPar: 2 }, netVsPar: null, netHidden: true })
+    expect(teams?.rows.device[0]).toMatchObject({ gross: { strokes: 10, vsPar: 2 }, netVsPar: 0 })
+    expect(teams?.rows.device[0].netHidden).toBeUndefined()
+    expect(teams?.rows.device).toEqual(teams?.rows.user)
+  })
+
+  it('net, its course without holes (no SI): everybody reads the gross table, like the page of the round', async () => {
+    const { fetchHoyosDeLaRondaLibre } = await import('@/lib/data/course-holes')
+    vi.mocked(fetchHoyosDeLaRondaLibre).mockResolvedValueOnce([])
+    const teams = (await load({ course_id: 'c-vacia' }, [equipo('e1', { handicap_origen: 'club' })]))?.teams
+    expect(teams?.rows.user[0]).toMatchObject({ gross: { strokes: 10, vsPar: 2 }, netVsPar: null, netHidden: true })
+    expect(teams?.rows.device).toEqual(teams?.rows.user)
+  })
+
+  it('net: the holes are read failing closed; a failed read stops the push, never an invented SI', async () => {
+    const { fetchHoyosDeLaRondaLibre } = await import('@/lib/data/course-holes')
+    vi.mocked(fetchHoyosDeLaRondaLibre).mockClear()
+    await load({}, [equipo('e1')])
+    expect(vi.mocked(fetchHoyosDeLaRondaLibre).mock.calls[0][3]).toEqual({ lanzarSiFalla: true })
+    vi.mocked(fetchHoyosDeLaRondaLibre).mockRejectedValueOnce(new Error('statement timeout'))
+    // Without `load`: its queued teams would leak to the next test (the push stops before reading them).
+    await expect(loadRoundForPush(fakeAdmin({ ...scramble, course_id: 'c9' }), 'X')).rejects.toThrow('statement timeout')
   })
 
   it('gross: there is no net to hide', async () => {

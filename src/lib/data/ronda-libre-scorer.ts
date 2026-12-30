@@ -26,7 +26,6 @@ import { esFormatoSkins } from '@/golf/formats/skins/clave'
 import { hoyosFueraDesdeLaBase, type HoyosFuera } from '@/golf/formats/skins/fuera-del-hoyo'
 import { admiteJugadorSinIndice } from '@/golf/ronda-libre/validar-nueva-ronda'
 import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
-import { handicapOcultoSinSesion, tarjetaPublicaNetoCompleto } from '@/golf/ronda-libre/permisos'
 import { getTeeYardageColumn } from '@/lib/ronda/helpers'
 import { fetchHoyosDeLaRondaLibre } from './course-holes'
 import { conPlazoCancelable } from '@/lib/red/con-timeout'
@@ -307,13 +306,10 @@ export async function resolverHandicapsDelScorer(
   // Si esa lectura falla, el scorer no se queda sin abrir: sigue con 18 y lo avisa (`escalaDelHcpLeida`) para releerla.
   let escalaDelHcpLeida = true
   let escalaReintentable = false
-  const indiceDeInscripcionPublico = leerIndices === null && tarjetaPublicaNetoCompleto(ronda)
   const [{ courseHcpMap, indexByJugador, courseDataByTee, sinIndice }, escalas] = await Promise.all([
-    // Copa sin sesión (`tarjetaPublicaNetoCompleto`): el inscrito juega con el índice de su inscripción, que está en la
-    // fila; así el scorer anota el mismo neto que la vista pública (#1037). Sin `lanzarSiFalla`: el scorer degrada.
-    courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndices, {
-      indiceDeInscripcionPublico,
-    }),
+    // Toda fila con hándicap puntúa con él, con o sin sesión (el inscrito, con el índice de su inscripción); así el
+    // scorer anota el mismo neto que la vista pública (#1037). Sin `lanzarSiFalla`: el scorer degrada.
+    courseHandicapsDeRonda(supabase, ronda, finalParTotal, leerIndices),
     fetchHoyosDelHcpVisiblePorTarjeta(supabase, [ronda], { lanzarSiFalla: true }).catch((e: unknown) => {
       if (!(e instanceof LecturaFallidaError)) throw e
       escalaDelHcpLeida = false
@@ -349,14 +345,9 @@ export async function resolverHandicapsDelScorer(
       courseDataFullByTee,
     )
   }
-  // Puntuar no es mostrar: en la copa sin sesión el inscrito con cuenta puntúa con el índice de su inscripción, pero
-  // su HCP no se pinta (privacidad 08-oct, igual que la vista pública). Solo se oculta; `hcpMap` no se toca.
-  const ocultosAlMostrar = indiceDeInscripcionPublico
-    ? ronda.ronda_libre_jugadores.filter(handicapOcultoSinSesion).map(j => j.id)
-    : []
-  const hcpAMostrar = crearHcpAMostrar(
-    ronda.ronda_libre_jugadores, displayMap, [...sinIndice, ...ocultosAlMostrar], leerIndices ? 'todos' : new Set(),
-  )
+  // El HCP se pinta para todo visor, como en la vista pública (decisión 28-dic); sin sesión, «no se sabe» solo de
+  // quien tiene el índice en su perfil (`crearHcpAMostrar`).
+  const hcpAMostrar = crearHcpAMostrar(ronda.ronda_libre_jugadores, displayMap, [...sinIndice], leerIndices ? 'todos' : new Set())
   return { hcpMap, displayMap, sinIndice, hcpAMostrar, escalaDelHcpLeida, escalaReintentable }
 }
 

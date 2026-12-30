@@ -90,11 +90,11 @@ function RondaLibrePageContent() {
   const {
     ronda: rondaLive, parMap, siMap, courseHcpMap, courseHcpCompletoMap, hcpAMostrar, sinIndice, equipos,
     loading, notFound, fetchError, role,
-    countdown, timeSinceUpdate, retry, vistaVisor, errorNeto,
+    countdown, timeSinceUpdate, retry, vistaVisor,
   } = live
-  // Regla canónica `vistaPublica`: sin el neto para este visor, en una ronda neto
-  // toda la pantalla se arma en `vistaVisor.modo`/`formato` (clasificación bruta:
-  // tabla, compartir, ganador). La cabecera sigue diciendo la modalidad real.
+  // Regla canónica `vistaPublica`: con el neto público degradado (`soloBruto`, una falla permanente; con o sin
+  // sesión) toda la pantalla se arma en `vistaVisor.modo`/`formato` (clasificación bruta: tabla, compartir, ganador).
+  // La cabecera sigue diciendo la modalidad real.
   const ronda = rondaLive && vistaVisor?.soloBruto
     ? { ...rondaLive, modo_juego: vistaVisor.modo, formato_juego: vistaVisor.formato }
     : rondaLive
@@ -115,7 +115,8 @@ function RondaLibrePageContent() {
   // Timba libre y Skins: el juego se pide una vez (GET /juego) para la pestaña Juego, el resultado y los retiros.
   const timba = useTimbaDeLaRonda(codigo, ronda, currentUserId)
   const guardarHistorial = useGuardarEnMiHistorial({
-    // Sin el neto (anónimo o falla al traerlo) no se ofrece guardar: la tarjeta iría sin handicaps.
+    // Guardar es del visor con sesión confirmada por /hcp (`vistaVisor` null; fuera de la Timba los handicaps son los
+    // de /live); si no (sin cuenta, /hcp caído o neto degradado), no se ofrece: la tarjeta necesita los handicaps.
     ronda: vistaVisor ? null : rondaLive, isFinished: esRondaCerrada(rondaLive?.estado), currentUserId, parMap, siMap,
     courseHcpMap, courseHcpCompletoMap, sinIndice, equipos, retiros: timba.retiros,
   })
@@ -401,8 +402,9 @@ function RondaLibrePageContent() {
         )}
         {justFollowed && <NotifConfirmationToast type="spectator" />}
 
-        {/* La Timba no muestra la tabla bruta: sus puntos, también los de /juego/publico, ya vienen en su modalidad. */}
-        {vistaVisor?.soloBruto && !juegoPropio && <AvisoSoloBruto volverA={`/ronda-libre/${codigo}`} error={errorNeto} />}
+        {/* La Timba no muestra la tabla bruta: sus puntos, también los de /juego/publico, ya vienen en su modalidad.
+            El espectador sin cuenta ve el neto (28-dic): en bruto solo queda el neto que no se pudo armar, sin CTA. */}
+        {vistaVisor?.soloBruto && !juegoPropio && <AvisoSoloBruto volverA={`/ronda-libre/${codigo}`} error />}
 
         {ronda.formato_juego === 'match_play' && leaderboard.length === 2 && mr && (
           <MatchPlayCard ronda={ronda} mr={mr} courseHcpMap={courseHcpMap} hcpAMostrar={hcpAMostrar} />
@@ -449,7 +451,8 @@ function RondaLibrePageContent() {
         </>)}
 
         {/* Scramble: el % de ganar es el propio de equipos (GwiScramble, en la tabla; solo con 2 equipos). */}
-        {ronda.formato_juego !== 'match_play' && ronda.formato_juego !== 'scramble' && formatoTieneGWI(ronda.formato_juego) && !isFinished && hayGWIParaMostrar(gwi.jugadores) && (
+        {/* Neto degradado: la tabla va en bruto y el GWI (calculado en el servidor, en neto) contaría otra ronda. */}
+        {ronda.formato_juego !== 'match_play' && ronda.formato_juego !== 'scramble' && formatoTieneGWI(ronda.formato_juego) && !isFinished && !vistaVisor?.soloBruto && hayGWIParaMostrar(gwi.jugadores) && (
           <GwiPanel ronda={ronda} jugadores={gwi.jugadores} results={gwi.results} />
         )}
 

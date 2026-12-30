@@ -82,8 +82,9 @@ describe('crearHcpAMostrar (fuente única del HCP a mostrar)', () => {
   it('invitado (índice no viene del perfil) en sinIndice → SIN_INDICE aunque el visor sea anónimo', () => {
     expect(crearHcpAMostrar(js, { d: 0 }, ['d'], new Set())('d')).toBe(SIN_INDICE)
   })
-  it('inscrito de torneo con cuenta en sinIndice → null para un anónimo; con sesión → SIN_INDICE', () => {
-    expect(crearHcpAMostrar(js, { e: 0 }, ['e'], new Set())('e')).toBeNull()
+  // 28-dic: su número sale de la inscripción, no del perfil; nada oculto que no se sepa: SIN_INDICE para todo visor.
+  it('inscrito de torneo con cuenta en sinIndice → SIN_INDICE, para un anónimo y con sesión', () => {
+    expect(crearHcpAMostrar(js, { e: 0 }, ['e'], new Set())('e')).toBe(SIN_INDICE)
     expect(crearHcpAMostrar(js, { e: 0 }, ['e'], new Set(['e']))('e')).toBe(SIN_INDICE)
   })
   it('invitado de torneo sin índice → SIN_INDICE (su hándicap no está oculto)', () => {
