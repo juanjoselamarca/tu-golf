@@ -31,28 +31,36 @@ export function colorDeTee(nombre: string): string {
   return normalizar(nombre).split('_')[0]
 }
 
-/**
- * ¿El tee es de esta combinación de recorridos? Sólo aplica con exactamente
- * dos recorridos elegidos; con otra cantidad no hay combinación que filtrar y
- * cualquier tee vale.
- */
-export function teeEsDeLosRecorridos(nombre: string, recorridos: string[]): boolean {
-  if (recorridos.length !== 2) return true
-  const n = normalizar(nombre)
-  const corte = n.indexOf('_')
-  if (corte < 0) return false
-  const resto = n.slice(corte + 1)
-  const [a, b] = recorridos.map(normalizar)
-  return resto === `${a}_${b}` || resto === `${b}_${a}`
+/** "azul_norte_este" → ["norte", "este"]; un tee sin recorridos → []. Los recorridos pueden tener espacios, no «_». */
+function recorridosDelTee(nombre: string): string[] {
+  return normalizar(nombre).split('_').slice(1)
 }
 
 /**
- * Tees de la combinación elegida. Si el catálogo no publica tees para ella se
- * devuelven todos: quedarse sin tees visibles dejaría al jugador sin poder
- * elegir desde dónde sale.
+ * ¿El tee es de los recorridos que se juegan? Con dos, sus recorridos son ese mismo par (en cualquier orden). Con uno
+ * (una ronda de 9 en un solo nueve), el tee es de alguna combinación que lo incluye: el catálogo no publica tees de un
+ * nueve suelto. Sin recorridos no hay nada que filtrar y cualquier tee vale.
+ */
+export function teeEsDeLosRecorridos(nombre: string, recorridos: string[]): boolean {
+  if (recorridos.length === 0 || recorridos.length > 2) return true
+  const delTee = recorridosDelTee(nombre)
+  const elegidos = recorridos.map(normalizar)
+  if (elegidos.length === 1) return delTee.includes(elegidos[0])
+  return delTee.length === 2 && elegidos.every(r => delTee.includes(r)) && elegidos[0] !== elegidos[1]
+}
+
+/**
+ * Tees de los recorridos elegidos. Con un solo nueve, uno por color (el primero publicado): «azul_norte_este» y
+ * «azul_norte_sur» son el mismo tee azul de Norte, y mostrar los dos sería un «Azul» repetido. Si el catálogo no
+ * publica tees para la selección se devuelven todos: quedarse sin tees visibles dejaría al jugador sin poder elegir
+ * desde dónde sale.
  */
 export function teesDeLosRecorridos<T extends TeeConNombre>(tees: T[], recorridos: string[]): T[] {
-  const filtrados = tees.filter(t => teeEsDeLosRecorridos(t.nombre, recorridos))
+  let filtrados = tees.filter(t => teeEsDeLosRecorridos(t.nombre, recorridos))
+  if (recorridos.length === 1) {
+    const vistos = new Set<string>()
+    filtrados = filtrados.filter(t => !vistos.has(colorDeTee(t.nombre)) && !!vistos.add(colorDeTee(t.nombre)))
+  }
   return filtrados.length > 0 ? filtrados : tees
 }
 
