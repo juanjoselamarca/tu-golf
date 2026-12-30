@@ -16,7 +16,7 @@ const probar = { name: 'Probar 14 días gratis' }
 
 describe('/planes · «Plan actual»', () => {
   it.each(['pro', 'pro_plus'] as const)('%s: va en Pro y no se le ofrece probarlo', (tier) => {
-    acceso = { tier, allowed: true, loading: false }
+    acceso = { tier, allowed: true, loading: false, signedIn: true }
     render(<PlanesPage />)
     expect(tarjeta('Pro').getByRole('button', actual)).toHaveProperty('disabled', true)
     expect(tarjeta('Gratis').queryByRole('button', actual)).toBeNull()
@@ -27,7 +27,7 @@ describe('/planes · «Plan actual»', () => {
     ['gratis', 'free'],
     ['PRO cancelado (sin acceso)', 'pro'],
   ] as const)('%s: va en Gratis y Pro se puede probar', (_n, tier) => {
-    acceso = { tier, allowed: false, loading: false }
+    acceso = { tier, allowed: false, loading: false, signedIn: true }
     render(<PlanesPage />)
     expect(tarjeta('Gratis').getByRole('button', actual)).toHaveProperty('disabled', true)
     expect(tarjeta('Pro').queryByRole('button', actual)).toBeNull()
@@ -36,10 +36,17 @@ describe('/planes · «Plan actual»', () => {
 
   it.each([
     ['cargando', { tier: null, allowed: false, loading: true }],
-    ['sin poder leer el plan', { tier: null, allowed: false, loading: false, planDesconocido: true }],
+    ['sin poder leer el plan', { tier: null, allowed: false, loading: false, planDesconocido: true, signedIn: true }],
+    ['sin sesión (o sin señal: getUser responde sin usuario)', { tier: 'free' as const, allowed: false, loading: false, signedIn: false }],
   ])('%s: ninguna tarjeta lo afirma', (_n, estado) => {
     acceso = estado
     render(<PlanesPage />)
     expect(screen.queryByRole('button', actual)).toBeNull()
+  })
+
+  it('mientras carga no ofrece probar Pro (podría ser PRO)', () => {
+    acceso = { tier: null, allowed: false, loading: true }
+    render(<PlanesPage />)
+    expect(screen.queryByRole('button', probar)).toBeNull()
   })
 })

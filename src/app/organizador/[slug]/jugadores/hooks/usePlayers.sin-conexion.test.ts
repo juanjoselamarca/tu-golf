@@ -4,19 +4,22 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { renderHook, act } from '@testing-library/react'
 
 const toast = vi.hoisted(() => ({ showError: vi.fn(), showWarning: vi.fn(), showSuccess: vi.fn() }))
+const listar = vi.hoisted(() => vi.fn())
 vi.mock('@/hooks/useToast', () => ({ useToast: () => toast }))
 vi.mock('@/hooks/useConfirmModal', () => ({
   useConfirmModal: () => ({ confirm: vi.fn(), pedirTexto: async () => '', modalProps: {} }),
 }))
 vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
-vi.mock('@/lib/data/tournaments/players', () => ({ deletePlayer: vi.fn(), listInscritosDelPanel: vi.fn(async () => []) }))
+vi.mock('@/lib/data/tournaments/players', () => ({ deletePlayer: vi.fn(), listInscritosDelPanel: listar }))
 vi.mock('@/lib/data/tournaments/groups', () => ({ esErrorGruposFijos: () => false }))
 
 import { usePlayers } from './usePlayers'
 
 beforeEach(() => {
   vi.clearAllMocks()
+  // Al montar no hay nadie; el servidor sí alcanzó a inscribir aunque la respuesta se perdió.
+  listar.mockReset().mockResolvedValueOnce([]).mockResolvedValue([{ id: 'p9' }])
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')))
 })
 const montar = () => renderHook(() => usePlayers({ tournament: { id: 'T', slug: 's' } as never, categories: [], initialPlayers: [] })).result
@@ -28,6 +31,7 @@ describe('usePlayers · sin conexión', () => {
     await act(() => hook.current.inscribirPlayer({ id: 'u1', name: 'Cata' } as never, null, '', alInscribir))
     expect(toast.showError).toHaveBeenCalledWith('Sin conexión', 'Revisa si Cata ya aparece inscrito antes de reintentar.')
     expect(alInscribir).not.toHaveBeenCalled()
+    expect(hook.current.players).toEqual([{ id: 'p9' }])
     expect(hook.current.loading).toBe(false)
   })
 
@@ -37,12 +41,14 @@ describe('usePlayers · sin conexión', () => {
     await act(() => hook.current.inscribirGuest('Ana', 12, null, '', alInscribir))
     expect(toast.showError).toHaveBeenCalledWith('Sin conexión', 'Revisa si Ana ya aparece inscrito antes de reintentar.')
     expect(alInscribir).not.toHaveBeenCalled()
+    expect(hook.current.players).toEqual([{ id: 'p9' }])
   })
 
   it('descalificar: avisa y no dice que quedó hecho', async () => {
     const hook = montar()
     await act(() => hook.current.disqualifyPlayer('p1'))
-    expect(toast.showError).toHaveBeenCalledWith('Error', 'No se pudo descalificar al jugador. Revisa tu conexión.')
+    expect(toast.showError).toHaveBeenCalledWith('Sin conexión', 'Revisa el estado de este jugador antes de reintentar.')
+    expect(listar).toHaveBeenCalledTimes(2)
     expect(toast.showSuccess).not.toHaveBeenCalled()
   })
 })

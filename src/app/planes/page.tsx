@@ -96,12 +96,14 @@ function PlanActual() {
 
 /**
  * Qué tarjeta lleva «Plan actual»: la del plan REAL. Antes estaba fija en Gratis, también para quien ya era PRO.
- * `null` = cargando o no se pudo leer: ninguna tarjeta lo afirma. Un plan pago cancelado o en pausa no da acceso
- * (`allowed`), así que cuenta como Gratis.
+ * `null` = no se sabe (sin sesión, o sin señal: `getUser` sin red responde «sin usuario»): ninguna tarjeta lo afirma.
+ * Con el paywall prendido, un plan pago cancelado o en pausa no da acceso y cuenta como Gratis; con el paywall
+ * apagado `allowed` es siempre `true` y cuenta como pago.
  */
-function usePlanActual(): 'gratis' | 'pago' | null {
-  const { tier, allowed } = useEntitlement('coach-plan')
-  if (tier === null) return null
+function usePlanActual(): 'cargando' | 'gratis' | 'pago' | null {
+  const { tier, allowed, loading, signedIn } = useEntitlement('coach-plan')
+  if (loading) return 'cargando'
+  if (tier === null || !signedIn) return null
   return esPlanPago(tier) && allowed ? 'pago' : 'gratis'
 }
 
@@ -339,6 +341,8 @@ export default function PlanesPage() {
           </ul>
 
           {plan === 'gratis' && <PlanActual />}
+          {/* Mientras carga se reserva el alto del botón: la sección Pro no salta. */}
+          {plan === 'cargando' && <div style={{ height: 48, marginTop: 24 }} />}
         </section>
 
         {/* ── Hairline separator ── */}
@@ -448,7 +452,7 @@ export default function PlanesPage() {
           </ul>
 
           {plan === 'pago' ? <PlanActual /> : (
-            <>
+            <div style={{ visibility: plan === 'cargando' ? 'hidden' : 'visible' }}>
               <button
                 onClick={() => addToast({ type: 'info', title: 'Próximamente', message: 'Estamos preparando el sistema de pagos. Te avisaremos cuando esté listo.' })}
                 style={{
@@ -480,7 +484,7 @@ export default function PlanesPage() {
               >
                 Sin tarjeta · cancelas cuando quieras
               </p>
-            </>
+            </div>
           )}
         </section>
 

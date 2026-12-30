@@ -86,7 +86,7 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
 
   /**
    * Pide el alta de UN jugador. `null` = se cortó la conexión, ya avisado: sin respuesta no se sabe si el servidor lo
-   * inscribió, así que el aviso manda a mirar la lista antes de repetir (antes el botón se soltaba sin decir nada).
+   * inscribió, así que quien llama relee la lista y el aviso manda a mirarla antes de repetir (antes el botón se soltaba sin decir nada).
    */
   const pedirAlta = async (alta: Record<string, unknown>, nombre: string): Promise<Response | null> => {
     try {
@@ -117,7 +117,7 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
 
     try {
       const res = await pedirAlta({ mode: 'registered', userId: selectedProfile.id, categoryId: catId, teeId: teeId ?? undefined }, selectedProfile.name)
-      if (!res) return
+      if (!res) { await fetchPlayers(); return }
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
         showEnrollError(data?.error, data?.message, 'Jugador')
@@ -158,7 +158,7 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
 
     try {
       const res = await pedirAlta({ mode: 'guest', guestName: name, handicapIndex, categoryId: catId, teeId: teeId ?? undefined }, name)
-      if (!res) return
+      if (!res) { await fetchPlayers(); return }
       const data = await res.json().catch(() => ({}))
       if (!res.ok) {
         showEnrollError(data?.error, data?.message, 'Invitado')
@@ -263,7 +263,9 @@ export function usePlayers({ tournament, categories, initialPlayers }: UsePlayer
       })
     } catch (err) {
       void captureError(err, { context: 'organizador-jugadores.descalificar', level: 'error', meta: { playerId } })
-      showError('Error', 'No se pudo descalificar al jugador. Revisa tu conexión.')
+      // Sin respuesta no se sabe si quedó descalificado: se relee la lista en vez de afirmar que no.
+      showError('Sin conexión', `Revisa el estado de ${playerName} antes de reintentar.`)
+      await fetchPlayers()
       return
     }
     const data = (await res.json().catch(() => ({}))) as RespuestaDelRetiro
