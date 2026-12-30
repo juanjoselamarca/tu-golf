@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { useEffect } from 'react'
 import type { ModoJuego } from '@/golf/core/rules'
 import type { CourseTee } from '@/lib/data/ronda-libre-nueva'
 import type { SearchResult } from '../../hooks/usePlayerSearch'
@@ -33,7 +34,8 @@ function Lista({ modo = 'neto', indiceDelCreador = 12.4, hcpVisibleDe = (i: numb
   modo?: ModoJuego; indiceDelCreador?: number; hcpVisibleDe?: (i: number | null | undefined, t: string | null | undefined) => number | null
 }) {
   const form = useFormularioDeRonda()
-  ultimoForm = form
+  // En un efecto, no en el render: el test lee el último estado ya confirmado.
+  useEffect(() => { ultimoForm = form })
   return (
     <ListaDeJugadores
       modo={modo}
