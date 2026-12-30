@@ -33,6 +33,7 @@ import { captureError } from '@/lib/error-tracking'
 import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { MENSAJE_HANDICAP_UN_DECIMAL, tieneUnDecimalComoMaximo } from '@/golf/handicap-index-range'
 import { checkModoAccess } from '@/golf/billing/require-feature'
+import { esColumnaAusente } from '@/lib/data/pg-errors'
 import { filasDeJugadores, jugadorDeRondaSchema, perfilSugerido, verificarPerfilesSugeridos, verificarTeesDeLaRonda } from '@/lib/data/ronda-libre-jugadores-filas'
 import { skinsParaCrearRonda } from '@/lib/data/skins-ronda-nueva'
 import { fichaVigenteParaGuardar } from '@/lib/data/courses'
@@ -394,13 +395,29 @@ export async function POST(req: NextRequest) {
       .insert(filas)
       .select('id, nombre')
 
-    let { data: insertedPlayers, error: playersErr } = await insertarJugadores(playerRows)
+    let filasAInsertar = playerRows
+    let { data: insertedPlayers, error: playersErr } = await insertarJugadores(filasAInsertar)
+
+    // «HCP a mano» (solo esta ronda) en una base sin la migración 20261230120000: la ronda se crea igual, sin la marca
+    // (el HCP a mano queda como el índice de la fila, como antes). Primero esto: el reintento sin la sugerencia
+    // también salta con una columna ausente, y volvería a fallar con estas columnas.
+    const conHcpAMano = filasAInsertar.some(f => 'hcp_a_mano' in f)
+    if (playersErr && conHcpAMano && (esColumnaAusente(playersErr, 'hcp_a_mano') || esColumnaAusente(playersErr, 'indice_propio'))) {
+      void captureError(playersErr, {
+        context: 'ronda-libre.create.hcp-a-mano-insert',
+        userId: user.id,
+        level: 'warning',
+        meta: { rondaId: ronda.id, code: playersErr.code },
+      })
+      filasAInsertar = filasAInsertar.map(({ hcp_a_mano: _hcp, indice_propio: _propio, ...resto }) => resto)
+      ;({ data: insertedPlayers, error: playersErr } = await insertarJugadores(filasAInsertar))
+    }
 
     // La sugerencia nunca impide jugar: si el INSERT (una sola sentencia, nada
     // quedó grabado) falla por la columna `perfil_sugerido_id` — aún no aplicada
     // o deshecha en prod, una cuenta borrada entre la validación y el INSERT, o
     // permisos — se registra y se reintenta UNA vez sin ella.
-    const conSugerencia = playerRows.some(f => 'perfil_sugerido_id' in f)
+    const conSugerencia = filasAInsertar.some(f => 'perfil_sugerido_id' in f)
     let reintentoSinSugerencia = false
     if (playersErr && conSugerencia && CODIGOS_SUGERENCIA_DESCARTABLE.has(playersErr.code ?? '')) {
       void captureError(playersErr, {
@@ -410,7 +427,7 @@ export async function POST(req: NextRequest) {
         meta: { rondaId: ronda.id, code: playersErr.code },
       })
       reintentoSinSugerencia = true
-      const sinSugerencia = playerRows.map(({ perfil_sugerido_id: _descartada, ...resto }) => resto)
+      const sinSugerencia = filasAInsertar.map(({ perfil_sugerido_id: _descartada, ...resto }) => resto)
       ;({ data: insertedPlayers, error: playersErr } = await insertarJugadores(sinSugerencia))
     }
 

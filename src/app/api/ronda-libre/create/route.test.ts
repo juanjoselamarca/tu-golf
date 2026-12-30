@@ -15,6 +15,8 @@ let borradoVacio = false
 let fallaInsertConSugerencia: string | null = null
 /** Código con que falla el INSERT de jugadores cuando NINGUNA fila trae `perfil_sugerido_id` (el reintento). */
 let fallaInsertSinSugerencia: string | null = null
+/** La base todavía sin las columnas del HCP a mano (20261230120000): el INSERT que las nombra falla con PGRST204. */
+let baseSinHcpAMano = false
 /** Ids que "devuelve la base" en el INSERT de jugadores (null = los de cada fila). */
 let idsDevueltos: string[] | null = null
 /** Skins: el UPDATE del congelado (service_role) falla. */
@@ -39,6 +41,9 @@ function builder(tabla: string, admin = false) {
     }
     if (tabla === 'ronda_libre_jugadores' && op === 'insert') {
       const filas = payload as Array<{ nombre: string; id?: string }>
+      if (baseSinHcpAMano && filas.some(f => 'hcp_a_mano' in f || 'indice_propio' in f)) {
+        return { data: null, error: { message: "Could not find the 'hcp_a_mano' column of 'ronda_libre_jugadores' in the schema cache", code: 'PGRST204' } }
+      }
       if (fallaInsertConSugerencia && filas.some(f => 'perfil_sugerido_id' in f)) {
         return { data: null, error: { message: 'columna o FK de perfil_sugerido_id', code: fallaInsertConSugerencia } }
       }
@@ -235,6 +240,7 @@ beforeEach(() => {
   borradoVacio = false
   fallaInsertConSugerencia = null
   fallaInsertSinSugerencia = null
+  baseSinHcpAMano = false
   idsDevueltos = null
   esAdminElCreador = false
   fallaHoyos = false; sinRating = false
@@ -1141,5 +1147,62 @@ describe('POST /api/ronda-libre/create — Skins', () => {
     const res = await POST(req(skins()))
     expect(res.status).toBe(503)
     nadaInsertado()
+  })
+})
+
+describe('POST /api/ronda-libre/create — HCP a mano (vale solo para esta ronda)', () => {
+  type Fila = { nombre: string; handicap: number | null; hcp_a_mano?: number; indice_propio?: number | null; perfil_sugerido_id?: string }
+  const NICO_ID = '33333333-3333-4333-8333-333333333333'
+  const stroke = (jugadores: unknown[]) => payload({ formato_juego: 'stroke_play', equipos: undefined, jugadores })
+  const conHcpAMano = { ...jugador('Pedro'), handicap: 9.3, hcp_a_mano: 11, indice_propio: 15.2 }
+
+  it('se graban el HCP escrito y el índice propio; la fila juega con el índice que da el HCP', async () => {
+    const res = await POST(req(stroke([jugador('Juanjo', CREADOR_ID), conHcpAMano])))
+    expect(res.status).toBe(200)
+    const filas = escrituras('ronda_libre_jugadores')[0].payload as Fila[]
+    expect(filas[1]).toMatchObject({ handicap: 9.3, hcp_a_mano: 11, indice_propio: 15.2 })
+    expect('hcp_a_mano' in filas[0]).toBe(false)
+  })
+
+  it('base sin la migración: se reintenta sin las dos columnas y la ronda se crea igual', async () => {
+    const { captureError } = await import('@/lib/error-tracking')
+    vi.mocked(captureError).mockClear()
+    baseSinHcpAMano = true
+    const res = await POST(req(stroke([jugador('Juanjo', CREADOR_ID), conHcpAMano])))
+    expect(res.status).toBe(200)
+    const inserts = escrituras('ronda_libre_jugadores')
+    expect(inserts).toHaveLength(2)
+    const reintento = inserts[1].payload as Fila[]
+    expect(reintento.every(f => !('hcp_a_mano' in f) && !('indice_propio' in f))).toBe(true)
+    expect(reintento[1].handicap).toBe(9.3)
+    expect(escrituras('rondas_libres', 'delete')).toHaveLength(0)
+    expect(captureError).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'PGRST204' }),
+      expect.objectContaining({ context: 'ronda-libre.create.hcp-a-mano-insert', level: 'warning' }),
+    )
+  })
+
+  it('base sin la migración y con una cuenta sugerida: no se pierde la sugerencia por la columna ausente', async () => {
+    perfilesEnLaBase = [NICO_ID]
+    baseSinHcpAMano = true
+    const nico = { ...jugador('Nico'), perfil_sugerido_id: NICO_ID, handicap: 9.3, hcp_a_mano: 11, indice_propio: 15.2 }
+    const res = await POST(req(stroke([jugador('Juanjo', CREADOR_ID), nico])))
+    expect(res.status).toBe(200)
+    const inserts = escrituras('ronda_libre_jugadores')
+    expect(inserts).toHaveLength(2)
+    expect((inserts[1].payload as Fila[])[1]).toMatchObject({ perfil_sugerido_id: NICO_ID, handicap: 9.3 })
+  })
+
+  it.each([[60], [12.34]])('un índice propio inválido (%s) no impide crear la ronda: se guarda como «no tenía»', async (indice) => {
+    const res = await POST(req(stroke([jugador('Juanjo', CREADOR_ID), { ...conHcpAMano, indice_propio: indice }])))
+    expect(res.status).toBe(200)
+    const filas = escrituras('ronda_libre_jugadores')[0].payload as Fila[]
+    expect(filas[1]).toMatchObject({ handicap: 9.3, hcp_a_mano: 11, indice_propio: null })
+  })
+
+  it('un HCP a mano con decimales no pasa (el HCP es entero)', async () => {
+    const res = await POST(req(stroke([jugador('Juanjo', CREADOR_ID), { ...conHcpAMano, hcp_a_mano: 11.5 }])))
+    expect(res.status).toBe(400)
+    expect(escrituras('ronda_libre_jugadores')).toHaveLength(0)
   })
 })

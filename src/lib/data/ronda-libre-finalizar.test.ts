@@ -477,6 +477,48 @@ describe('guardarTarjetaEnHistorial — Adjusted Gross Score WHS 3.1 (#545)', ()
     expect(ajusteDe(filaInsertada(sb))).toMatchObject({ indice: 12, course_hcp: 13 })
   })
 
+  // «HCP a mano» vale solo para esa ronda: la fila jugó con el índice del HCP escrito (12), pero el tope de SU
+  // historial usa su índice propio y, si no tenía, el de su perfil del día.
+  const filaConHcpAMano = (indicePropio: number | null) => (c: Cadena) =>
+    JSON.stringify(c).includes('hcp_a_mano')
+      ? { data: { handicap: 12, hcp_a_mano: 14, indice_propio: indicePropio } }
+      : {}
+
+  it('con HCP a mano, el tope usa el índice propio del jugador y no el del HCP escrito', async () => {
+    const sb = conCatalogo(30, { ronda_libre_jugadores: filaConHcpAMano(20) })
+    await guardarTarjetaEnHistorial(sb as never, base(conJugador(12), conDesastre))
+    expect(ajusteDe(filaInsertada(sb))).toMatchObject({ indice: 20 })
+  })
+
+  it('con HCP a mano y sin índice propio, el tope usa el de su perfil del día', async () => {
+    const sb = conCatalogo(30, { ronda_libre_jugadores: filaConHcpAMano(null) })
+    await guardarTarjetaEnHistorial(sb as never, base(conJugador(12), conDesastre))
+    expect(ajusteDe(filaInsertada(sb))).toMatchObject({ indice: 30 })
+  })
+
+  it('si leer la marca del HCP a mano lanza, el tope usa el índice de la fila y se reporta', async () => {
+    captureError.mockClear()
+    const sb = conCatalogo(30, {
+      ronda_libre_jugadores: c => { if (JSON.stringify(c).includes('hcp_a_mano')) throw new Error('red caída'); return {} },
+    })
+    const r = await guardarTarjetaEnHistorial(sb as never, base(conJugador(12), conDesastre))
+    expect(r.status).toBe('insertada')
+    expect(ajusteDe(filaInsertada(sb))).toMatchObject({ indice: 12, course_hcp: 13, hoyos_topados: [{ hoyo: 4, gross: 11, tope: 8 }] })
+    expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'ronda-libre.tope-whs.hcp-a-mano' }))
+  })
+
+  it('base sin las columnas del HCP a mano: el índice de la fila, como antes, y sin reportar', async () => {
+    captureError.mockClear()
+    const sb = conCatalogo(30, {
+      ronda_libre_jugadores: c => (JSON.stringify(c).includes('hcp_a_mano')
+        ? { error: { code: '42703', message: 'column ronda_libre_jugadores.hcp_a_mano does not exist' } }
+        : {}),
+    })
+    await guardarTarjetaEnHistorial(sb as never, base(conJugador(12), conDesastre))
+    expect(ajusteDe(filaInsertada(sb))).toMatchObject({ indice: 12, course_hcp: 13 })
+    expect(captureError).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'ronda-libre.tope-whs.hcp-a-mano' }))
+  })
+
   it('sin índice (Regla 3.1a): tope par + 5', async () => {
     const sb = conCatalogo(null)
     await guardarTarjetaEnHistorial(sb as never, base(conJugador(null), conDesastre))
