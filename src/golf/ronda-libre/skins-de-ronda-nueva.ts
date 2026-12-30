@@ -19,7 +19,7 @@ export const TITULO_REVISA_EL_SKINS = 'Revisa el skins'
 
 /** Un skins se anota en un solo celular, como la Timba: sus jugadores quedan fijos al crearlo (la plata va por identidad). */
 export const MENSAJE_SKINS_UN_CELULAR =
-  'Skins se anota en un solo celular: suma a los jugadores y deja «Yo, por todos».'
+  'Skins se anota en un solo celular: suma a los jugadores y anota tú por todos («Yo, por todos»).'
 export const MENSAJE_SKINS_SIN_CANCHA = 'Skins necesita una cancha del catálogo. Elige la cancha de la lista.'
 export const MENSAJE_SKINS_HOYOS = 'Skins se juega en 18 o 9 hoyos.'
 
