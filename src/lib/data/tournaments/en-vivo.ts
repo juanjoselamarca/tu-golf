@@ -141,12 +141,12 @@ export interface TorneoEnVivo {
 }
 
 /**
- * Fila del board (`Player` del motor, ya filtrada por `filaPublica` si corresponde)
- * proyectada a la vista en vivo. Lo que el visor no puede ver ni existe como clave
- * (sin centinelas): `hcp`/`hcpDisplay` null → sin `handicap_index`; sin `netTotal`
- * o `stablefordTotal` → sin `net_total`/`points_total`.
+ * Fila del board (`Player` del motor) proyectada a la vista en vivo. Lo que el visor no puede ver ni existe como clave
+ * (sin centinelas): `hcp`/`hcpDisplay` null → sin `handicap_index`; sin `netTotal` o `stablefordTotal` → sin
+ * `net_total`/`points_total`. `filasEnBruto` (match play neto, `vista.filasSoloBruto`, regla 3-dic): la fila es la del
+ * gross y no lleva neto; el neto del match viaja en el match (el individual con el hándicap completo daría otros golpes).
  */
-function filaEnVivo(p: Player, meta: { categoryId?: string | null; categoryName?: string; groupId?: string | null; followPlayerId?: string }): JugadorEnVivo {
+function filaEnVivo(p: Player, meta: { categoryId?: string | null; categoryName?: string; groupId?: string | null; followPlayerId?: string; filasEnBruto?: boolean }): JugadorEnVivo {
   const hcp = p.hcpDisplay ?? p.hcp
   return {
     id: p.id ?? '',
@@ -157,7 +157,7 @@ function filaEnVivo(p: Player, meta: { categoryId?: string | null; categoryName?
     // Columna "HCP": el índice de INSCRIPCIÓN (`hcpDisplay`), no el de scoring.
     ...(hcp != null ? { handicap_index: hcp } : {}),
     ...(p.sinIndice ? { sin_indice: true as const } : {}),
-    ...(p.netTotal !== undefined ? { net_total: p.netTotal } : {}),
+    ...(p.netTotal !== undefined && !meta.filasEnBruto ? { net_total: p.netTotal } : {}),
     ...(p.stablefordTotal !== undefined ? { points_total: p.stablefordTotal } : {}),
     vs_par: p.total,
     thru: p.holes,
@@ -237,7 +237,11 @@ export async function armarTorneoEnVivo(
     }
     const out = boardPublicoRondaLibre(separadas.enRanking, ctx, vista)
     players = out.players.map((p) =>
-      filaEnVivo(p, { groupId: (p.id && grupoPorRonda.get(rondaDeJugador.get(p.id) ?? '')) || null, followPlayerId: p.id ? playerOfCard.get(p.id) : undefined }))
+      filaEnVivo(p, {
+        groupId: (p.id && grupoPorRonda.get(rondaDeJugador.get(p.id) ?? '')) || null,
+        followPlayerId: p.id ? playerOfCard.get(p.id) : undefined,
+        filasEnBruto: vista.filasSoloBruto,
+      }))
   } else {
     // Legacy: MISMA query y MISMO motor que el board de /torneo.
     const [hcp, rounds, dbPlayers, retirados] = await Promise.all([
