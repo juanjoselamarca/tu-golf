@@ -198,7 +198,7 @@ test.describe('Importar un CSV de verdad', () => {
     expect((await guardadas(id)).map(f => f.diferencial)).toEqual([16.22])
   })
 
-  // Bug de la app (30-dic-2026): `FilaDeHoyos` (TarjetaRevision.tsx) siempre pinta desde el hoyo 1. Un back 9 sale con
+  // Bug de la app, issue #1288: `FilaDeHoyos` (TarjetaRevision.tsx) siempre pinta desde el hoyo 1. Un back 9 sale con
   // nueve «?» y OUT 0 bajo un total de 45, y tocar un «?» agrega un décimo hoyo que deja la ronda sin poder guardarse.
   // La barra de hoyos de la misma tarjeta (`HoleBar`) también lee del 1 al 9 y sale vacía: hay que arreglar las dos.
   // Guardar sin tocar nada sí funciona (primer test). Quitar el fixme al arreglarlo.
