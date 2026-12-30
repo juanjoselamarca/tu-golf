@@ -213,8 +213,9 @@ export async function guardarTarjetaEnHistorial(
 
 /**
  * Adjusted Gross Score de la tarjeta que se guarda (#545). Índice para el tope:
- * el declarado en la tarjeta de la ronda y, si no hay, el del dueño de la fila el
- * día de la ronda (`fetchIndiceParaTope` → `indiceDelDia`). El course handicap del tope
+ * el declarado en la tarjeta de la ronda, salvo un HCP a mano (vale solo para la
+ * ronda: cuenta el índice propio, `indiceDeclaradoFueraDeLaRonda`) y, si no hay,
+ * el del dueño de la fila el día de la ronda (`fetchIndiceParaTope` → `indiceDelDia`). El course handicap del tope
  * sale de los MISMOS ratings que el diferencial (`ratings`). Nunca lanza: si algo
  * falla se reporta y la ronda se guarda con el diferencial sobre el bruto.
  */

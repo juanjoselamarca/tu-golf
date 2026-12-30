@@ -6,7 +6,7 @@
 // («un concepto, una fuente», 26-nov-2026). Sin cambio de conducta.
 
 import { z } from 'zod'
-import { HANDICAP_INDEX_MAX, HANDICAP_INDEX_MIN, MENSAJE_INDICE_FUERA_DE_RANGO } from '@/golf/handicap-index-range'
+import { HANDICAP_INDEX_MAX, HANDICAP_INDEX_MIN, MENSAJE_INDICE_FUERA_DE_RANGO, tieneUnDecimalComoMaximo } from '@/golf/handicap-index-range'
 import { captureError } from '@/lib/error-tracking'
 import { teeHeredadoPara } from '@/golf/courses/tee-solo-damas'
 import { teeAlCrear } from '@/golf/ronda-libre/tee-del-jugador'
@@ -26,9 +26,12 @@ export const jugadorDeRondaSchema = z.object({
   telefono_invitado: z.string().max(30).optional(),
   nombre_invitado: z.string().max(100).optional(),
   // «HCP a mano» (solo esta ronda): el HCP escrito y el índice propio del jugador. Nada del juego los lee (juega con
-  // `handicap`); repetir, las sugerencias y el tope WHS sí (`indiceFueraDeLaRonda`).
+  // `handicap`); repetir, las sugerencias y el tope WHS sí (`indiceFueraDeLaRonda`). El HCP queda acotado por su
+  // índice derivado (`handicap`, validado arriba): uno que no existe con el tee no produce índice y la ronda no se crea.
   hcp_a_mano: z.number().int().nullable().optional(),
-  indice_propio: z.number().min(HANDICAP_INDEX_MIN, MENSAJE_INDICE_FUERA_DE_RANGO).max(HANDICAP_INDEX_MAX, MENSAJE_INDICE_FUERA_DE_RANGO).nullable().optional(),
+  // Dato auxiliar: un índice propio inválido (fuera de rango o con dos decimales) se guarda como «no tenía», nunca
+  // impide crear la ronda (antes del HCP a mano, ese índice no viajaba).
+  indice_propio: z.number().min(HANDICAP_INDEX_MIN).max(HANDICAP_INDEX_MAX).refine(tieneUnDecimalComoMaximo).nullable().optional().catch(null),
 })
 
 export type JugadorDeRonda = z.infer<typeof jugadorDeRondaSchema>

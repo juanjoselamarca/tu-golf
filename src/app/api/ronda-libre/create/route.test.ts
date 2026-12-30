@@ -1193,6 +1193,13 @@ describe('POST /api/ronda-libre/create — HCP a mano (vale solo para esta ronda
     expect((inserts[1].payload as Fila[])[1]).toMatchObject({ perfil_sugerido_id: NICO_ID, handicap: 9.3 })
   })
 
+  it.each([[60], [12.34]])('un índice propio inválido (%s) no impide crear la ronda: se guarda como «no tenía»', async (indice) => {
+    const res = await POST(req(stroke([jugador('Juanjo', CREADOR_ID), { ...conHcpAMano, indice_propio: indice }])))
+    expect(res.status).toBe(200)
+    const filas = escrituras('ronda_libre_jugadores')[0].payload as Fila[]
+    expect(filas[1]).toMatchObject({ handicap: 9.3, hcp_a_mano: 11, indice_propio: null })
+  })
+
   it('un HCP a mano con decimales no pasa (el HCP es entero)', async () => {
     const res = await POST(req(stroke([jugador('Juanjo', CREADOR_ID), { ...conHcpAMano, hcp_a_mano: 11.5 }])))
     expect(res.status).toBe(400)
