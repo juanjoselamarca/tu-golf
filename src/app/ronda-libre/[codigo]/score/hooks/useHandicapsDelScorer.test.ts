@@ -4,7 +4,7 @@ import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { RondaLibre } from '@/types/ronda'
-import { useHandicapsDelScorer } from './useHandicapsDelScorer'
+import { ESPERA_PUBLICOS_AL_ABRIR_MS, useHandicapsDelScorer } from './useHandicapsDelScorer'
 
 const m = vi.hoisted(() => ({
   local: vi.fn(),
@@ -52,7 +52,8 @@ describe('useHandicapsDelScorer', () => {
   })
 
   it('sin sesión con índice de perfil: puntúa con lo de `/live` y no queda en bruto (el espectador ve todo)', async () => {
-    m.local.mockResolvedValue(local(0))
+    // Aunque la escala local no se haya leído: con lo de `/live` no hay nada que releer.
+    m.local.mockResolvedValue(local(0, { escalaDelHcpLeida: false, escalaReintentable: true }))
     m.publicos.mockResolvedValue(publicos)
     const { result } = renderHook(() => useHandicapsDelScorer())
     await act(() => result.current.cargar(supabase, ronda(), 72, false))
@@ -103,6 +104,61 @@ describe('useHandicapsDelScorer', () => {
     expect(result.current.netoNoDisponible).toBe(false)
     expect(result.current.playerHcp).toEqual({})
     expect(m.relecturas).toHaveLength(0)
+  })
+
+  it('cancelada con una relectura de `/live` en vuelo: lo que llega después no se aplica', async () => {
+    m.local.mockResolvedValue(local(0))
+    m.publicos.mockResolvedValueOnce(null)
+    const { result } = renderHook(() => useHandicapsDelScorer())
+    await act(() => result.current.cargar(supabase, ronda(), 72, false))
+    let soltar: (v: unknown) => void = () => {}
+    m.publicos.mockReturnValueOnce(new Promise(res => { soltar = res }))
+    let lectura: Promise<boolean> = Promise.resolve(true)
+    act(() => { lectura = m.relecturas[0]() })
+    act(() => result.current.cancelar())
+    await act(async () => { soltar(publicos); await lectura })
+    expect(result.current.netoNoDisponible).toBe(true)
+    expect(result.current.playerHcp).toEqual({ p1: 0 })
+  })
+
+  it('`/live` lento al abrir: pasada la espera abre en bruto, y el neto entra cuando llega (sin relecturas)', async () => {
+    vi.useFakeTimers()
+    try {
+      m.local.mockResolvedValue(local(0))
+      let soltar: (v: unknown) => void = () => {}
+      m.publicos.mockReturnValue(new Promise(res => { soltar = res }))
+      const { result } = renderHook(() => useHandicapsDelScorer())
+      let carga: Promise<void> = Promise.resolve()
+      act(() => { carga = result.current.cargar(supabase, ronda(), 72, false) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(ESPERA_PUBLICOS_AL_ABRIR_MS); await carga })
+      expect(result.current.netoNoDisponible).toBe(true)
+      expect(result.current.playerHcp).toEqual({ p1: 0 })
+      await act(async () => { soltar(publicos); await vi.advanceTimersByTimeAsync(0) })
+      expect(result.current.netoNoDisponible).toBe(false)
+      expect(result.current.playerHcp).toEqual({ p1: 9 })
+      expect(m.relecturas).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('`/live` lento y la carga anulada antes de que llegue: no se aplica ni arma relecturas', async () => {
+    vi.useFakeTimers()
+    try {
+      m.local.mockResolvedValue(local(0))
+      let soltar: (v: unknown) => void = () => {}
+      m.publicos.mockReturnValue(new Promise(res => { soltar = res }))
+      const { result } = renderHook(() => useHandicapsDelScorer())
+      let carga: Promise<void> = Promise.resolve()
+      act(() => { carga = result.current.cargar(supabase, ronda(), 72, false) })
+      await act(async () => { await vi.advanceTimersByTimeAsync(ESPERA_PUBLICOS_AL_ABRIR_MS); await carga })
+      act(() => result.current.cancelar())
+      await act(async () => { soltar(null); await vi.advanceTimersByTimeAsync(0) })
+      expect(m.relecturas).toHaveLength(0)
+      expect(result.current.playerHcp).toEqual({ p1: 0 })
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('la relectura de la escala del HCP visible no pisa el HCP que llegó de `/live`', async () => {

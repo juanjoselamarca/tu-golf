@@ -370,21 +370,42 @@ export async function resolverHandicapsDelScorer(
  */
 export type HandicapsPublicosDelScorer = { hcpMap: Record<string, number>; hcpAMostrar: HcpAMostrar } | null
 
+/** Lo que entra al hándicap que puntúa (`courseHandicapsDeRonda`), de la ronda y de cada fila. */
+type InsumosDelHandicap = Pick<RondaLibre, 'course_id' | 'tees' | 'holes' | 'hoyo_inicio' | 'recorridos' | 'hcp_pct' | 'modo_juego' | 'formato_juego'> & {
+  ronda_libre_jugadores: ReadonlyArray<Pick<RondaLibre['ronda_libre_jugadores'][number], 'id' | 'user_id' | 'handicap' | 'handicap_de_inscripcion' | 'tees'>>
+}
+
+/** Huella de los insumos del hándicap: mismos jugadores (en cualquier orden) con los mismos datos. */
+function huellaDelHandicap(r: InsumosDelHandicap): string {
+  const filas = [...r.ronda_libre_jugadores]
+    .map(j => [j.id, j.user_id ?? null, j.handicap ?? null, !!j.handicap_de_inscripcion, j.tees ?? null])
+    .sort((x, y) => String(x[0]).localeCompare(String(y[0])))
+  return JSON.stringify([r.course_id ?? null, r.tees ?? null, r.holes, r.hoyo_inicio ?? null, r.recorridos ?? null,
+    r.hcp_pct ?? null, r.modo_juego ?? null, r.formato_juego ?? null, filas])
+}
+
+/** ¿La respuesta pública se armó con los mismos insumos del hándicap que la ronda que leyó este teléfono? */
+export function mismosInsumosDelHandicap(local: InsumosDelHandicap, publica: InsumosDelHandicap): boolean {
+  return huellaDelHandicap(local) === huellaDelHandicap(publica)
+}
+
 /**
  * Scorer SIN sesión de una ronda neto con jugadores cuyo índice vive en su perfil (`faltaIndiceDePerfil`): este
  * teléfono no puede leer `profiles`, pero la respuesta pública `/live` sí lo leyó en el servidor (`indicesDePerfil`,
  * decisión 28-dic: el espectador ve todo). De ella se toman los derivados (lo que puntúa, el HCP de la columna y quién
  * no tiene índice), nunca el índice; así el scorer anota el mismo neto que ve cualquier visor.
  * Sin neto en la respuesta (`vista.soloBruto`: el servidor no lo pudo armar, o una respuesta de un deploy anterior aún
- * en el CDN) o sin uno de los jugadores de la tarjeta (CDN con una versión de hace segundos): `null`, nunca 0 golpes.
+ * en el CDN): `null`, nunca 0 golpes. Tampoco se toma una respuesta armada con otros insumos que la ronda que este
+ * teléfono acaba de leer (`mismosInsumosDelHandicap`): el CDN la guarda hasta ~40 s y el creador pudo corregir un
+ * hándicap, un tee o el % en el tee del 1; el scorer la relee hasta que coincida (Fable PR2 P1).
  */
 export async function handicapsPublicosDelScorer(
-  ronda: Pick<RondaLibre, 'codigo' | 'modo_juego' | 'formato_juego' | 'ronda_libre_jugadores'>,
+  ronda: InsumosDelHandicap & Pick<RondaLibre, 'codigo' | 'modo_juego' | 'formato_juego' | 'ronda_libre_jugadores'>,
   cargar: typeof loadRondaLibre = loadRondaLibre,
 ): Promise<HandicapsPublicosDelScorer> {
   const res = await cargar(ronda.codigo)
   if (res.status !== 'ok' || res.vista?.soloBruto) return null
-  if (ronda.ronda_libre_jugadores.some(j => res.courseHcpMap[j.id] == null)) return null
+  if (!mismosInsumosDelHandicap(ronda, res.ronda)) return null
   return {
     hcpMap: hcpQuePuntuaEnElScorer(ronda, res.courseHcpMap, new Set(res.sinIndice)),
     // `/live` leyó el perfil de todos: quien sigue en `sinIndice` no tiene índice.

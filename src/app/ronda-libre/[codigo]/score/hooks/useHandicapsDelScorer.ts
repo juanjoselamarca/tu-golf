@@ -29,6 +29,13 @@ import { createClient } from '@/lib/supabase'
 /** Antes de cargar no hay HCP que mostrar. */
 const sinHcpAMostrar: HcpAMostrar = () => null
 
+/**
+ * Cuánto más espera la apertura del scorer a la respuesta pública una vez lista la lectura local. Con mala señal `/live`
+ * puede tardar su plazo entero (8 s): pasado esto abre en bruto con aviso y el neto entra cuando llegue.
+ */
+export const ESPERA_PUBLICOS_AL_ABRIR_MS = 2_500
+const PENDIENTE = Symbol('pendiente')
+
 export interface HandicapsDelScorerEstado {
   /** Course handicap con que PUNTÚA cada jugador. */
   playerHcp: Record<string, number>
@@ -95,18 +102,34 @@ export function useHandicapsDelScorer(): HandicapsDelScorerEstado {
       return true
     }
 
+    /** Una lectura de `/live`: true si hay que volver a intentarlo. Lo que llega de una carga anulada no se aplica. */
+    const tomarPublicos = async (): Promise<boolean> => {
+      const pub = await handicapsPublicosDelScorer(r)
+      return vigente() && !aplicarPublicos(pub)
+    }
+
     // En paralelo: la lectura pública no suma su plazo al de abrir el scorer.
     const publicosP = faltaIndice ? handicapsPublicosDelScorer(r) : null
     const h = await resolverHandicapsDelScorer(supabase, r, finalParTotal, leerIndices(supabase))
     if (!vigente()) return
-    if (publicosP && aplicarPublicos(await publicosP)) return
+    let espera: ReturnType<typeof setTimeout> | undefined
+    const temprano = publicosP
+      ? await Promise.race([publicosP, new Promise<typeof PENDIENTE>(res => { espera = setTimeout(() => res(PENDIENTE), ESPERA_PUBLICOS_AL_ABRIR_MS) })])
+      : null
+    clearTimeout(espera)
     if (!vigente()) return
+    if (temprano !== PENDIENTE && aplicarPublicos(temprano)) return
 
     // Lo de este teléfono: el neto completo con sesión, o el bruto con aviso mientras no lleguen los de `/live`.
     setNetoNoDisponible(faltaIndice)
     setPlayerHcp(h.hcpMap)
     setHcpAMostrar(() => h.hcpAMostrar)
-    if (faltaIndice) armar(async () => vigente() && !aplicarPublicos(await handicapsPublicosDelScorer(r)) && vigente())
+    if (publicosP && temprano === PENDIENTE) {
+      // La primera lectura sigue en vuelo: se aplica al llegar; si no trae el neto, empiezan las relecturas.
+      void publicosP.then(pub => { if (vigente() && !aplicarPublicos(pub)) armar(tomarPublicos) })
+    } else if (faltaIndice) {
+      armar(tomarPublicos)
+    }
 
     // Copa de 9 hoyos sin poder leer la escala del HCP visible (`escalaDelHcpLeida`): el scorer ya abrió con la de 18;
     // solo el HCP a mostrar se relee, sin volver a cargar la tarjeta (no toca golpes, hoyo ni jugador elegido). Solo si

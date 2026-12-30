@@ -160,6 +160,8 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
       setHoleDataMap(hoyos.holeDataMap)
 
       // Con qué puntúa y qué HCP se muestra de cada jugador (sin sesión, desde la respuesta pública).
+      // Una carga anulada (desmontaje, reintento, otro jugador) no toca la vigente: `cargar` anula la anterior.
+      if (!vigente) return
       await cargarHandicaps(supabase, r, hoyos.finalParTotal, !!authUser)
       if (!vigente) return // se desmontó durante la carga
 
