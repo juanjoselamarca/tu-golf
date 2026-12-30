@@ -80,6 +80,7 @@ export default defineConfig({
         'score-grupo-sin-senal-recarga.spec.ts',
         'historial-data-integrity.spec.ts',
         'import-csv-flow.spec.ts',
+        'import-csv-de-verdad.spec.ts',
         'coach-deep.spec.ts',
         'coach-codigo-de-acceso.spec.ts',
         'coach-progreso-datos.spec.ts',
