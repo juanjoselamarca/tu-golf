@@ -52,8 +52,7 @@ import {
   computeStats,
   computeTournamentResults,
   computeTeamTournamentResults,
-  buildTeamPodium,
-  podioIndividual,
+  podioDelTorneo,
   type CourseHole,
   type TourneyStats,
   type TournamentLeaderboardContext,
@@ -83,7 +82,7 @@ import { TournamentWithdrawnList } from './components/TournamentWithdrawnList'
 import { TournamentEmptyState } from './components/TournamentEmptyState'
 import { DuplicateTournamentButton } from './components/DuplicateTournamentButton'
 import { ResultsShareCard } from './components/ResultsShareCard'
-import type { PodiumEntry, TournamentResultados, WithdrawnEntry } from './types'
+import type { TournamentResultados, WithdrawnEntry } from './types'
 import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
 import { parDeLaRondaDelTorneo } from '@/golf/core/course-handicap'
 import { Suspense } from 'react'
@@ -349,14 +348,8 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
   // Fuente única para el podio (top 3), el texto de WhatsApp y la imagen (top 5).
   // El lugar sale de la misma clave de empate que la tabla: T1 y T1 si el countback
   // no los separó; la medalla va por el número del lugar.
-  const podio = (limite: number): PodiumEntry[] => {
-    if (leaderboardDeEquipos && hayEquipos) {
-      // Formato de equipos: podio de equipos (vacío si todos quedaron al pie), nunca individual.
-      return buildTeamPodium(orderedTeams, teamMemberNames, vista.modo, formatoJuego, limite)
-        .map((t) => ({ pos: t.pos, etiqueta: t.etiqueta, name: t.name, score: t.score }))
-    }
-    return podioIndividual(players, limite, rankingPorPuntos)
-  }
+  const equiposDelPodio = leaderboardDeEquipos && hayEquipos ? { ordenados: orderedTeams, memberNames: teamMemberNames } : null
+  const podio = (limite: number) => podioDelTorneo({ equipos: equiposDelPodio, modo: vista.modo, formato: formatoJuego, players, rankingPorPuntos }, limite)
   const podiumEntries = piezas.podio ? podio(3) : []
 
   // Un inscrito con tarjeta vacía no es un resultado: un vencido ("Sin iniciar") o un finalizado sin un
