@@ -11,12 +11,14 @@ import type { ModoJuego, FormatoJuego } from '@/golf/core/rules'
 type Res = { data: unknown; error: unknown }
 const consultasAnon: string[] = []
 let tablas: Record<string, unknown> = {}
+/** Tabla → error de PostgREST con que responde (una lectura caída). */
+let errores: Record<string, { code: string; message: string }> = {}
 
 function fake() {
   return {
     from(tabla: string) {
       consultasAnon.push(tabla)
-      const res = (): Res => ({ data: tablas[tabla] ?? null, error: null })
+      const res = (): Res => (errores[tabla] ? { data: null, error: errores[tabla] } : { data: tablas[tabla] ?? null, error: null })
       const b: unknown = new Proxy({}, {
         get(_t, k) {
           if (k === 'then') return (ok: (r: Res) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve(res()).then(ok, ko)
@@ -118,7 +120,35 @@ function clavesCrudas(raiz: unknown): string[] {
 beforeEach(() => {
   vi.clearAllMocks()
   consultasAnon.length = 0
+  errores = {}
 })
+
+type Tablero = Awaited<ReturnType<typeof pedir>>
+/**
+ * Lo que el tablero tiene que traer en cada formato y modo: sin esto la igualdad /live == /neto pasaría también con
+ * dos tableros vacíos o los dos en bruto (los arma la misma función sobre el mismo fake).
+ */
+function esperarTableroCompleto(t: Tablero, formato: FormatoJuego, modo: ModoJuego) {
+  const teams = (t.teams ?? []) as Array<Record<string, unknown>>
+  if (formato === 'scramble' || formato === 'foursome' || formato === 'best_ball') {
+    expect(teams.length, 'la tabla de equipos viaja').toBeGreaterThan(0)
+    if (modo === 'neto') expect(teams[0].modo, 'el equipo en neto').toBe('neto')
+    return
+  }
+  if (formato === 'match_play') {
+    const copa = t.copa as { matches?: unknown[] } | undefined
+    expect(copa, 'la copa viaja').toBeDefined()
+    expect(copa!.matches?.length, 'con sus matches').toBeGreaterThan(0)
+    // Match play neto: las filas individuales en gross (regla 3-dic); el neto viaja en el match.
+    if (modo === 'neto') for (const p of t.players) expect(p.net_total, `${String(p.name)} sin neto en la fila`).toBeUndefined()
+    return
+  }
+  expect(t.players.length).toBeGreaterThan(0)
+  if (modo === 'neto') for (const p of t.players) {
+    if (formato === 'stableford') expect(typeof p.points_total, `${String(p.name)} con puntos`).toBe('number')
+    else expect(typeof p.net_total, `${String(p.name)} con neto`).toBe('number')
+  }
+}
 
 describe('torneo: el espectador sin cuenta ve lo mismo que un visor con sesión que no juega', () => {
   for (const formato of FORMATOS) for (const modo of MODOS) for (const largo of LARGOS) {
@@ -130,11 +160,29 @@ describe('torneo: el espectador sin cuenta ve lo mismo que un visor con sesión 
       expect(leeSesion).toHaveBeenCalled()
 
       expect(anonimo).toEqual(conSesion)
+      esperarTableroCompleto(anonimo, formato, modo)
       expect(anonimo.tournament.vista).toEqual(vistaPublica({ visorConSesion: true, caminoRondaLibre: true, modoJuego: modo, formatoJuego: formato }))
       expect(anonimo.tournament.modo).toBe(modo)
       expect(clavesCrudas(anonimo)).toEqual([])
+      // Por valor, no solo por clave: el índice del perfil de Ana (con decimal, nunca un HCP mostrado) no viaja.
+      expect(JSON.stringify(anonimo)).not.toContain(String(INDICE_DE_PERFIL))
       expect(captureError, 'el tablero se armó entero, sin degradar').not.toHaveBeenCalled()
       expect(consultasAnon, 'ninguna lectura de profiles con el cliente anónimo').not.toContain('profiles')
+    })
+  }
+
+  // Fable (30-dic): una lectura degradada nunca sale cacheable. Sin ratings el CH caería a round(índice); sin hoyos, a
+  // par 4 y SI = número; sin tarjetas, un tablero vacío. Todo eso quedaría ~40 s en el CDN y saldría por push.
+  const LECTURAS = { ratings: 'course_tees', hoyos: 'course_holes', tarjetas: 'ronda_libre_jugadores' } as const
+  for (const [lectura, tabla] of Object.entries(LECTURAS)) for (const formato of ['stroke_play', 'best_ball', 'match_play'] as const) {
+    it(`${formato} neto con ${lectura} caídos: /live responde 503 sin caché, nunca un 200 cacheable`, async () => {
+      armarTorneo(formato, 'neto', 18)
+      errores = { [tabla]: { code: '57014', message: 'canceling statement due to statement timeout' } }
+      const res = await getLive(new Request('http://localhost/api/torneo/copa-qa/live'), { params: Promise.resolve({ slug: 'copa-qa' }) })
+      expect(res.status).toBe(503)
+      expect(res.headers.get('Cache-Control')).toBe('private, no-store')
+      expect(consultasAnon, 'la lectura caída se pidió').toContain(tabla)
+      expect(captureError).toHaveBeenCalled()
     })
   }
 
@@ -144,5 +192,7 @@ describe('torneo: el espectador sin cuenta ve lo mismo que un visor con sesión 
     const ana = anonimo.players.find((p) => p.name === 'Ana')!
     expect(typeof ana.handicap_index).toBe('number')
     expect(typeof ana.net_total).toBe('number')
+    // El índice crudo entra al cálculo (el control del chequeo por valor): el HCP mostrado es otro número.
+    expect(ana.handicap_index).not.toBe(INDICE_DE_PERFIL)
   })
 })
