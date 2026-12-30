@@ -380,6 +380,15 @@ describe('resolverCourseData — multi-recorrido: el rating de cada loop se norm
   }
   const FICHA_GREEN = { nombre: 'green', rating: 70.2, slope: 117, front_course_rating: null, front_slope_rating: null, back_course_rating: null, back_slope_rating: null }
 
+  it('un 9 en UN nueve sin rating ni tee propio no cae a la ficha del padre (su ida es la de otro nueve): sin rating', async () => {
+    const sinRating = { id: 'b', loop_nombre: 'Blanca', course_rating: null, slope_rating: null, par_total: 36 }
+    const supa = mockLoopsYFicha([], { ...FICHA_GREEN, nombre: 'azul_azul_blanca', front_course_rating: 35.1, front_slope_rating: 118 })
+    // El mock de `courses` entrega la ficha; para el paso 0, los hijos se piden con `.in`: se fija la lista.
+    const original = supa.from.bind(supa)
+    const conHijo = { from: (t: string) => (t === 'courses' ? { ...original(t), select: () => ({ eq: () => ({ in: async () => ({ data: [sinRating], error: null }) }) }) } : original(t)) }
+    expect(await resolverCourseData(conHijo as unknown as SupabaseClient, 'rocas-padre', 'azul_azul_blanca', 9, 36, ['Blanca'])).toBeNull()
+  })
+
   it('un loop con las dos filas y el otro sin ninguna: no suma dos tees del mismo loop, cae a la ficha', async () => {
     const tees = [fila('a', 'green-damas', 140), fila('a', 'green', 120)]
     const cd = await resolverCourseData(mockLoopsYFicha(tees, FICHA_GREEN), 'rocas-padre', 'green', 18, 72, ['Azul', 'Blanca'])

@@ -74,7 +74,10 @@ export const SIN_TEE_ELEGIDO = ''
  * Tee a dejar elegido cuando cambian los tees disponibles (otra cancha u otra
  * combinación de recorridos). En orden:
  *   1. el tee actual, si sigue disponible — nunca se pisa una elección válida;
- *   2. el mismo color en la nueva combinación — quien sale de azules sigue en azules;
+ *   2. el mismo color en la nueva combinación — quien sale de azules sigue en azules. Con un solo nueve los tees de un
+ *      color son el MISMO tee (en un 9 en Roja, «azul_roja_blanca» y «azul_roja_azul» son los azules de Roja) y la
+ *      lista muestra uno: el actual pasa a ese, el que se ve marcado. Conservar el otro nombre dejaría la ronda con un
+ *      tee que no está en la lista, sin ninguna opción marcada;
  *   3. blanco; 4. el primero publicado.
  * Devuelve `null` si no hay tees (la cancha no publica ninguno): el caller
  * conserva lo que tenía.

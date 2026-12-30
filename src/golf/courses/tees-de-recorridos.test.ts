@@ -62,6 +62,13 @@ describe('teesDeLosRecorridos', () => {
     expect(teeSugerido(ROCAS, ['Blanca'], 'azul_roja_azul', 'M')).toBe('azul_azul_blanca')
   })
 
+  it('con un solo nueve, un tee del mismo color pasa al que muestra la lista (es el mismo tee de ese nueve)', () => {
+    const roja = teesDeLosRecorridos(ROCAS, ['Roja']).map(t => t.nombre)
+    const sugerido = teeSugerido(ROCAS, ['Roja'], 'azul_roja_blanca', 'M')
+    expect(sugerido).toBe('azul_roja_azul')
+    expect(roja).toContain(sugerido)
+  })
+
   it('si la combinación no tiene tees publicados devuelve todos', () => {
     expect(teesDeLosRecorridos(ROCAS, ['Roja', 'Verde'])).toHaveLength(ROCAS.length)
   })

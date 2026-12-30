@@ -706,6 +706,11 @@ export async function resolverCourseData(
       }
       // Si data insuficiente en children → caer al flujo single-course.
     }
+    // Un 9 en UN nueve no cae a la ficha del padre: su tee es de una combinación («azul_azul_blanca» para jugar
+    // Blanca) y su mitad de ida sería la de OTRO nueve (el rating de Azul), o la mitad del CR de 18. Sin el rating de
+    // ese nueve no hay número correcto: sin rating, y el neto pide jugar en Gross. Hoy (30-dic-2026) las tres canchas
+    // de recorridos de prod tienen el rating de cada nueve y nunca llegan acá.
+    if (recorridos.length === 1 && holes <= 9) return null
   }
 
   // La fila de `courses` se lee ANTES de decidir nada: su `par_total` es la
