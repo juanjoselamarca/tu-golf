@@ -4,7 +4,7 @@
 // dos salen de `etiquetaDelResultadoDeEquipos`.
 import { describe, it, expect } from 'vitest'
 import {
-  encabezadoDeRondaLibre, nombreDeRondaLibre, partirEnDosLineas, rotuloDeFila, scoreDelTextoParaCompartir, tamanoQueCabe, tarjetaDeEquipos,
+  encabezadoDeRondaLibre, nombreDeRondaLibre, partirEnDosLineas, rotuloDeFila, tamanoQueCabe, tarjetaDeEquipos,
   type LeaderboardShareData,
 } from './share-card'
 
@@ -13,6 +13,7 @@ const base = (teams: LeaderboardShareData['teams']): LeaderboardShareData => ({
   courseName: 'Los Leones',
   fecha: '9 nov 2026',
   rondaCodigo: 'R4794T',
+  texto: '',
   isFinished: true,
   totalHoles: 18,
   formato_juego: 'scramble',
@@ -99,21 +100,15 @@ describe('encabezadoDeRondaLibre — individual', () => {
   })
 })
 
-describe('scoreDelTextoParaCompartir', () => {
-  const base = {
-    tipo: 'ronda_libre' as const, ganador: 'A', esEmpate: false, courseName: 'C', fecha: '', jugadores: [],
-    scoreGross: 37, scoreDiff: 5, formato_juego: 'scramble',
-  }
-  it('sin empate dice el bruto y el vs par', () => {
-    expect(scoreDelTextoParaCompartir(base as never)).toBe('37 (+5)')
-  })
-  it('con empate dice el vs par, igual que la imagen: los brutos de los empatados pueden diferir', () => {
-    expect(scoreDelTextoParaCompartir({ ...base, esEmpate: true } as never)).toBe('+5 sobre el par')
-    expect(scoreDelTextoParaCompartir({ ...base, esEmpate: true, scoreDiff: 0 } as never)).toBe('en el par')
-    expect(scoreDelTextoParaCompartir({ ...base, esEmpate: true, scoreDiff: -2 } as never)).toBe('-2 bajo el par')
-  })
-  it('stableford dice puntos, con o sin empate', () => {
-    expect(scoreDelTextoParaCompartir({ ...base, esEmpate: true, formato_juego: 'stableford', scoreGross: 36 } as never)).toBe('36 pts')
+describe('encabezadoDeRondaLibre — ronda en juego: nadie ganó todavía', () => {
+  it.each([
+    [{ esEmpate: false }, 'LÍDER DE LA RONDA'],
+    [{ esEmpate: true }, 'EMPATE EN EL PRIMER LUGAR'],
+    [{ esEmpate: false, teamNombre: 'Uno' }, 'EQUIPO LÍDER'],
+    [{ esEmpate: false, formato_juego: 'match_play' }, 'MATCH EN JUEGO'],
+    [{ esEmpate: false, teamNombre: 'Uno', contraElPar: true }, 'CONTRA EL PAR'],
+  ])('%o → %s', (datos, titulo) => {
+    expect(encabezadoDeRondaLibre({ ...datos, enCurso: true }).titulo).toBe(titulo)
   })
 })
 
@@ -163,7 +158,6 @@ describe('tarjetaDeEquipos — equipo de club sin hándicap en neto', () => {
     expect(tarjeta.ranking!.map(f => rotuloDeFila(f, tarjeta.scoreEsNeto))).toEqual([' gross', ' neto'])
     // Fable P2-2: el número es el gross y se rotula así (antes «70 (-2)» dentro de una ronda «Scramble Neto»).
     expect(tarjeta.scoreEsGrossSinHandicap).toBe(true)
-    expect(scoreDelTextoParaCompartir(tarjeta)).toBe('-2 gross sin HCP')
     // Fable P2-1: a un equipo le falta el hándicap → nadie gana en neto (sin trofeo).
     expect(tarjeta.sinGanadorNeto).toBe(true)
     expect(encabezadoDeRondaLibre(tarjeta)).toEqual({ emoji: '⛳', titulo: 'SIN GANADOR NETO' })

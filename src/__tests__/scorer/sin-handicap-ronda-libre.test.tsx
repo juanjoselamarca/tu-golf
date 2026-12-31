@@ -159,7 +159,7 @@ describe('compartir', () => {
     expect(imagen(escena('gross', 'stroke_play', null))[0]).toBe('1 Carla Soto')
   })
   it('texto: en neto no lidera; en gross sí', () => {
-    const t = (e: ReturnType<typeof escena>) => buildShareText(e.ronda, parMap, siMap, e.courseHcpMap, e.sinIndice)
+    const t = (e: ReturnType<typeof escena>) => buildShareText({ ...e, equipos: [], parMap, siMap, isFinished: true })
     expect(t(escena('neto', 'stableford', null))).toContain('Ana Vial')
     expect(t(escena('neto', 'stroke_play', null))).toContain('Ana Vial')
     expect(t(escena('gross', 'stroke_play', null))).toContain('Carla Soto')
