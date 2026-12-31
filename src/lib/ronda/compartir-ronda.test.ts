@@ -14,19 +14,21 @@ const jugador = (nombre: string, sobrePar: number, hoyos = BACK9) => ({
   scores: Object.fromEntries(hoyos.map((h, i) => [h, parMap[h] + (i < sobrePar ? 1 : 0)])),
 }) as unknown as Jugador
 
-function datos(jugadores: Jugador[], modo: ModoJuego, isFinished: boolean, courseHcpMap: Record<string, number> = {}) {
+function datos(jugadores: Jugador[], modo: ModoJuego, isFinished: boolean, courseHcpMap: Record<string, number> = {}, formato = 'stroke_play') {
   const ronda = {
-    course_name: 'C.G. Los Leones', holes: 9, hoyo_inicio: 10, modo_juego: modo, formato_juego: 'stroke_play', ronda_libre_jugadores: jugadores,
+    course_name: 'C.G. Los Leones', holes: 9, hoyo_inicio: 10, modo_juego: modo, formato_juego: formato, ronda_libre_jugadores: jugadores,
   } as unknown as RondaLibre
   const leaderboard = buildLeaderboard({
-    jugadores, holes: 9, hoyoInicio: 10, parMap, siMap, courseHcpMap, modoJuego: modo, formatoJuego: 'stroke_play', tablaStableford: TABLA_STABLEFORD_OFICIAL,
+    jugadores, holes: 9, hoyoInicio: 10, parMap, siMap, courseHcpMap, modoJuego: modo, formatoJuego: formato as 'stroke_play', tablaStableford: TABLA_STABLEFORD_OFICIAL,
   })
   return buildLeaderboardShareData({ ronda, leaderboard, equipos: [], parMap, siMap, courseHcpMap, fechaDisplay: '30 dic', codigo: 'ABC123', isFinished })
 }
 
+let dibujado: string[] = []
 async function loQueSeComparte(d: ReturnType<typeof datos>) {
+  dibujado = []
   const ctx = new Proxy({} as Record<string, unknown>, {
-    get: (t, k) => k in t ? t[k as string] : k === 'measureText' ? () => ({ width: 10 }) : () => ({ addColorStop: () => {} }),
+    get: (t, k) => k === 'fillText' ? (x: string) => { dibujado.push(x) } : k in t ? t[k as string] : k === 'measureText' ? () => ({ width: 10 }) : () => ({ addColorStop: () => {} }),
     set: (t, k, v) => { t[k as string] = v; return true },
   })
   const share = vi.fn(async (_: ShareData) => {})
@@ -60,5 +62,31 @@ describe('compartir el resultado de una ronda libre', () => {
     const d = datos([ana, beto], 'neto', true, { Ana: 0, Beto: 9 })
     const t = tarjetaIndividual(d, d.players[0])
     expect([t.scoreEsNeto, t.scoreDiff, t.ranking!.map(f => f.score)]).toEqual([true, -6, [31, 38]])
+  })
+  it('en juego: el badge dice cuántos hoyos lleva; terminada, no', () => {
+    const jugadores = [jugador('Ana', 1, [10, 11, 12]), beto]
+    const enJuego = datos(jugadores, 'gross', false), cerrada = datos([ana, beto], 'gross', true)
+    expect(tarjetaIndividual(enJuego, enJuego.players[0]).hoyosAnotados).toBe(3)
+    expect(tarjetaIndividual(cerrada, cerrada.players[0]).hoyosAnotados).toBeUndefined()
+  })
+
+  // Beto gana hoyos pero lleva más golpes: Ana tiene menos golpes y va abajo en el match.
+  const match = (hoyos: number[], golpesBeto: (i: number) => number) => datos([
+    { ...ana, scores: Object.fromEntries(hoyos.map(h => [h, 5])) } as Jugador,
+    { ...beto, scores: Object.fromEntries(hoyos.map((h, i) => [h, golpesBeto(i)])) } as Jugador,
+  ], 'gross', false, {}, 'match_play')
+
+  it('match definido con la ronda abierta: ganó, en el texto y en la imagen', async () => {
+    const texto = await loQueSeComparte(match([10, 11, 12, 13, 14, 15], i => i === 0 ? 15 : 4))
+    expect(texto).toContain('Beto ganó 4&3')
+    expect(dibujado).toEqual(expect.arrayContaining(['GANADOR DE LA RONDA', 'Beto', '4&3']))
+  })
+  it('match en juego: nombra a quien va arriba, no a quien lleva menos golpes', async () => {
+    expect(await loQueSeComparte(match([10, 11, 12], i => i === 0 ? 15 : 4))).toContain('Match Play en vivo: 1 UP Beto')
+    expect(dibujado).toEqual(expect.arrayContaining(['MATCH EN JUEGO', 'Beto']))
+  })
+  it('match empatado tras el último hoyo: ya no está en vivo', async () => {
+    expect(await loQueSeComparte(match(BACK9, () => 5))).toContain('Match Play: All Square')
+    expect(dibujado).not.toContain('MATCH EN JUEGO')
   })
 })

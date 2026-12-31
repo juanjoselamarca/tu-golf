@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { createClient } from '@/utils/supabase/server'
 import { loadRondaMetadata } from '@/lib/data/ronda-metadata'
-import { getVsPar, getHolesPlayed } from '@/lib/ronda/helpers'
+import { calcularScoreRonda } from '@/golf/core/round-score'
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { TEAM_FORMAT_KEYS } from '@/golf/formats'
 import { formatVsPar } from '@/golf/share/vs-par'
@@ -47,13 +47,11 @@ export async function generateMetadata(props: { params: Promise<{ codigo: string
     // match play nombraba a otro líder (#1277).
     const hoyos = hoyosDeLaRonda(ronda.hoyo_inicio, ronda.holes)
     const sorted = [...jugadores]
-      .map(j => ({
-        nombre: j.nombre,
-        hp: getHolesPlayed(j.scores ?? {}, ronda.holes, hoyos),
-        // El orden es el de la tabla (`buildLeaderboard`): por vs par también sin cancha.
-        vsPar: getVsPar(j.scores ?? {}, ronda.holes, parMap, hoyos),
-        golpes: calcGross(j.scores, hoyos),
-      }))
+      .map(j => {
+        // Hoyos y vs par del mismo cálculo que la tabla (`buildLeaderboard`): por vs par también sin cancha.
+        const { holesPlayed: hp, vsPar } = calcularScoreRonda({ scores: j.scores ?? {}, roundHoles: ronda.holes, parMap, hoyos })
+        return { nombre: j.nombre, hp, vsPar, golpes: calcGross(j.scores, hoyos) }
+      })
       .filter(j => j.hp > 0)
       .sort((a, b) => a.vsPar - b.vsPar)
 

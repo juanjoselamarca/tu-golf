@@ -23,6 +23,8 @@ export interface ShareCardRondaLibre {
   ganador: string
   /** La ronda sigue en juego: el primero va liderando, todavía no ganó. */
   enCurso?: boolean
+  /** Ronda en juego: hoyos que lleva quien va primero. El badge dice «5 DE 18 HOYOS»: el número grande es un parcial. */
+  hoyosAnotados?: number
   esEmpate: boolean
   jugadores?: string[]
   scoreGross: number
@@ -119,9 +121,11 @@ export interface LeaderboardShareData {
    *  Cuando formato_juego === 'match_play' y matchResult está presente, la card
    *  renderiza el estado del match en vez del total bruto. */
   matchResult?: string
-  /** Match Play: nombre del ganador (si no es empate). Si matchResult indica
+  /** Match Play: nombre del ganador, o de quien va arriba (si no es empate). Si matchResult indica
    *  "All Square" o similar, este campo se ignora. */
   matchWinner?: string
+  /** Match Play: el match ya se definió (4&3 en el 15, o empatado tras el último hoyo), aunque la ronda siga abierta. */
+  matchTerminado?: boolean
   /** Team formats: ranking de equipos para la share card */
   teams?: Array<{
     nombre: string
@@ -166,8 +170,8 @@ export function colorDeTotal(diff: number): string {
 }
 
 // Badge "9 HOYOS" / "18 HOYOS" — defensive UX, el usuario siempre sabe qué ronda es
-function drawHolesBadge(ctx: CanvasRenderingContext2D, holes: number, cx: number, cy: number) {
-  const label = `${holes} HOYOS`
+function drawHolesBadge(ctx: CanvasRenderingContext2D, holes: number, cx: number, cy: number, anotados?: number) {
+  const label = anotados != null && anotados < holes ? `${anotados} DE ${holes} HOYOS` : `${holes} HOYOS`
   ctx.save()
   ctx.font = 'bold 22px Arial, sans-serif'
   const textW = ctx.measureText(label).width
@@ -560,7 +564,8 @@ export function dibujarRondaLibre(ctx: CanvasRenderingContext2D, data: ShareCard
     // Mostrar el display ("3&2", "All Square", "1 UP") como el número grande.
     ctx.save(); ctx.shadowColor = clr; ctx.shadowBlur = 35
     const label = data.matchResult
-    const fontSize = label.length > 8 ? 130 : label.length > 5 ? 170 : 200
+    // En juego el resultado es una frase («2 UP Martín con 5 por jugar»): se achica hasta caber en el lienzo.
+    const fontSize = tamanoQueCabe(px => { ctx.font = `bold ${px}px Arial, sans-serif`; return ctx.measureText(label).width }, label.length > 8 ? 130 : label.length > 5 ? 170 : 200, 40, W - 120)
     ctx.font = `bold ${fontSize}px Arial, sans-serif`; ctx.fillStyle = clr; ctx.fillText(label, W / 2, 790)
     ctx.restore()
     ctx.font = 'bold 42px Arial, sans-serif'; ctx.fillStyle = clr; ctx.fillText('Match Play', W / 2, 848)
@@ -597,12 +602,12 @@ export function dibujarRondaLibre(ctx: CanvasRenderingContext2D, data: ShareCard
   let fondoDelPanel = 0
   // Badges: holes + formato (si hay formato, los ponemos apilados para no chocar)
   if (data.formato_juego) {
-    drawHolesBadge(ctx, data.holesPlayed, W / 2, 935)
+    drawHolesBadge(ctx, data.holesPlayed, W / 2, 935, data.hoyosAnotados)
     drawFormatBadge(ctx, data.formato_juego, data.modo_juego, W / 2, 982)
     drawDivider(ctx, 1015, W)
     if (hayTarjeta) fondoDelPanel = drawScorecard(ctx, data.scoresByHole, data.parsByHole, hoyosDeLaTarjeta, 1035, W)
   } else {
-    drawHolesBadge(ctx, data.holesPlayed, W / 2, 940)
+    drawHolesBadge(ctx, data.holesPlayed, W / 2, 940, data.hoyosAnotados)
     drawDivider(ctx, 975, W)
     if (hayTarjeta) fondoDelPanel = drawScorecard(ctx, data.scoresByHole, data.parsByHole, hoyosDeLaTarjeta, 1000, W)
   }
@@ -776,6 +781,7 @@ export function tarjetaDeEquipos(data: LeaderboardShareData): ShareCardRondaLibr
     tipo: 'ronda_libre',
     ganador: winTeam.nombre,
     enCurso: !data.isFinished,
+    hoyosAnotados: !data.isFinished && !isTie ? winTeam.holesPlayed : undefined,
     esEmpate: isTie,
     jugadores: isTie ? primeros.map(t => t.nombre) : undefined,
     scoreGross: winTeam.score,
@@ -810,7 +816,7 @@ export async function compartirLeaderboard(data: LeaderboardShareData): Promise<
     const allSquare = /all\s*square|^a\s*s$/i.test(data.matchResult)
     const cardData: ShareCardRondaLibre = {
       tipo: 'ronda_libre',
-      enCurso: !data.isFinished,
+      enCurso: !data.isFinished && !data.matchTerminado,
       ganador: allSquare ? (data.players.map(p => p.nombre).join(' · ')) : (data.matchWinner ?? winner?.nombre ?? ''),
       esEmpate: allSquare,
       jugadores: allSquare ? data.players.map(p => p.nombre) : undefined,
@@ -854,6 +860,7 @@ export function tarjetaIndividual(data: LeaderboardShareData, winner: Leaderboar
   const isTie = primeros.length > 1
   return {
     tipo: 'ronda_libre', ganador: winner.nombre, enCurso: !data.isFinished, esEmpate: isTie,
+    hoyosAnotados: !data.isFinished && !isTie ? winner.holesPlayed : undefined,
     jugadores: isTie ? primeros.map(p => p.nombre) : undefined,
     // Stableford: scoreGross = puntos, scoreDiff = 0 (no aplica vs-par)
     scoreGross: isStableford ? winner.vsPar : winner.golpes,

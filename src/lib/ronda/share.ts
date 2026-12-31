@@ -79,7 +79,9 @@ export function buildLeaderboardShareData({
   if (mr) {
     const jug = ronda.ronda_libre_jugadores
     shareData.matchResult = mr.display
-    shareData.matchWinner = mr.winner === 'a' ? jug[0].nombre : mr.winner === 'b' ? jug[1].nombre : undefined
+    // `mr.winner` es null mientras se juega: el nombre grande es quien va arriba en el match, no el de menos golpes.
+    shareData.matchWinner = mr.state > 0 ? jug[0].nombre : mr.state < 0 ? jug[1].nombre : undefined
+    shareData.matchTerminado = mr.isFinished
   }
 
   if (teams) shareData.teams = teams
@@ -166,7 +168,9 @@ export function buildShareText({
       const ganador = mr.winner === 'a' ? jugadores[0].nombre : jugadores[1].nombre
       return `${ganador} ganó ${mr.display} en ${cancha} — ${etiquetaDeModalidad(ronda.modo_juego, ronda.formato_juego)}`
     }
-    return `Match Play${isFinished ? '' : ' en vivo'}: ${mr.display} en ${cancha} — ${llamado}`
+    // Empatado tras el último hoyo ya no está en vivo, aunque nadie haya cerrado la ronda.
+    const terminado = isFinished || mr.isFinished
+    return `Match Play${terminado ? '' : ' en vivo'}: ${mr.display} en ${cancha} — ${terminado ? 'Mira la tarjeta' : llamado}`
   }
 
   if (isFinished && isTeamFormat(ronda.formato_juego) && ronda.modo_juego === 'neto' && sinGanadorNeto(equipos)) {
