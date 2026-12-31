@@ -1,11 +1,9 @@
 /* client-only — importar solo desde componentes con 'use client' */
 
-import { parTotalEstandar } from '@/golf/core/round-score'
 import { formatLabel, type FormatoJuego, type ModoJuego } from '@/golf/core/rules'
 import { isTeamFormat } from '@/golf/formats'
 import { esPrimerLugar } from '@/golf/core/posiciones'
 import {
-  COPY_SIN_GANADOR_NETO,
   equiposEnElPrimerLugar,
   posicionesDeEquiposRondaLibre,
   etiquetaDelResultadoDeEquipos,
@@ -23,6 +21,10 @@ import { hoyosDesdeElUno, hoyosPorNumero, etiquetaDeMitad } from '@/golf/core/ho
 export interface ShareCardRondaLibre {
   tipo: 'ronda_libre'
   ganador: string
+  /** La ronda sigue en juego: el primero va liderando, todavía no ganó. */
+  enCurso?: boolean
+  /** Ronda en juego: hoyos que lleva quien va primero. El badge dice «5 DE 18 HOYOS»: el número grande es un parcial. */
+  hoyosAnotados?: number
   esEmpate: boolean
   jugadores?: string[]
   scoreGross: number
@@ -92,6 +94,8 @@ export type ShareCardData = ShareCardRondaLibre | ShareCardTorneo
 export interface LeaderboardPlayer {
   nombre: string
   vsPar: number
+  /** Golpes de los hoyos anotados; en una ronda neta, netos. */
+  golpes: number
   holesPlayed: number
   totalHoles: number
   /** Lugar de la tabla (`posicionesDelLeaderboard`): la imagen dice lo mismo que la pantalla. */
@@ -101,6 +105,8 @@ export interface LeaderboardPlayer {
 }
 export interface LeaderboardShareData {
   players: LeaderboardPlayer[]
+  /** El texto que acompaña la imagen (`buildShareText`): sale de la misma tabla. */
+  texto: string
   courseName: string
   fecha: string
   rondaCodigo: string
@@ -115,9 +121,11 @@ export interface LeaderboardShareData {
    *  Cuando formato_juego === 'match_play' y matchResult está presente, la card
    *  renderiza el estado del match en vez del total bruto. */
   matchResult?: string
-  /** Match Play: nombre del ganador (si no es empate). Si matchResult indica
+  /** Match Play: nombre del ganador, o de quien va arriba (si no es empate). Si matchResult indica
    *  "All Square" o similar, este campo se ignora. */
   matchWinner?: string
+  /** Match Play: el match ya se definió (4&3 en el 15, o empatado tras el último hoyo), aunque la ronda siga abierta. */
+  matchTerminado?: boolean
   /** Team formats: ranking de equipos para la share card */
   teams?: Array<{
     nombre: string
@@ -162,8 +170,8 @@ export function colorDeTotal(diff: number): string {
 }
 
 // Badge "9 HOYOS" / "18 HOYOS" — defensive UX, el usuario siempre sabe qué ronda es
-function drawHolesBadge(ctx: CanvasRenderingContext2D, holes: number, cx: number, cy: number) {
-  const label = `${holes} HOYOS`
+function drawHolesBadge(ctx: CanvasRenderingContext2D, holes: number, cx: number, cy: number, anotados?: number) {
+  const label = anotados != null && anotados < holes ? `${anotados} DE ${holes} HOYOS` : `${holes} HOYOS`
   ctx.save()
   ctx.font = 'bold 22px Arial, sans-serif'
   const textW = ctx.measureText(label).width
@@ -424,7 +432,11 @@ function drawCTA(ctx: CanvasRenderingContext2D, W: number, H: number) {
  * fuente que el cuadro ganador de la pantalla (`etiquetaDelResultadoDeEquipos`):
  * un equipo solo juega contra el par y no lleva trofeo (09-nov-2026, R4794T).
  */
-export function encabezadoDeRondaLibre(data: Pick<ShareCardRondaLibre, 'esEmpate' | 'teamNombre' | 'contraElPar' | 'sinGanadorNeto'>): { emoji: string; titulo: string } {
+export function encabezadoDeRondaLibre(data: Pick<ShareCardRondaLibre, 'esEmpate' | 'teamNombre' | 'contraElPar' | 'sinGanadorNeto' | 'enCurso' | 'formato_juego'>): { emoji: string; titulo: string } {
+  if (data.enCurso && !data.contraElPar && !data.sinGanadorNeto) {
+    if (data.formato_juego === 'match_play') return { emoji: '⛳', titulo: 'MATCH EN JUEGO' }
+    return { emoji: '⛳', titulo: data.esEmpate ? 'EMPATE EN EL PRIMER LUGAR' : data.teamNombre ? 'EQUIPO LÍDER' : 'LÍDER DE LA RONDA' }
+  }
   if (data.teamNombre) {
     const etiqueta = etiquetaDelResultadoDeEquipos(data.contraElPar ? 1 : 2, data.esEmpate, !!data.sinGanadorNeto)
     const emoji = data.contraElPar || data.sinGanadorNeto ? '⛳' : data.esEmpate ? '🤝' : '🏆'
@@ -552,7 +564,8 @@ export function dibujarRondaLibre(ctx: CanvasRenderingContext2D, data: ShareCard
     // Mostrar el display ("3&2", "All Square", "1 UP") como el número grande.
     ctx.save(); ctx.shadowColor = clr; ctx.shadowBlur = 35
     const label = data.matchResult
-    const fontSize = label.length > 8 ? 130 : label.length > 5 ? 170 : 200
+    // En juego el resultado es una frase («2 UP Martín con 5 por jugar»): se achica hasta caber en el lienzo.
+    const fontSize = tamanoQueCabe(px => { ctx.font = `bold ${px}px Arial, sans-serif`; return ctx.measureText(label).width }, label.length > 8 ? 130 : label.length > 5 ? 170 : 200, 40, W - 120)
     ctx.font = `bold ${fontSize}px Arial, sans-serif`; ctx.fillStyle = clr; ctx.fillText(label, W / 2, 790)
     ctx.restore()
     ctx.font = 'bold 42px Arial, sans-serif'; ctx.fillStyle = clr; ctx.fillText('Match Play', W / 2, 848)
@@ -589,12 +602,12 @@ export function dibujarRondaLibre(ctx: CanvasRenderingContext2D, data: ShareCard
   let fondoDelPanel = 0
   // Badges: holes + formato (si hay formato, los ponemos apilados para no chocar)
   if (data.formato_juego) {
-    drawHolesBadge(ctx, data.holesPlayed, W / 2, 935)
+    drawHolesBadge(ctx, data.holesPlayed, W / 2, 935, data.hoyosAnotados)
     drawFormatBadge(ctx, data.formato_juego, data.modo_juego, W / 2, 982)
     drawDivider(ctx, 1015, W)
     if (hayTarjeta) fondoDelPanel = drawScorecard(ctx, data.scoresByHole, data.parsByHole, hoyosDeLaTarjeta, 1035, W)
   } else {
-    drawHolesBadge(ctx, data.holesPlayed, W / 2, 940)
+    drawHolesBadge(ctx, data.holesPlayed, W / 2, 940, data.hoyosAnotados)
     drawDivider(ctx, 975, W)
     if (hayTarjeta) fondoDelPanel = drawScorecard(ctx, data.scoresByHole, data.parsByHole, hoyosDeLaTarjeta, 1000, W)
   }
@@ -715,46 +728,22 @@ export async function generarShareCard(data: ShareCardData): Promise<Blob> {
 
 // ── Compartir con fallbacks ──────────────────────────────────────
 
-/**
- * El score del texto que acompaña la imagen. Con empate (fuera de stableford) es el
- * vs par: los golpes brutos de los empatados pueden diferir y la imagen ya muestra
- * el vs par; antes decía el bruto del primer equipo.
- */
-export function scoreDelTextoParaCompartir(data: ShareCardData): string {
-  if (data.tipo !== 'ronda_libre') return String(data.scoreGross)
-  if (data.formato_juego === 'stableford') return `${data.scoreGross} pts`
-  if (data.scoreEsNeto) return `${formatOverUnder(data.scoreDiff)} neto`
-  if (data.scoreEsGrossSinHandicap) return `${formatOverUnder(data.scoreDiff)} gross sin HCP`
-  if (data.esEmpate) {
-    return data.scoreDiff === 0 ? relacionConElPar(0) : `${formatOverUnder(data.scoreDiff)} ${relacionConElPar(data.scoreDiff)}`
-  }
-  return `${data.scoreGross} (${formatOverUnder(data.scoreDiff)})`
-}
-
-export async function compartirResultado(data: ShareCardData): Promise<{ success: boolean; method: 'share' | 'download' }> {
+async function compartirResultado(data: ShareCardRondaLibre, { texto, rondaCodigo }: LeaderboardShareData): Promise<{ success: boolean; method: 'share' | 'download' }> {
   const blob = await generarShareCard(data)
-  const nombre = data.tipo === 'ronda_libre' ? (data.esEmpate ? 'empate' : data.ganador.split(' ')[0].toLowerCase()) : (data as ShareCardTorneo).jugadorNombre.split(' ')[0].toLowerCase()
+  const nombre = data.esEmpate ? 'empate' : data.ganador.split(' ')[0].toLowerCase()
   const fileName = `golfers-${nombre}-${Date.now()}.png`
   const file = new File([blob], fileName, { type: 'image/png' })
-
-  const scoreText = scoreDelTextoParaCompartir(data)
-  const resultadoDeRondaLibre = (r: ShareCardRondaLibre) =>
-    r.contraElPar ? `${r.ganador} jugó contra el par`
-      : r.sinGanadorNeto ? COPY_SIN_GANADOR_NETO
-      : r.esEmpate ? 'Empate épico' : `${r.ganador} gano`
-  const texto = data.tipo === 'ronda_libre'
-    ? `${resultadoDeRondaLibre(data)} en ${data.courseName}! Score: ${scoreText}. Golfers+ golfersplus.vercel.app`
-    : `${(data as ShareCardTorneo).jugadorNombre} quedo #${(data as ShareCardTorneo).posicion} en ${(data as ShareCardTorneo).torneoNombre}. Score: ${scoreText}. Golfers+ golfersplus.vercel.app`
+  const url = `${SITE_URL}/ronda-libre/${rondaCodigo}`
 
   if (typeof navigator.share === 'function' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: 'Resultado — Golfers+', text: texto }); return { success: true, method: 'share' } } catch (e) { if ((e as Error).name === 'AbortError') return { success: false, method: 'share' } }
+    try { await navigator.share({ files: [file], title: 'Resultado — Golfers+', text: `${texto} ${url}` }); return { success: true, method: 'share' } } catch (e) { if ((e as Error).name === 'AbortError') return { success: false, method: 'share' } }
   }
   if (typeof navigator.share === 'function') {
-    try { await navigator.share({ title: 'Resultado — Golfers+', text: texto, url: SITE_URL }); return { success: true, method: 'share' } } catch {}
+    try { await navigator.share({ title: 'Resultado — Golfers+', text: texto, url }); return { success: true, method: 'share' } } catch {}
   }
-  const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = fileName
+  const urlDelArchivo = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = urlDelArchivo; a.download = fileName
   document.body.appendChild(a); a.click(); document.body.removeChild(a)
-  setTimeout(() => URL.revokeObjectURL(url), 5000)
+  setTimeout(() => URL.revokeObjectURL(urlDelArchivo), 5000)
   return { success: true, method: 'download' }
 }
 
@@ -791,6 +780,8 @@ export function tarjetaDeEquipos(data: LeaderboardShareData): ShareCardRondaLibr
   return {
     tipo: 'ronda_libre',
     ganador: winTeam.nombre,
+    enCurso: !data.isFinished,
+    hoyosAnotados: !data.isFinished && !isTie ? winTeam.holesPlayed : undefined,
     esEmpate: isTie,
     jugadores: isTie ? primeros.map(t => t.nombre) : undefined,
     scoreGross: winTeam.score,
@@ -825,6 +816,7 @@ export async function compartirLeaderboard(data: LeaderboardShareData): Promise<
     const allSquare = /all\s*square|^a\s*s$/i.test(data.matchResult)
     const cardData: ShareCardRondaLibre = {
       tipo: 'ronda_libre',
+      enCurso: !data.isFinished && !data.matchTerminado,
       ganador: allSquare ? (data.players.map(p => p.nombre).join(' · ')) : (data.matchWinner ?? winner?.nombre ?? ''),
       esEmpate: allSquare,
       jugadores: allSquare ? data.players.map(p => p.nombre) : undefined,
@@ -838,12 +830,12 @@ export async function compartirLeaderboard(data: LeaderboardShareData): Promise<
       modo_juego: data.modo_juego,
       matchResult: data.matchResult,
     }
-    return compartirResultado(cardData)
+    return compartirResultado(cardData, data)
   }
 
   // Team formats: show team ranking
   const tarjetaPorEquipos = tarjetaDeEquipos(data)
-  if (tarjetaPorEquipos) return compartirResultado(tarjetaPorEquipos)
+  if (tarjetaPorEquipos) return compartirResultado(tarjetaPorEquipos, data)
 
   // Sin ganador individual ni ranking de equipos no hay nada que compartir.
   // Cierra en origen el crash de `winner` undefined en el branch stroke-play
@@ -856,7 +848,7 @@ export async function compartirLeaderboard(data: LeaderboardShareData): Promise<
     return { success: false, method: 'download' }
   }
 
-  return compartirResultado(tarjetaIndividual(data, winner))
+  return compartirResultado(tarjetaIndividual(data, winner), data)
 }
 
 /** La imagen de una ronda individual (stroke play o stableford) a partir de su tabla. Pura: se prueba sin dibujar. */
@@ -866,20 +858,22 @@ export function tarjetaIndividual(data: LeaderboardShareData, winner: Leaderboar
   // El lugar viene de la tabla (posicionesDelLeaderboard): empate = los que comparten el primer lugar.
   const primeros = data.players.filter(p => esPrimerLugar(p.posicion))
   const isTie = primeros.length > 1
-  const parTotal = parTotalEstandar(winner.totalHoles)
   return {
-    tipo: 'ronda_libre', ganador: winner.nombre, esEmpate: isTie,
+    tipo: 'ronda_libre', ganador: winner.nombre, enCurso: !data.isFinished, esEmpate: isTie,
+    hoyosAnotados: !data.isFinished && !isTie ? winner.holesPlayed : undefined,
     jugadores: isTie ? primeros.map(p => p.nombre) : undefined,
     // Stableford: scoreGross = puntos, scoreDiff = 0 (no aplica vs-par)
-    scoreGross: isStableford ? winner.vsPar : parTotal + winner.vsPar,
+    scoreGross: isStableford ? winner.vsPar : winner.golpes,
     scoreDiff: isStableford ? 0 : winner.vsPar,
+    // Neto: el número grande es el vs par rotulado «neto», igual que en equipos (#1277).
+    scoreEsNeto: netoPorGolpes,
     courseName: data.courseName, fecha: data.fecha, birdies: 0, eagles: 0,
     scoresByHole: {}, parsByHole: {}, holesPlayed: winner.totalHoles,
     formato_juego: data.formato_juego,
     modo_juego: data.modo_juego,
     ranking: data.players.map(p => ({
       nombre: p.nombre,
-      score: isStableford && !p.sinIndice ? p.vsPar : parTotalEstandar(p.totalHoles) + p.vsPar,
+      score: isStableford && !p.sinIndice ? p.vsPar : p.golpes,
       diff: isStableford && !p.sinIndice ? 0 : p.vsPar,
       posicion: p.posicion,
       // Stroke play neto: cada fila dice qué es su total. Los puntos ya van rotulados «pts».

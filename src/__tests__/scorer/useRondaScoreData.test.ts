@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, it, expect, vi } from 'vitest'
 import { useRondaScoreData } from '@/app/ronda-libre/[codigo]/score/hooks/useRondaScoreData'
 import { limpiarCopiaLocalDeRonda } from '@/lib/ronda/score-storage'
@@ -13,6 +13,8 @@ let formatoRonda = 'stroke_play'
 let adminRonda: string | null = null
 let adminModeRonda = false
 let estadoRonda = 'en_curso'
+/** Id del (único) jugador de la ronda: un test lo cambia para sacarlo con el scorer abierto. */
+let idJugador = 'p1'
 /** El torneo de la tarjeta (`fetchTorneoDeLaTarjeta`): null = ronda libre; 'lanza' = la base falla. */
 const torneoDeLaTarjeta = vi.hoisted(() => ({ valor: null as unknown }))
 const porGuardar = vi.hoisted(() => ({ valor: false as unknown }))
@@ -30,7 +32,10 @@ vi.mock('@/lib/data/tournaments/tarjetas-que-anoto', async (orig) => ({
     return torneoDeLaTarjeta.valor
   },
 }))
-const { routerPush, routerReplace } = vi.hoisted(() => ({ routerPush: vi.fn(), routerReplace: vi.fn() }))
+const { routerPush, routerReplace, router } = vi.hoisted(() => {
+  const routerPush = vi.fn(), routerReplace = vi.fn()
+  return { routerPush, routerReplace, router: { push: routerPush, replace: routerReplace } }
+})
 
 // Chainable query builder stub that supports .in(), .order(), .single()
 function makeQueryBuilder(table: string) {
@@ -76,7 +81,7 @@ function makeQueryBuilder(table: string) {
           estado: estadoRonda, modo_juego: 'gross', formato_juego: formatoRonda,
           hoyo_inicio: 1, admin_mode: adminModeRonda, admin_user_id: adminRonda, creador_id: 'u9', recorridos: null,
           ronda_libre_jugadores: [{
-            id: 'p1', nombre: 'Juanjo', user_id: 'u1',
+            id: idJugador, nombre: 'Juanjo', user_id: 'u1',
             scores: golpesEnLaBd, handicap: 11.1, tees: 'azul',
           }],
         },
@@ -123,8 +128,22 @@ vi.mock('@/lib/red/relectura-con-espera', async (orig) => {
   }
 })
 
+// La recarga con el scorer abierto la pide `useHandicapsDelScorer` (`alCambiarLaRonda`): el test la dispara a mano.
+const recarga = vi.hoisted(() => ({ pedir: null as null | (() => void) }))
+vi.mock('@/app/ronda-libre/[codigo]/score/hooks/useHandicapsDelScorer', async (orig) => {
+  const real = await orig<typeof import('@/app/ronda-libre/[codigo]/score/hooks/useHandicapsDelScorer')>()
+  return {
+    ...real,
+    useHandicapsDelScorer: (opciones?: Parameters<typeof real.useHandicapsDelScorer>[0]) => {
+      recarga.pedir = opciones?.alCambiarLaRonda ?? null
+      return real.useHandicapsDelScorer(opciones)
+    },
+  }
+})
+
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: routerPush, replace: routerReplace }),
+  // El mismo objeto en cada render, como el router de Next: uno nuevo por render recargaba la ronda en cada render.
+  useRouter: () => router,
 }))
 
 vi.mock('@/golf/core/course-handicap', () => ({
@@ -159,6 +178,7 @@ beforeEach(() => {
   adminRonda = null
   adminModeRonda = false
   estadoRonda = 'en_curso'
+  idJugador = 'p1'
   torneoDeLaTarjeta.valor = null
   routerReplace.mockClear()
 })
@@ -305,5 +325,64 @@ describe('useRondaScoreData', () => {
     expect(routerPush).not.toHaveBeenCalled()
     expect(localStorage.getItem('golfers_score_ABC123_p1')).not.toBeNull()
     expect(limpiarCopiaLocalDeRonda).not.toHaveBeenCalled()
+  })
+
+  // Opus PR2 v5: la ronda se recarga con el scorer abierto (la cambió el creador). El golfista sigue donde estaba.
+  const abiertoEnElHoyo = async (hoyo: number, golpes: Record<number, number>) => {
+    const hook = renderHook(() => useRondaScoreData('ABC123', null))
+    await waitFor(() => expect(hook.result.current.loading).toBe(false))
+    act(() => { hook.result.current.setCurrentHole(hoyo); hook.result.current.setScores(prev => ({ ...prev, p1: golpes })) })
+    return hook
+  }
+  const recargar = () => act(() => { recarga.pedir?.() })
+
+  it('recarga: el mismo jugador, en su hoyo, con los golpes de la pantalla aunque la lectura no los traiga', async () => {
+    golpesEnLaBd = { '1': 5 }
+    const { result } = await abiertoEnElHoyo(2, { 1: 5, 2: 4 })
+    golpesEnLaBd = { '1': 5, '9': 3 }
+    recargar()
+    await waitFor(() => expect(result.current.scores.p1).toEqual({ 1: 5, 2: 4, 9: 3 }))
+    expect(result.current.currentHole).toBe(2)
+    expect(result.current.selectedPlayer).toBe('p1')
+    expect(result.current.jugadorFueraDeLaRonda).toBe(false)
+  })
+  it('recarga sin señal: sigue el scorer (sin pantalla de error) y reintenta', async () => {
+    const { result } = await abiertoEnElHoyo(3, { 1: 5 })
+    respuestaRonda = 'red'
+    recargar()
+    await new Promise(r => setTimeout(r, 50))
+    expect(result.current.loadError).toBeNull()
+    expect(result.current.ronda?.codigo).toBe('ABC123')
+    expect(result.current.currentHole).toBe(3)
+  })
+  it('recarga y el jugador ya no está en la ronda: no anota a nadie y lo dice', async () => {
+    const { result } = await abiertoEnElHoyo(3, { 1: 5 })
+    idJugador = 'p2'
+    recargar()
+    await waitFor(() => expect(result.current.jugadorFueraDeLaRonda).toBe(true))
+    expect(result.current.activeJugadorId).toBeNull()
+    expect(result.current.selectedPlayer).toBeNull()
+  })
+  it('recarga lenta: lo que el golfista hizo mientras (otro hoyo, otro golpe) es lo que queda (Opus PR2 v6)', async () => {
+    const { result } = await abiertoEnElHoyo(7, { 1: 5 })
+    let soltar: () => void = () => {}
+    handicapsRetenidos.espera = new Promise<void>(r => { soltar = r })
+    recargar()
+    await new Promise(r => setTimeout(r, 30))
+    // Mientras la recarga espera los hándicaps: anota el 7 y pasa al 8.
+    act(() => { result.current.setScores(prev => ({ ...prev, p1: { ...prev.p1, 7: 4 } })); result.current.setCurrentHole(8) })
+    await act(async () => { soltar(); handicapsRetenidos.espera = null; await new Promise(r => setTimeout(r, 30)) })
+    expect(result.current.currentHole).toBe(8)
+    expect(result.current.scores.p1).toEqual({ 1: 5, 7: 4 })
+  })
+  it('pantalla «ya no está» y otra recarga: sigue sin anotarle a nadie, aunque quede uno con la cuenta del teléfono', async () => {
+    const { result } = await abiertoEnElHoyo(3, { 1: 5 })
+    idJugador = 'p2'
+    recargar()
+    await waitFor(() => expect(result.current.jugadorFueraDeLaRonda).toBe(true))
+    recargar()
+    await new Promise(r => setTimeout(r, 50))
+    expect(result.current.jugadorFueraDeLaRonda).toBe(true)
+    expect(result.current.activeJugadorId).toBeNull()
   })
 })

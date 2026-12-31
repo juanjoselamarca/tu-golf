@@ -294,8 +294,8 @@ export function torneoPublicaNetoCompleto(args: { formatoJuego: string | null | 
 
 /**
  * FUENTE ÚNICA — LB-5 en la TARJETA de un torneo (Juanjo 8-dic, «Neto en copas»): quien abre sin cuenta la tarjeta
- * de un match o de una pareja ve el resultado real en neto, pero no el índice de nadie. La usan la respuesta pública
- * (`datosRondaLibrePublicos`, `courseHandicapsDeRonda`) y el scorer sin sesión (`netoNoDisponibleSinSesion`).
+ * de un match o de una pareja ve el resultado real en neto, pero no el índice de nadie. Queda sin callers en código
+ * productivo desde el PR 1 de «el espectador ve todo» (#1284): se borra en el PR 6 de ese plan.
  *
  * «Tarjeta de torneo» tiene dos predicados con nombre, cada uno para lo suyo (Fable #1037 v2, P2 de #1031):
  *  - LEER el torneo (la escala del HCP visible, `fetchHoyosDelHcpVisiblePorTarjeta`) pregunta a la base
@@ -334,19 +334,15 @@ export function handicapOcultoSinSesion(jugador: FilaIndice): boolean {
 }
 
 /**
- * El neto de la ronda NO se puede calcular en este teléfono (#511): ronda neto, sin
- * sesión y con algún jugador cuyo hándicap no viaja a un visor sin sesión
- * (`handicapOcultoSinSesion`): o vive en su perfil (`profiles` sólo es legible con
- * sesión) o lo gobierna la inscripción del torneo (la respuesta pública lo anula,
- * `datosRondaLibrePublicos`). Sin él ese jugador quedaría con índice 0 y su neto (o el
- * match) se puntuaría como gross. En ese caso el scorer muestra la clasificación bruta
- * (`vistaPublica`) y pide iniciar sesión para ver el neto.
+ * ¿Al scorer de este teléfono le falta el índice de alguien para el neto? Ronda neto, sin sesión y con algún
+ * jugador cuyo índice vive en su perfil (`indiceVieneDelPerfil`): `profiles` solo es legible con sesión, así que acá
+ * ese jugador quedaría con índice 0 y su neto (o el match) se puntuaría como gross. Entonces el scorer toma los
+ * derivados de la respuesta pública, que sí leyó el perfil en el servidor (`handicapsPublicosDelScorer`; decisión
+ * 28-dic: el espectador ve todo). Quien juega con el hándicap de su fila (tipeado o de la inscripción) no falta nunca.
  */
-export function netoNoDisponibleSinSesion(
-  ronda: { modo_juego?: string | null; formato_juego?: string | null; ronda_libre_jugadores: ReadonlyArray<FilaIndice> },
+export function faltaIndiceDePerfil(
+  ronda: { modo_juego?: string | null; ronda_libre_jugadores: ReadonlyArray<FilaIndice> },
   conSesion: boolean,
 ): boolean {
-  return !conSesion && ronda.modo_juego === 'neto' && ronda.ronda_libre_jugadores.some(handicapOcultoSinSesion)
-    // La tarjeta de una copa sí tiene neto sin sesión: el hándicap de la inscripción está en la fila (LB-5, 8-dic).
-    && !tarjetaPublicaNetoCompleto(ronda)
+  return !conSesion && ronda.modo_juego === 'neto' && ronda.ronda_libre_jugadores.some(indiceVieneDelPerfil)
 }
