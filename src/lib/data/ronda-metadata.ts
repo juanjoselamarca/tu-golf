@@ -9,6 +9,8 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { isTeamFormat } from '@/golf/formats'
+import { nombreDeLaCanchaDeLaRonda, type FichaDeLaRonda } from '@/golf/courses/club-oficial'
+import { unoODeLista } from './postgrest-embebido'
 import { fetchHoyosDeLaRonda } from './course-holes'
 
 export interface RondaMetadataJugador {
@@ -17,6 +19,7 @@ export interface RondaMetadataJugador {
 }
 
 export interface RondaMetadataLight {
+  /** El club con su nombre oficial, el mismo de la imagen y el mensaje que acompañan al link. */
   course_name: string
   course_id: string | null
   estado: string
@@ -41,12 +44,12 @@ export async function loadRondaMetadata(
 ): Promise<RondaMetadataBundle | null> {
   const { data } = await supabase
     .from('rondas_libres')
-    .select('id, course_name, course_id, estado, holes, hoyo_inicio, formato_juego, modo_juego, recorridos, ronda_libre_jugadores(nombre, scores)')
+    .select('id, course_name, course_id, estado, holes, hoyo_inicio, formato_juego, modo_juego, recorridos, ficha:courses!rondas_libres_course_id_fkey(nombre, fedegolf_club_id), ronda_libre_jugadores(nombre, scores)')
     .eq('codigo', codigo)
     .single()
 
   if (!data) return null
-  const r = data as unknown as RondaMetadataLight & { id: string }
+  const r = data as unknown as RondaMetadataLight & { id: string; ficha: FichaDeLaRonda | FichaDeLaRonda[] | null }
 
   // Par por hoyo (sólo si la ronda está ligada a una cancha). Sale de la fuente
   // única `fetchHoyosDeLaRonda`, que ya viene ordenada y renumerada: la query
@@ -70,7 +73,7 @@ export async function loadRondaMetadata(
 
   return {
     ronda: {
-      course_name: r.course_name,
+      course_name: nombreDeLaCanchaDeLaRonda(r.course_name, unoODeLista(r.ficha)),
       course_id: r.course_id,
       estado: r.estado,
       holes: r.holes,

@@ -85,6 +85,8 @@ test.describe('Ronda libre: compartir', () => {
     expect(c.tipo).toBeUndefined()
     expect(c.url).toContain(`/ronda-libre/${codigo}`)
     expect(c.text).toContain(`en ${CLUB}.`)
+    // La vista previa que arma el chat con el link, también.
+    await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', `En vivo — ${CLUB}`)
     expect(c.text).not.toMatch(/Max|Juan|\d/)
   })
 

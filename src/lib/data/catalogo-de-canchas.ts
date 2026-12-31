@@ -9,16 +9,27 @@
 
 import { createClient } from '@/lib/supabase'
 import type { CourseRow } from '@/components/course-selector/catalogo'
-import { canchaDeLaFila } from '@/golf/courses/club-oficial'
+import type { FichaDeLaRonda } from '@/golf/courses/club-oficial'
+import { captureError } from '@/lib/error-tracking'
+import { LecturaFallidaError, lanzarSiLecturaFallo } from '@/lib/red/lectura-fallida'
 
 const COLUMNAS = 'id, nombre, par_total, fuente, datos_verificados, fedegolf_club_id, parent_id, loop_nombre'
 
-/** El nombre oficial de una cancha por id (también archivada: una ronda vieja la sigue apuntando). `null` si no se pudo leer. */
-export async function fetchCanchaOficial(courseId: string): Promise<string | null> {
+/**
+ * La ficha de una cancha por id, para nombrarla (también archivada: una ronda vieja la sigue apuntando). `null` si no
+ * existe o no se pudo leer: quien la pide muestra el nombre guardado en la ronda. Solo se reporta el fallo permanente.
+ */
+export async function fetchFichaDeLaCancha(courseId: string): Promise<FichaDeLaRonda | null> {
   try {
-    const { data } = await createClient().from('courses').select('nombre, fedegolf_club_id').eq('id', courseId).maybeSingle()
-    return canchaDeLaFila(data)
-  } catch { return null }
+    const { data, error } = await createClient().from('courses').select('nombre, fedegolf_club_id').eq('id', courseId).maybeSingle()
+    lanzarSiLecturaFallo(error, 'la ficha de la cancha')
+    return data
+  } catch (err) {
+    if (err instanceof LecturaFallidaError && !err.deSenal) {
+      void captureError(err, { context: 'canchas.ficha', level: 'warning', meta: { courseId, codigo: err.codigo } })
+    }
+    return null
+  }
 }
 
 /** Todas las fichas FedeGolf activas (padres e hijos: los hijos traen los recorridos). `null` si la lectura falla. */

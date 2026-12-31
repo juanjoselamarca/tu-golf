@@ -2,14 +2,16 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const maybeSingle = vi.fn()
+const captureError = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/error-tracking', () => ({ captureError }))
 vi.mock('@/lib/supabase', () => ({
   createClient: () => ({ from: () => ({ select: () => ({ eq: (_: string, id: string) => ({ maybeSingle: () => maybeSingle(id) }) }) }) }),
 }))
 import { useCanchaOficial } from './useCanchaOficial'
-import { fetchCanchaOficial } from '@/lib/data/catalogo-de-canchas'
+import { fetchFichaDeLaCancha } from '@/lib/data/catalogo-de-canchas'
 
 describe('useCanchaOficial', () => {
-  beforeEach(() => { maybeSingle.mockReset() })
+  beforeEach(() => { maybeSingle.mockReset(); captureError.mockReset() })
 
   // Nombres reales de prod (31-dic-2026).
   it.each([
@@ -30,9 +32,23 @@ describe('useCanchaOficial', () => {
     expect(result.current).toBe('C.G. Los Leones')
   })
 
+  it('ficha de un club no federado: el nombre que la ronda ya muestra, no el de la ficha', async () => {
+    maybeSingle.mockResolvedValue({ data: { nombre: 'Fundo Los Robles - Hoyos 1-9', fedegolf_club_id: null } })
+    const { result } = renderHook(() => useCanchaOficial('c1', 'Cancha del Fundo'))
+    await act(async () => {})
+    expect(result.current).toBe('Cancha del Fundo')
+  })
+
   it('sin red la lectura devuelve null, no revienta', async () => {
     maybeSingle.mockRejectedValue(new Error('Failed to fetch'))
-    await expect(fetchCanchaOficial('c1')).resolves.toBeNull()
+    await expect(fetchFichaDeLaCancha('c1')).resolves.toBeNull()
+    expect(captureError).not.toHaveBeenCalled()
+  })
+
+  it('sin permiso para leer: null y queda reportado', async () => {
+    maybeSingle.mockResolvedValue({ data: null, error: { message: 'permission denied', code: '42501' } })
+    await expect(fetchFichaDeLaCancha('c1')).resolves.toBeNull()
+    expect(captureError).toHaveBeenCalledTimes(1)
   })
 
   it('una cancha escrita a mano no se busca y va tal cual', () => {

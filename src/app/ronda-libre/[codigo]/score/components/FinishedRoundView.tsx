@@ -19,12 +19,13 @@ import type { SharePayload } from '@/golf/share/types'
 import { SITE_URL, SITE_DOMAIN } from '@/lib/site-url'
 import { BRAND, LIVE_ROUND_TITLE, followRoundText } from '@/golf/share/copy'
 import { textoDelMatch } from '@/lib/ronda/share'
-import { useCanchaOficial } from '@/hooks/useCanchaOficial'
 import type { HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
 import type { ResultadoFinal } from '../hooks/useFinalizeRonda'
 
 interface FinishedRoundViewProps {
   ronda: RondaLibre
+  /** El club con su nombre oficial (`useCanchaOficial`), para lo que se comparte. */
+  cancha: string
   finalScore: ResultadoFinal
   /** La ronda quedó cerrada para todos; si no, cerré solo mi tarjeta y los demás pueden seguir jugando. */
   rondaCerrada: boolean
@@ -48,7 +49,7 @@ interface FinishedRoundViewProps {
 
 export function FinishedRoundView(props: FinishedRoundViewProps) {
   const {
-    ronda, finalScore, rondaCerrada, hcpAMostrar, historicalRoundId, activeJugadorId,
+    ronda, cancha, finalScore, rondaCerrada, hcpAMostrar, historicalRoundId, activeJugadorId,
     scores, parMap, playerHcp, holeDataMap, codigo,
     showStableford, soloGross, totalStableford,
     isMatchPlay, matchResult,
@@ -57,8 +58,6 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
 
   const { compartir, hoja } = useCompartirResultado(codigo)
   const [shareLoading, setShareLoading] = useState(false)
-  // Lo que se comparte (texto e imagen) dice el club con su nombre oficial.
-  const cancha = useCanchaOficial(ronda?.course_id, ronda?.course_name)
   const rondaACompartir = { ...ronda, course_name: cancha }
 
   const diff = finalScore.gross - finalScore.totalPar

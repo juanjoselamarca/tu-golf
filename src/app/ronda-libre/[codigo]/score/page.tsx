@@ -46,6 +46,7 @@ import { useGwiLeaderboard } from './hooks/useGwiLeaderboard'
 import { useScoreCelebrations } from './hooks/useScoreCelebrations'
 import { PlayerSelectorScreen } from './components/PlayerSelectorScreen'
 import { FinishedRoundView } from './components/FinishedRoundView'
+import { useCanchaOficial } from '@/hooks/useCanchaOficial'
 import { HoleControlBar } from './components/HoleControlBar'
 import { MiniScorecardGrid } from './components/MiniScorecardGrid'
 import { RankingSheet } from './components/RankingSheet'
@@ -77,6 +78,8 @@ function ScorePageContent() {
   const { ronda, scores, setScores, parMap, holeDataMap, playerHcp, hcpAMostrar,
           activeJugadorId, setActiveJugadorId, selectedPlayer, setSelectedPlayer,
           currentHole, setCurrentHole, loading, loadError, adminRedirectMsg, authUserId, netoNoDisponible, jugadorFueraDeLaRonda } = useRondaScoreData(codigo, jugadorParam)
+  // Se lee al entrar, con señal: al cerrar la tarjeta en el 18 puede no haberla.
+  const cancha = useCanchaOficial(ronda?.course_id, ronda?.course_name)
 
   // El neto no se pudo armar en este teléfono (`useHandicapsDelScorer`: sin sesión y sin la respuesta pública, que se
   // relee sola): TODO lo que se muestra se arma en bruto (`rondaVista`, regla canónica `vistaPublicaDeRondaLibre`) con
@@ -540,6 +543,7 @@ function ScorePageContent() {
       {roundDone && ronda && (
         <FinishedRoundView
           ronda={rondaVista ?? ronda}
+          cancha={cancha}
           finalScore={finalScore}
           rondaCerrada={cierreConfirmado}
           hcpAMostrar={hcpAMostrar}

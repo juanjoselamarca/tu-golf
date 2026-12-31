@@ -30,7 +30,7 @@ describe('FinishedRoundView — match play neto', () => {
     const matchResult = matchDeLaRonda({ ronda, scoresPorJugador: scores, hoyos, courseHcpPorJugador: playerHcp })
     render(
       <FinishedRoundView
-        ronda={ronda} finalScore={{ gross: 36, totalPar: 36, golpes: scores.j1 }} rondaCerrada hcpAMostrar={() => null} historicalRoundId={null} activeJugadorId="j1"
+        ronda={ronda} cancha="C.G. Los Leones" finalScore={{ gross: 36, totalPar: 36, golpes: scores.j1 }} rondaCerrada hcpAMostrar={() => null} historicalRoundId={null} activeJugadorId="j1"
         jugadores={[]} scores={scores} parMap={parMap} playerHcp={playerHcp}
         holeDataMap={holeDataMap} codigo="MATCH" showStableford={false} soloGross={false} totalStableford={0}
         isMatchPlay matchResult={matchResult} onContinueScoring={() => {}}
@@ -49,7 +49,7 @@ describe('FinishedRoundView — match play neto', () => {
     const matchResult = matchDeLaRonda({ ronda: gross, scoresPorJugador: scores, hoyos, courseHcpPorJugador: {} })
     render(
       <FinishedRoundView
-        ronda={gross} finalScore={{ gross: 41, totalPar: 36, golpes: { ...nueve(() => 4), ...jugados(5) } }} rondaCerrada={rondaCerrada} hcpAMostrar={() => null}
+        ronda={gross} cancha="C.G. Los Leones" finalScore={{ gross: 41, totalPar: 36, golpes: { ...nueve(() => 4), ...jugados(5) } }} rondaCerrada={rondaCerrada} hcpAMostrar={() => null}
         historicalRoundId={null} activeJugadorId="j1" jugadores={[]} scores={scores} parMap={parMap} playerHcp={{}}
         holeDataMap={holeDataMap} codigo="MATCH" showStableford={false} soloGross={false} totalStableford={0}
         isMatchPlay matchResult={matchResult} onContinueScoring={() => {}}

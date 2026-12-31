@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import { canchaDeLaRonda, type RondaReciente } from '@/lib/data/ronda-libre-nueva'
+import { canchaDeLaRonda } from '@/golf/courses/club-oficial'
+import type { RondaReciente } from '@/lib/data/ronda-libre-nueva'
 import { RondasRecientes } from './RondasRecientes'
 
 function ronda(course_name: string, ficha: { nombre: string; fedegolf_club_id: number | null } | null = null): RondaReciente {
