@@ -10,7 +10,7 @@
 // Uso: node --env-file=.env.local --import tsx scripts/smoke-individual-leaderboard.ts
 
 import { createClient } from '@supabase/supabase-js'
-import { fetchRondaLibreJugadoresConCourseHcp, fetchRondaLibreJugadores, fetchCourseHoles } from '../src/lib/data/tournaments/leaderboard'
+import { fetchRondaLibreJugadoresConCourseHcp, fetchRondaLibreJugadores, fetchCourseHolesOLanza } from '../src/lib/data/tournaments/leaderboard'
 import { leerIndicesDePerfilCon } from '../src/lib/data/indices-de-perfil-lectura'
 import { buildLeaderboardFromRondaLibre } from '../src/golf/leaderboard/build-from-ronda-libre'
 import { resolverCourseData, resolverCourseHandicap } from '../src/golf/core/course-handicap'
@@ -42,7 +42,7 @@ async function main() {
   const { data: prev } = await supabase.from('tournaments').select('id').eq('slug', slug)
   for (const p of prev ?? []) await cleanup(p.id)
 
-  const holes = await fetchCourseHoles(supabase, COURSE)
+  const holes = await fetchCourseHolesOLanza(supabase, COURSE)
   const parTotal = Array.from(new Map(holes.map((h) => [h.numero, h.par])).values()).reduce((s, p) => s + p, 0)
   const seeded = holes.slice(0, 9)
   const INDEX = 10

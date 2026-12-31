@@ -21,7 +21,7 @@ import { fetchBestBallTeams } from '../src/lib/data/tournaments/teamLeaderboard'
 import { computeBestBallStandings } from '../src/golf/leaderboard/team-standings'
 import { calcBestBallTotals } from '../src/app/ronda-libre/[codigo]/score-grupo/hooks/useTeamScorecard'
 import { resolverCourseData, resolverCourseHandicap } from '../src/golf/core/course-handicap'
-import { fetchCourseHoles } from '../src/lib/data/tournaments/leaderboard'
+import { fetchCourseHolesOLanza } from '../src/lib/data/tournaments/leaderboard'
 import type { FormatoJuego, ModoJuego } from '../src/golf/core/rules'
 import { leerIndicesDelCliente } from '../src/lib/data/indices-de-perfil-lectura'
 
@@ -55,7 +55,7 @@ async function main() {
   const { data: prev } = await supabase.from('tournaments').select('id').eq('slug', slug)
   for (const p of prev ?? []) await cleanup(p.id)
 
-  const holes = await fetchCourseHoles(supabase, COURSE)
+  const holes = await fetchCourseHolesOLanza(supabase, COURSE)
   const parTotal = Array.from(new Map(holes.map((h) => [h.numero, h.par])).values()).reduce((s, p) => s + p, 0)
   const seeded = holes.slice(0, 9)
 

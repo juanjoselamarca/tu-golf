@@ -16,7 +16,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { diferencialDeTarjeta } from '../src/lib/indice-golfers'
 import { formatLabel } from '../src/golf/core/rules'
-import { fetchCourseHoles } from '../src/lib/data/tournaments/leaderboard'
+import { fetchCourseHolesOLanza } from '../src/lib/data/tournaments/leaderboard'
 
 const DEV_USER = '98c5cb7a-1c0b-4a64-a773-8bd013a92317'
 const COURSE = '8fb8c2ce-a8ec-4938-bc05-e77e2dcb2281' // Club de Golf La Dehesa (CR 70.9, slope 124, 18h)
@@ -47,7 +47,7 @@ async function main() {
   assert(slope != null && cr != null, `slope/CR de la cancha disponibles (slope=${slope} cr=${cr})`)
 
   // Tarjeta individual del jugador en una ronda best_ball: 9 hoyos.
-  const holes = await fetchCourseHoles(supabase, COURSE)
+  const holes = await fetchCourseHolesOLanza(supabase, COURSE)
   const first9 = (holes.length > 0 ? holes : Array.from({ length: 9 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: i + 1 }))).slice(0, 9)
   const scoresArray = first9.map((h) => h.par) // juega al par cada hoyo
   const grossTotal = scoresArray.reduce((a, b) => a + b, 0)

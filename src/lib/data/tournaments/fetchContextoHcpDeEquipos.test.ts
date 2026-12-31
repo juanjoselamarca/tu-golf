@@ -6,10 +6,11 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 
 let hoyos: Array<{ numero: number; par: number }> = []
 let parTotalDeLaCancha: number | null = null
+let caidaDeHoyos: Error | null = null
 
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => {}) }))
 vi.mock('./leaderboard', () => ({
-  fetchCourseHoles: async () => hoyos,
+  fetchCourseHolesOLanza: async () => { if (caidaDeHoyos) throw caidaDeHoyos; return hoyos },
   fetchLegacyHcpContext: async () => ({
     mode: 'whs', tees: 'azul', courseTees: [], hcpPct: 100,
     course: { par_total: parTotalDeLaCancha, slope_rating: 113, course_rating: 72 },
@@ -26,6 +27,7 @@ const nueveHoyosPar35 = [4, 4, 3, 5, 4, 4, 3, 4, 4].map((par, i) => ({ numero: i
 beforeEach(() => {
   hoyos = []
   parTotalDeLaCancha = null
+  caidaDeHoyos = null
 })
 
 describe('fetchContextoHcpDeEquipos', () => {
@@ -59,6 +61,12 @@ describe('fetchContextoHcpDeEquipos', () => {
     parTotalDeLaCancha = 72
     const ctx = await fetchContextoHcpDeEquipos(svc, { ...torneo, hoyo_inicio: 10 }, { courseId: 'c18', holeCount: 18, date: null })
     expect(ctx).toMatchObject({ hoyoInicio: 1, holeCount: 18, parTotal: 72 })
+  })
+
+  it('si falla la lectura de los hoyos, lanza: el hándicap del equipo no se arma con un par de respaldo (#1292)', async () => {
+    parTotalDeLaCancha = 72
+    caidaDeHoyos = new Error('timeout')
+    await expect(fetchContextoHcpDeEquipos(svc, torneo, { courseId: 'c18', holeCount: 18, date: null })).rejects.toBe(caidaDeHoyos)
   })
 
   it('best ball no tiene handicap de equipo: sin contexto', async () => {

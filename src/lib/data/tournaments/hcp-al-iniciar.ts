@@ -12,7 +12,7 @@ import { hoyoDeSalidaEfectivo } from '@/golf/torneo/tarjeta-del-grupo'
 import { resolveRoundPlayConfig, type TournamentRoundBase } from '@/golf/tournament-rounds'
 import { esModoHcpWhs } from '@/golf/core/compute-player-course-hcp'
 import { hcpPctDelTorneo, hcpPctDeRonda } from '@/golf/core/playing-handicap'
-import { fetchCourseHoles, fetchLegacyHcpContext, type Client } from './leaderboard'
+import { fetchCourseHolesOLanza, fetchLegacyHcpContext, type Client } from './leaderboard'
 import type { StartGroup, StartPlayer, StartRoundConfig, StartTournamentInfo } from './startTournament'
 import type { ContextoHcpDeEquipos } from './teamRounds'
 
@@ -56,8 +56,9 @@ export type { ContextoHcpDeEquipos }
 /**
  * Contexto del handicap de equipo para la ronda 1, o null si el formato no
  * tiene handicap de equipo (best ball y formatos individuales). Lanza si la
- * base falla (`fetchLegacyHcpContext`): sin ratings el handicap del equipo
- * saldría del índice crudo; la ruta responde error y reintentar es seguro.
+ * base falla (`fetchLegacyHcpContext`, `fetchCourseHolesOLanza`): sin ratings el
+ * handicap del equipo saldría del índice crudo, y sin hoyos, de un par de respaldo;
+ * la ruta responde error y reintentar es seguro.
  */
 export async function fetchContextoHcpDeEquipos(
   svc: SupabaseClient,
@@ -73,7 +74,7 @@ export async function fetchContextoHcpDeEquipos(
   const client = svc as unknown as Client
   const [ctx, hoyos] = await Promise.all([
     fetchLegacyHcpContext(client, tournament.id),
-    ronda1.courseId ? fetchCourseHoles(client, ronda1.courseId) : Promise.resolve([]),
+    ronda1.courseId ? fetchCourseHolesOLanza(client, ronda1.courseId) : Promise.resolve([]),
   ])
   return {
     ctx,

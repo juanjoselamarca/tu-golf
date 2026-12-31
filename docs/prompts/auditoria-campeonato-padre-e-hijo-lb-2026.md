@@ -52,7 +52,7 @@ HALLAZGOS A VERIFICAR + ARREGLAR (localizá por SÍMBOLO, no por línea — pued
      (a) Motor del board de torneo: src/golf/leaderboard/team-standings.ts
          (computeScrambleStandings/Foursome/BestBall) — o normalizar el array holes en los
          call-sites torneo/[slug]/en-vivo/page.tsx y torneo/[slug]/page.tsx.
-     (b) Fetch de hoyos: src/lib/data/tournaments/leaderboard.ts (fetchCourseHoles +
+     (b) Fetch de hoyos: src/lib/data/tournaments/leaderboard.ts (fetchCourseHolesOLanza +
          buildFallbackCourseHoles).
      (c) Share ronda-libre: src/lib/ronda/team-ranking.ts.
      (d) Scorer en vivo: score-grupo/page.tsx.
