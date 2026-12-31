@@ -73,7 +73,7 @@ interface UseFinalizeRondaOptions {
   playerHcp: Record<string, number>
   codigo: string
   /**
-   * Neto no calculable en este teléfono (`netoNoDisponibleSinSesion`, #511): en match
+   * Neto no calculable en este teléfono (`useHandicapsDelScorer`: sin sesión y sin la respuesta pública): en match
    * play no se finaliza (el match y los hoyos a rellenar dependen del handicap).
    */
   netoNoDisponible?: boolean

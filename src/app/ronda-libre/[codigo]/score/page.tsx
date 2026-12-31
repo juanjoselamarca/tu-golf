@@ -76,15 +76,12 @@ function ScorePageContent() {
 
   const { ronda, scores, setScores, parMap, holeDataMap, playerHcp, hcpAMostrar,
           activeJugadorId, setActiveJugadorId, selectedPlayer, setSelectedPlayer,
-          currentHole, setCurrentHole, loading, loadError, adminRedirectMsg, authUserId, netoNoDisponible } = useRondaScoreData(codigo, jugadorParam)
+          currentHole, setCurrentHole, loading, loadError, adminRedirectMsg, authUserId, netoNoDisponible, jugadorFueraDeLaRonda } = useRondaScoreData(codigo, jugadorParam)
 
-  // #511 — Ronda neto sin sesión con jugadores cuyo índice está en su perfil: aquí no
-  // se puede leer y su neto (o el match) saldría como gross. Regla canónica
-  // `vistaPublicaDeRondaLibre`: TODO lo que se muestra se arma en bruto (`rondaVista`) y se pide
-  // iniciar sesión para ver el neto. Los golpes se anotan igual; guardar y cerrar
-  // usan la ronda real (`ronda`).
-  // La etiqueta del header sale de `rondaVista` (ya en bruto); "Clasificación bruta"
-  // lo dice el aviso bajo el header: en el header de 48 px no cabe sin partirse.
+  // El neto no se pudo armar en este teléfono (`useHandicapsDelScorer`: sin sesión y sin la respuesta pública, que se
+  // relee sola): TODO lo que se muestra se arma en bruto (`rondaVista`, regla canónica `vistaPublicaDeRondaLibre`) con
+  // aviso de error. Los golpes se anotan igual; guardar y cerrar usan la ronda real (`ronda`). La etiqueta del header
+  // sale de `rondaVista` (ya en bruto); «Clasificación gross» lo dice el aviso bajo el header.
   const vistaBruta = useMemo(() => (ronda && netoNoDisponible
     ? vistaPublicaDeRondaLibre(ronda)
     : null), [ronda, netoNoDisponible])
@@ -308,6 +305,7 @@ function ScorePageContent() {
   )
   if (loading) return <BrandedLoading message="Preparando scorer" variant="dark" />
   if (alTerminar.pantalla !== 'resumen') return <BrandedLoading message={alTerminar.pantalla === 'copa' ? 'Abriendo tu match en la copa' : 'Cerrando tu tarjeta'} variant="dark" />
+  if (jugadorFueraDeLaRonda) return <ScorerMessageScreen message="Este jugador ya no está en la ronda" codigo={codigo} />
   if (loadError) return <ScorerMessageScreen message={loadError} codigo={codigo} reload />
   if (!ronda || !activeJugadorId) return <ScorerMessageScreen message="No hay jugadores en esta ronda" codigo={codigo} />
 
@@ -370,7 +368,7 @@ function ScorePageContent() {
         theme={theme}
       />
 
-      {vistaBruta && <AvisoSoloBruto volverA={`/ronda-libre/${codigo}/score`} />}
+      {vistaBruta && <AvisoSoloBruto volverA={`/ronda-libre/${codigo}/score`} error />}
 
       {/* ── Sin sesión al guardar: aviso fijo con "Iniciar sesión" (bajo la cabecera, fuera del indicador de guardado) ── */}
       <AvisoSesionCerradaBanner aviso={sesionCerrada} />
