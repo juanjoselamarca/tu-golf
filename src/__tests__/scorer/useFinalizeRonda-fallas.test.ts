@@ -359,6 +359,24 @@ describe('useFinalizeRonda — match play decidido antes del último hoyo', () =
     expect(tarjetas.p1).toMatchObject({ 1: 3, 2: 3 })
   })
 
+  it.each([
+    ['cerrada: manda la base', 'finalizada', { 1: 4, 2: 4 }],
+    ['abierta: lo sin subir va encima, hoyo por hoyo', 'en_curso', { 1: 5, 2: 4 }],
+  ])('rival con un hoyo sin subir en este teléfono, ronda %s', async (_, estado, esperado) => {
+    localStorage.setItem('golfers_score_ABC123_p2', JSON.stringify({ scores: { 1: 5 }, timestamp: Date.now(), sincronizado: false, codigoRonda: 'ABC123', jugadorId: 'p2' }))
+    // p3 sin hoyos: la ronda en curso no se cierra con esta tarjeta.
+    const jugadores = [{ id: 'p1', scores: { 1: 3, 2: 3 } }, { id: 'p2', scores: { 1: 4, 2: 4 } }, { id: 'p3', scores: {} }]
+    fetchRondaParaCierre.mockResolvedValue({ estado, jugadores })
+    const o = { ...opts(), scores: { p1: { 1: 3, 2: 3 }, p2: { 1: 5 } } }
+    let tarjetas: Record<string, Record<number, number>> = o.scores
+    o.setScores = vi.fn((f: unknown) => { tarjetas = (f as (p: typeof tarjetas) => typeof tarjetas)(tarjetas) })
+    const result = await finalizar(o)
+    expect(result.current.cierreConfirmado).toBe(estado === 'finalizada')
+    expect(tarjetas.p2).toEqual(esperado)
+    expect(leerRespaldoPendiente('ABC123', 'p2')).toEqual({ 1: 5 })
+    localStorage.clear()
+  })
+
   it('no inventa par en el hoyo que el match no jugó', async () => {
     const o = opts()
     await finalizar(o)
