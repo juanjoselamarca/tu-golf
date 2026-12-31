@@ -28,6 +28,21 @@ describe('fetchRondaLibreJugadoresConCourseHcp — error al leer rondas_libres',
   })
 })
 
+// Fable (espectador torneo, 30-dic): un error al leer las tarjetas no es «no hay tarjetas» (un board vacío cacheado).
+describe('fetchRondaLibreJugadoresConCourseHcp — error al leer ronda_libre_jugadores', () => {
+  it('propaga el error en vez de devolver un board vacío', async () => {
+    const sinTarjetas = {
+      from: () => {
+        const q: Record<string, unknown> = {}
+        for (const m of ['select', 'eq', 'order']) q[m] = () => q
+        q.in = async () => ({ data: null, error: errorRondas })
+        return q
+      },
+    } as unknown as Parameters<typeof fetchRondaLibreJugadoresConCourseHcp>[0]
+    await expect(fetchRondaLibreJugadoresConCourseHcp(sinTarjetas, ['r1'], 72, async () => new Map())).rejects.toMatchObject(errorRondas)
+  })
+})
+
 // Fable #1031: la escala del HCP visible de las copas de 9 hoyos en el board.
 describe('fetchRondaLibreJugadoresConCourseHcp — escala del HCP visible de la copa de 9', () => {
   const RYDER = { hole_count: 9, formato_juego: 'match_play', format: 'match_play', hoyo_inicio: 1 }
@@ -51,9 +66,9 @@ describe('fetchRondaLibreJugadoresConCourseHcp — escala del HCP visible de la 
   })
 
   // Fable #1031 vuelta 2, P2-2: la ficha de una copa solo usa las tarjetas para el pie de WD/DQ; sin la escala no se cae.
-  it('escalaObligatoria false: sin la escala, cae a 18 (el índice entero sin cancha) en vez de lanzar', async () => {
+  it('lecturasObligatorias false: sin la escala, cae a 18 (el índice entero sin cancha) en vez de lanzar', async () => {
     const caido = clienteDe({ data: null, error: { code: '57014', message: 'timeout' } })
-    const [j] = await fetchRondaLibreJugadoresConCourseHcp(caido, ['r1'], 36, async () => new Map(), { escalaObligatoria: false })
+    const [j] = await fetchRondaLibreJugadoresConCourseHcp(caido, ['r1'], 36, async () => new Map(), { lecturasObligatorias: false })
     expect(j.handicap_display).toBe(13)
   })
 

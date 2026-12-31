@@ -134,10 +134,7 @@ export async function nombresFaltantes(
   }
 }
 
-export async function fetchCourseHoles(
-  supabase: Client,
-  courseId: string,
-): Promise<CourseHole[]> {
+export async function fetchCourseHoles(supabase: Client, courseId: string): Promise<CourseHole[]> {
   const { data } = await consultaDeCourseHoles(supabase, courseId)
   return (data as CourseHole[] | null) ?? []
 }
@@ -342,7 +339,7 @@ export interface TournamentForRoundContexts extends TournamentForRounds {
  *
  * Mapa vacío para un torneo de una ronda o que repite cancha: el motor usa el
  * contexto base y no cambia nada. Las rondas que sí difieren se resuelven con
- * las MISMAS fuentes que la ronda 1 (`fetchCourseHoles`, `hoyosDeLaVuelta`,
+ * las MISMAS fuentes que la ronda 1 (`fetchCourseHolesOLanza`, `hoyosDeLaVuelta`,
  * `parDeLaRondaDelTorneo`, `hcpContextDeCancha`): un torneo de 2 canchas no
  * puede tener dos maneras de calcular el par.
  *
@@ -368,7 +365,7 @@ export async function fetchRoundContexts(
   const cargarCancha = (courseId: string) => {
     let p = porCancha.get(courseId)
     if (!p) {
-      p = Promise.all([fetchCourseHoles(supabase, courseId), fetchHcpCourseRow(supabase, courseId)]).then(
+      p = Promise.all([fetchCourseHolesOLanza(supabase, courseId), fetchHcpCourseRow(supabase, courseId)]).then(
         async ([catalogo, course]) => ({
           catalogo,
           course,
@@ -423,10 +420,12 @@ export async function fetchRondaLibreJugadores(
   rondaIds: string[],
 ): Promise<DBRondaLibreJugador[]> {
   if (rondaIds.length === 0) return []
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('ronda_libre_jugadores')
     .select('id, nombre, user_id, scores, handicap, handicap_de_inscripcion, tees, ronda_id')
     .in('ronda_id', rondaIds)
+  // Un error de la base NO es «no hay tarjetas»: un board vacío o con jugadores de menos sería un resultado falso.
+  if (error) throw error
   return (data as unknown as DBRondaLibreJugador[] | null) ?? []
 }
 
@@ -456,15 +455,17 @@ export async function fetchRondaLibreJugadores(
  * caller de servidor inyecta `indicesDePerfil` (`@/lib/data/indices-de-perfil`);
  * se inyecta y no se importa porque este módulo también viaja al navegador.
  *
- * `escalaObligatoria` (por defecto `true`): si no se puede leer la escala del HCP visible, lanza. Con `false` (la ficha
- * de una copa, que solo usa las tarjetas para el pie de WD/DQ) cae a 18, lo reporta y la página no se cae por eso.
+ * `lecturasObligatorias` (por defecto `true`): si no se puede leer la escala del HCP visible o los ratings de un tee,
+ * lanza (nunca un CH = round(índice) publicado como si fuera el de la cancha: el en vivo responde 503 sin caché y el
+ * push calla). Con `false` (la ficha de una copa, que solo usa las tarjetas para el pie de WD/DQ) la escala cae a 18 y
+ * los ratings al índice, se reporta y la página no se cae por eso. Las tarjetas y las rondas lanzan siempre.
  */
 export async function fetchRondaLibreJugadoresConCourseHcp(
   supabase: Client,
   rondaIds: string[],
   parTotal: number,
   leerIndices: LeerIndicesDePerfil,
-  { escalaObligatoria = true }: { escalaObligatoria?: boolean } = {},
+  { lecturasObligatorias = true }: { lecturasObligatorias?: boolean } = {},
 ): Promise<DBRondaLibreJugador[]> {
   const jugadores = await fetchRondaLibreJugadores(supabase, rondaIds)
   if (jugadores.length === 0) return jugadores
@@ -483,7 +484,7 @@ export async function fetchRondaLibreJugadoresConCourseHcp(
   const escalas = await fetchHoyosDelHcpVisiblePorTarjeta(
     supabase as unknown as SupabaseClient,
     (rondas ?? []).map((r) => ({ id: r.id as string, holes: (r.holes as number | null) ?? null })),
-    { lanzarSiFalla: escalaObligatoria },
+    { lanzarSiFalla: lecturasObligatorias },
   )
 
   // Índice WHS vivo: fallback SÓLO cuando la tarjeta no trae handicap (la tarjeta manda).
@@ -518,7 +519,9 @@ export async function fetchRondaLibreJugadoresConCourseHcp(
       if (!cache.has(key)) {
         cache.set(
           key,
-          await resolverCourseData(supabase as unknown as SupabaseClient, courseId, tee, holesN, parTotal, recorridos, { hoyoInicio }),
+          await resolverCourseData(supabase as unknown as SupabaseClient, courseId, tee, holesN, parTotal, recorridos, {
+            hoyoInicio, lanzarSiFalla: lecturasObligatorias,
+          }),
         )
       }
       courseData = cache.get(key) ?? null
@@ -539,7 +542,7 @@ export async function fetchRondaLibreJugadoresConCourseHcp(
       },
       cache,
       (cid, t, holes, par) =>
-        resolverCourseData(supabase as unknown as SupabaseClient, cid!, t, holes, par, null),
+        resolverCourseData(supabase as unknown as SupabaseClient, cid!, t, holes, par, null, { lanzarSiFalla: lecturasObligatorias }),
     )
     out.push({
       ...j,
@@ -578,11 +581,13 @@ export async function fetchLegacyPlayers(
   tournamentId: string,
   leerNombres: LeerNombresDePerfil,
 ): Promise<DBPlayer[]> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('players')
     .select(LEGACY_PLAYER_SELECT)
     .eq('tournament_id', tournamentId)
     .in('status', JUGADOR_EN_TABLA_STATUSES)
+  // Camino de BOARD: un error se PROPAGA. Con [] el tablero saldría vacío, cacheable, en /live y por push.
+  if (error) throw error
   const filas = (data as unknown as DBPlayer[] | null) ?? []
   const nombres = await nombresFaltantes(filas, leerNombres)
   if (nombres.size === 0) return filas

@@ -151,6 +151,27 @@ export function podioIndividual(players: readonly Player[], limite: number, rank
 }
 
 /**
+ * El podio del torneo (top `limite`): de equipos si la tabla es de equipos (`equipos` no null; vacío si todos
+ * quedaron al pie, nunca individual), si no el individual. Fuente única del podio, el WhatsApp y la imagen.
+ */
+export function podioDelTorneo(
+  args: {
+    equipos: { ordenados: TeamStandingForPodium[]; memberNames: Record<string, string[]> } | null
+    modo: ModoJuego
+    formato: FormatoJuego
+    players: readonly Player[]
+    rankingPorPuntos: boolean
+  },
+  limite: number,
+): PodiumEntry[] {
+  if (args.equipos) {
+    return buildTeamPodium(args.equipos.ordenados, args.equipos.memberNames, args.modo, args.formato, limite)
+      .map((t) => ({ pos: t.pos, etiqueta: t.etiqueta, name: t.name, score: t.score }))
+  }
+  return podioIndividual(args.players, limite, args.rankingPorPuntos)
+}
+
+/**
  * Resultados de un torneo por equipos: arma el podio de parejas (top-3) desde
  * los standings YA ordenados con desempate. Devuelve un TournamentResultados con
  * `teamPodium` seteado y el podio individual vacío, o `null` si ningún equipo

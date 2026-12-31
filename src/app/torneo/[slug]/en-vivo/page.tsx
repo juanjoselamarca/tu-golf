@@ -1,8 +1,8 @@
 // src/app/torneo/[slug]/en-vivo/page.tsx
 // Server component: render inicial. Ruta PÚBLICA de solo lectura (LB-14: el espectador del
-// LB Open entra por link o QR, sin cuenta). Lo que ve cada visor lo decide la regla canónica
-// (`vistaPublica` + `torneoPublicaNetoCompleto`); el polling del anónimo va a la ruta
-// cacheable `/live` (CDN), no pesa sobre Supabase. No es PRO (decisión 24-nov-2026).
+// LB Open entra por link o QR, sin cuenta). Todo visor ve lo mismo, neto incluido (decisión de
+// Juanjo 28-dic): el polling va a la ruta cacheable `/live` (CDN), no pesa sobre Supabase. No es
+// PRO (decisión 24-nov-2026).
 // Los datos salen de la
 // fuente única `armarTorneoEnVivo` (la misma que la ruta pública cacheable
 // `/api/torneo/[slug]/live`, de la que LiveView se actualiza por polling).
@@ -67,10 +67,10 @@ export default async function LivePage(props: PageProps) {
   // Índices: lectura canónica de #509 (servicio; solo entra al cálculo).
   // Si el armado falla (base lenta, una tarjeta de la copa que no se leyó), el visor sin sesión no ve una pantalla
   // de error: su navegador arma la vista desde la respuesta cacheada de `/live` y reintenta solo. Con sesión,
-  // error.tsx (Reintentar): su vista puede ser la privada (`/neto`) y no se le muestra la pública en su lugar.
+  // error.tsx (Reintentar): su vista lleva lo propio del anotador (siguiente paso, tarjeta registrada), que `/live` no trae.
   let data: Awaited<ReturnType<typeof armarTorneoEnVivo>>
   try {
-    data = await armarTorneoEnVivo(supabase, row, { visorConSesion: !!user, leerIndices: indicesDePerfil, leerNombres: nombresDePerfil, leerCruces: crucesDeLaLlaveDelTorneo })
+    data = await armarTorneoEnVivo(supabase, row, { leerIndices: indicesDePerfil, leerNombres: nombresDePerfil, leerCruces: crucesDeLaLlaveDelTorneo })
   } catch (err) {
     if (user) throw err
     void captureError(err, { context: 'torneo.en-vivo.render-anonimo', meta: { slug } })
@@ -86,7 +86,6 @@ export default async function LivePage(props: PageProps) {
       categories={data.categories}
       groups={data.groups}
       audiencia={esOrganizador ? 'organizer' : 'player'}
-      conSesion={!!user}
       fuera={data.fuera}
       matchAbierto={matchAbierto}
       tarjetaDelMatch={tarjetaDelMatch}

@@ -13,9 +13,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { componenteDelLeaderboard } from '@/lib/torneo/componente-del-leaderboard'
-import Link from 'next/link'
 import { RefreshStatus } from '@/components/RefreshStatus'
-import { loginUrl } from '@/lib/auth/login-url'
 import type { LivePlayer, LiveTeam, LiveMatch, LiveTournament } from './types'
 import { useTorneoEnVivo, INTERVALO_TORNEO_S } from './use-live-scores'
 import type { TorneoEnVivo } from '@/lib/data/tournaments/en-vivo'
@@ -55,8 +53,6 @@ export interface LiveViewProps {
   copa?: TorneoEnVivo['copa']
   /** Torneo con llave (PR 5b): sus cruces por ronda; después los trae el polling. */
   llave?: TorneoEnVivo['llave']
-  /** Quien mira tiene sesión. Sin sesión (LB-14) se pollea la ruta pública `/live`. */
-  conSesion?: boolean
   categories: Array<{ id: string; name: string }>
   groups: Array<{ id: string; name: string }>
   /** Retirados y descalificados del primer render (#813); después los trae el polling. */
@@ -87,7 +83,6 @@ export default function LiveView({
   matches = [],
   copa: copaInicial,
   llave: llaveInicial,
-  conSesion = true,
   categories: categoriesInicial,
   groups: groupsInicial,
   audiencia = 'player',
@@ -111,7 +106,7 @@ export default function LiveView({
   // ── Polling a la ruta cacheable (sin Supabase Realtime, incidente Los Leones 04-oct-2026) ──
   // `live` ya es `torneoEnVivo` (iniciado y no finalizado, aunque la fecha diga mañana): no se re-filtra por status.
   const isLive = tournamentInicial.live
-  const { data, lastUpdate, refresh, countdown, sinSesion, equiposFallaDesde } = useTorneoEnVivo(
+  const { data, lastUpdate, refresh, countdown, equiposFallaDesde } = useTorneoEnVivo(
     tournamentInicial.slug,
     {
       tournament: tournamentInicial, players: playersInicial, teams: teamsInicial, categories: categoriesInicial, groups: groupsInicial,
@@ -119,11 +114,8 @@ export default function LiveView({
       ...(copaInicial ? { copa: copaInicial } : {}),
       ...(llaveInicial ? { llave: llaveInicial } : {}),
     },
+    // Todo visor pollea la ruta pública `/live`: con o sin sesión es la misma respuesta (neto incluido), cacheada en el CDN.
     isLive,
-    // Camino de ronda libre: la ruta pública oculta lo neto (regla canónica), así que un visor con
-    // sesión pollea la privada. Si el torneo publica el neto completo (LB-5) o el visor no tiene
-    // sesión (LB-14), la pública basta: es la misma respuesta, cacheada en el CDN.
-    conSesion && tournamentInicial.caminoRondaLibre && !tournamentInicial.publicaNetoCompleto,
   )
   const tournament: TorneoEnVivo['tournament'] = useMemo(() => ({ ...tournamentInicial, ...data.tournament }), [tournamentInicial, data.tournament])
   const { players, teams, groups } = data
@@ -242,11 +234,6 @@ export default function LiveView({
     () => applyFiltersFuera(data.fuera ?? [], players, { categoryFilter, groupFilter, myViewEnabled, userId: initialUserId }),
     [data.fuera, players, categoryFilter, groupFilter, myViewEnabled, initialUserId],
   )
-  const avisoSesion = sinSesion || (!conSesion && data.tournament.vista?.sinNeto && tournament.modoReal === 'neto') ? (
-    <Link href={loginUrl(`/torneo/${tournament.slug}/en-vivo`)} style={{ color: 'var(--brand-on-bg)', textDecoration: 'underline', textUnderlineOffset: '3px', minHeight: '44px', display: 'inline-flex', alignItems: 'center' }}>
-      Inicia sesión para seguir el neto
-    </Link>
-  ) : undefined
   const pie = fueraFiltrados.length > 0 ? <TournamentWithdrawnList withdrawnPlayers={fueraFiltrados} /> : null
 
   return (
@@ -282,17 +269,6 @@ export default function LiveView({
           {tarjetaRegistrada && <TarjetaRegistrada />}
         </>
       )}
-      {/* Arriba solo si hay algo que avisar (sesión vencida); el contador normal va al pie, bajo la tabla: el
-          espectador abre esto para ver el marcador, no el refresco (revisión LB Open, 10-dic). En un evento la
-          frescura ya va en la cabecera («hace 8 s»). */}
-      {isLive && avisoSesion && (
-        <RefreshStatus
-          countdown={countdown}
-          maxCountdown={INTERVALO_TORNEO_S}
-          onRefresh={refresh}
-          aviso={avisoSesion}
-        />
-      )}
       <LiveTabs
         totalRounds={tournament.total_rounds || 1}
         selected={selectedRound}
@@ -314,7 +290,8 @@ export default function LiveView({
       {avisoEquipos}
       <div>{body}</div>
       {pie}
-      {isLive && !evento && !avisoSesion && (
+      {/* El contador va al pie, bajo la tabla: el espectador abre esto para ver el marcador (revisión LB Open, 10-dic). En un evento la frescura ya va en la cabecera. */}
+      {isLive && !evento && (
         <RefreshStatus countdown={countdown} maxCountdown={INTERVALO_TORNEO_S} onRefresh={refresh} alPie />
       )}
 

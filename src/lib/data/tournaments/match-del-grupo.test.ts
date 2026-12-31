@@ -80,6 +80,12 @@ describe('leerMatchDelGrupo', () => {
     const m = await leerMatchDelGrupo({} as never, { codigo: 'C1', playerDeFila: ENLACE }, null)
     expect(m.resultado?.display).toBe('5&4')
   })
+  it('pide la tarjeta fallando cerrado: una lectura del neto caída no arma un match con golpes mal repartidos', async () => {
+    const { cargarRondaLibreEnVivo } = await import('@/lib/data/ronda-libre')
+    tarjetas.set('C1', { ...BEA_5_Y_4(), status: 'ok' })
+    await leerMatchDelGrupo({} as never, { codigo: 'C1', playerDeFila: ENLACE }, null)
+    expect(vi.mocked(cargarRondaLibreEnVivo).mock.lastCall?.[3]).toEqual({ respuestaPublica: false, falloCerrado: true })
+  })
   it('una tarjeta que no se pudo leer LANZA (nunca un match inventado)', async () => {
     await expect(leerMatchDelGrupo({} as never, { codigo: 'NO', playerDeFila: ENLACE }, null)).rejects.toThrow(/la tarjeta NO respondió not_found/)
   })

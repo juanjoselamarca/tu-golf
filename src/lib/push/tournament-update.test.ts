@@ -25,13 +25,13 @@ interface Watcher { user_id?: string; push_subscription_id?: string; player_id?:
 const watcher = (w: Watcher) => ({ user_id: null, push_subscription_id: null, player_id: null, group_id: null, ...w })
 
 function board(over: {
-  modoReal?: 'gross' | 'neto'; format?: string; visorConSesion?: boolean; publicaNetoCompleto?: boolean
+  modoReal?: 'gross' | 'neto'; format?: string
   players?: unknown[]; teams?: unknown[]; copa?: unknown; equiposNoDisponibles?: boolean
 } = {}): TorneoEnVivo {
   const modoReal = over.modoReal ?? 'gross'
+  // The view of the live page: the same for every follower, with or without an account (Juanjo, 28-dic).
   const vista = vistaPublica({
-    visorConSesion: over.visorConSesion ?? true, caminoRondaLibre: true, modoJuego: modoReal as ModoJuego,
-    formatoJuego: (over.format ?? 'stroke_play') as FormatoJuego, publicaNetoCompleto: over.publicaNetoCompleto,
+    visorConSesion: true, caminoRondaLibre: true, modoJuego: modoReal as ModoJuego, formatoJuego: (over.format ?? 'stroke_play') as FormatoJuego,
   })
   return {
     tournament: {
@@ -122,7 +122,7 @@ describe('pushTournamentUpdate', () => {
     expect(opsOf(ops, 'tournament_watchers', 'select')[0].order).toBe('created_at')
   })
 
-  it('tournament follow: leader and top 3, versioned, without topic, the device gets the anonymous board', async () => {
+  it('tournament follow: leader and top 3, versioned, without topic, the device gets the board of the live page', async () => {
     armar.mockResolvedValue(board())
     const { send, calls } = recorder()
     const { admin, ops } = setup({ watchers: [{ push_subscription_id: 's-1' }], subscriptions: [sub('s-1', null)] })
@@ -130,7 +130,7 @@ describe('pushTournamentUpdate', () => {
     const result = await pushTournamentUpdate(admin, 'r-1', send)
     expect(result).toMatchObject({ status: 'sent', sent: 1 })
     expect(armar).toHaveBeenCalledTimes(1)
-    expect(armar).toHaveBeenCalledWith('lb-open', { visorConSesion: false })
+    expect(armar).toHaveBeenCalledWith('lb-open')
     const { sentAt } = (calls[0].payload as { data: { sentAt: number } }).data
     expect(sentAt).toBeGreaterThanOrEqual(before)
     expect(sentAt).toBeLessThanOrEqual(Date.now())
@@ -166,21 +166,19 @@ describe('pushTournamentUpdate', () => {
     }
   })
 
-  it('neto: each audience gets its own board; an endpoint in both stays with the signed-in one', async () => {
-    const signedIn = board({ modoReal: 'neto', players: [{ id: 'rlj-1', name: 'Juan José Lamarca', gross_total: 34, net_total: 30, vs_par: -6, thru: 9, clave_empate: 'a' }] })
-    const anonymous = board({ modoReal: 'neto', visorConSesion: false, players: [{ id: 'rlj-1', name: 'Juan José Lamarca', gross_total: 34, vs_par: -2, thru: 9, clave_empate: 'a' }] })
-    armar.mockImplementation(async (_slug: string, o: { visorConSesion: boolean }) => (o.visorConSesion ? signedIn : anonymous))
+  it('neto: one board for both audiences, and a follow without an account gets the net too', async () => {
+    armar.mockResolvedValue(board({ modoReal: 'neto', players: [{ id: 'rlj-1', name: 'Juan José Lamarca', gross_total: 34, net_total: 30, vs_par: -6, thru: 9, clave_empate: 'a' }] }))
     const { send, calls } = recorder()
     const { admin } = setup({
       watchers: [{ user_id: 'u-1' }, { push_subscription_id: 's-shared' }, { push_subscription_id: 's-anon' }],
       subscriptions: [sub('s-user', 'u-1'), sub('s-shared', 'u-1'), sub('s-anon', null)],
     })
     await pushTournamentUpdate(admin, 'r-1', send)
-    expect(armar).toHaveBeenCalledTimes(2)
+    expect(armar).toHaveBeenCalledTimes(1)
     const bodyOf = (endpoint: string) => calls.filter((c) => c.endpoint === endpoint).map((c) => c.payload.body)
     expect(bodyOf('https://push/s-user')).toEqual(['1 Lamarca -6'])
     expect(bodyOf('https://push/s-shared')).toEqual(['1 Lamarca -6'])
-    expect(bodyOf('https://push/s-anon')).toEqual(['1 Lamarca -2'])
+    expect(bodyOf('https://push/s-anon')).toEqual(['1 Lamarca -6'])
   })
 
   it('gross: one board for both audiences', async () => {
@@ -192,15 +190,15 @@ describe('pushTournamentUpdate', () => {
     expect(calls).toHaveLength(2)
   })
 
-  it('a tournament that publishes its full net: the anonymous player row is still gross, like the board', async () => {
+  it('neto: a player followed without an account gets his net row, like the board', async () => {
     armar.mockResolvedValue(board({
-      modoReal: 'neto', visorConSesion: false, publicaNetoCompleto: true,
-      players: [{ id: 'rlj-1', name: 'Juan José Lamarca', gross_total: 34, net_total: 30, vs_par: -2, thru: 9, clave_empate: 'a' }],
+      modoReal: 'neto',
+      players: [{ id: 'rlj-1', name: 'Juan José Lamarca', gross_total: 34, net_total: 30, vs_par: -6, thru: 9, clave_empate: 'a' }],
     }))
     const { send, calls } = recorder()
     const { admin } = setup({ watchers: [{ push_subscription_id: 's-1', player_id: 'p-1' }], subscriptions: [sub('s-1', null)] })
     await pushTournamentUpdate(admin, 'r-1', send)
-    expect(calls[0].payload.body).toBe('Pos 1 · -2 (34) · Thru 9')
+    expect(calls[0].payload.body).toBe('Pos 1 · -6 (30) · Thru 9')
   })
 
   it('neto con un jugador sin hándicap: viaja su gross, sin posición ni puntos', async () => {
@@ -214,12 +212,15 @@ describe('pushTournamentUpdate', () => {
     expect(calls[0].payload.body).toBe('34 gross · Thru 9')
   })
 
-  it('stableford neto that publishes its full net: anonymous rows travel in strokes, never as zero points', async () => {
-    armar.mockResolvedValue(board({ modoReal: 'neto', format: 'stableford', visorConSesion: false, publicaNetoCompleto: true }))
+  it('stableford neto: a follow without an account gets the net points, like the board', async () => {
+    armar.mockResolvedValue(board({ modoReal: 'neto', format: 'stableford', players: [
+      { id: 'rlj-1', name: 'Juan José Lamarca', gross_total: 34, vs_par: 22, points_total: 22, thru: 9, clave_empate: 'a' },
+      { id: 'rlj-2', name: 'Pedro González', gross_total: 36, vs_par: 18, points_total: 18, thru: 9, clave_empate: 'b' },
+    ] }))
     const { send, calls } = recorder()
     const { admin } = setup({ watchers: [{ push_subscription_id: 's-1' }], subscriptions: [sub('s-1', null)] })
     await pushTournamentUpdate(admin, 'r-1', send)
-    expect(calls[0].payload.body).toBe('1 Lamarca -2 | 2 González E')
+    expect(calls[0].payload.body).toBe('1 Lamarca 22 | 2 González 18')
   })
 
   it('a card that moves once the tournament is closed sends a final and retires whoever received it', async () => {
@@ -310,20 +311,17 @@ describe('pushTournamentUpdate', () => {
     })
     const bodies = (calls: Array<{ endpoint: string; payload: { body: string } }>) => Object.fromEntries(calls.map((c) => [c.endpoint.split('/').pop(), c.payload.body]))
 
-    it('best ball net: without an account the final does not pass the best gross as who won', async () => {
+    it('best ball net: with or without an account the final names the net winner', async () => {
       const net = (id: string, name: string, vs_par: number, gross: number, clave_empate: string) =>
         ({ id, name, team_total: gross + vs_par, vs_par, gross_total: gross, gross_vs_par: gross - 72, modo: 'neto', thru: 18, clave_empate })
-      const gross = (id: string, name: string, team_total: number, clave_empate: string) =>
-        ({ id, name, team_total, vs_par: team_total - 72, gross_total: team_total, gross_vs_par: team_total - 72, modo: 'gross', thru: 18, clave_empate })
-      armar.mockImplementation(async (_slug: string, { visorConSesion }: { visorConSesion: boolean }) => board({
-        format: 'best_ball', modoReal: 'neto', visorConSesion,
-        teams: visorConSesion
-          ? [net('eq-1', 'Los Tigres', -9, 70, 'a'), net('eq-2', 'Las Águilas', -5, 68, 'b')]
-          : [gross('eq-2', 'Las Águilas', 68, 'a'), gross('eq-1', 'Los Tigres', 70, 'b')],
+      armar.mockResolvedValue(board({
+        format: 'best_ball', modoReal: 'neto',
+        teams: [net('eq-1', 'Los Tigres', -9, 70, 'a'), net('eq-2', 'Las Águilas', -5, 68, 'b')],
       }))
       const { send, calls } = recorder()
       await pushTournamentFinal(both().admin, T_ID, send)
-      expect(bodies(calls)).toEqual({ 's-user': 'Los Tigres · -9 neto (70 gross)', 's-anon': 'Clasificación gross: Las Águilas · -4 (68)' })
+      expect(armar).toHaveBeenCalledTimes(1)
+      expect(bodies(calls)).toEqual({ 's-user': 'Los Tigres · -9 neto (70 gross)', 's-anon': 'Los Tigres · -9 neto (70 gross)' })
     })
 
     describe('teams that could not be read', () => {
@@ -348,24 +346,24 @@ describe('pushTournamentUpdate', () => {
         expect(unfollowed(ops, 'user_id')).toContain('u-1')
       })
 
-      it('twice: those followers hear no final and keep following', async () => {
-        armar.mockImplementation(async (_slug: string, { visorConSesion }: { visorConSesion: boolean }) =>
-          (visorConSesion ? scramble({ visorConSesion }) : unread({ visorConSesion })))
+      it('twice: no follower hears a final (with or without an account) and all keep following; read once more, not per audience', async () => {
+        armar.mockResolvedValue(unread())
         const { send, calls } = recorder()
         const { admin, ops } = both()
         await settle(pushTournamentFinal(admin, T_ID, send))
-        expect(armar).toHaveBeenCalledTimes(3)
-        expect(Object.keys(bodies(calls))).toEqual(['s-user'])
+        expect(armar).toHaveBeenCalledTimes(2)
+        expect(calls).toEqual([])
+        expect(unfollowed(ops, 'user_id')).not.toContain('u-1')
         expect(unfollowed(ops, 'push_subscription_id')).not.toContain('s-anon')
       })
 
-      it('the second read throws: the audience that could be read still hears its final', async () => {
-        armar.mockResolvedValueOnce(scramble()).mockResolvedValueOnce(unread({ visorConSesion: false })).mockRejectedValueOnce(new Error('statement timeout'))
+      it('the second read throws: it is reported, and nobody hears a final without scores', async () => {
+        armar.mockResolvedValueOnce(unread()).mockRejectedValueOnce(new Error('statement timeout'))
         const { send, calls } = recorder()
         const { admin, ops } = both()
         await settle(pushTournamentFinal(admin, T_ID, send))
-        expect(armar).toHaveBeenCalledTimes(3)
-        expect(bodies(calls)).toEqual({ 's-user': 'Los Tigres · -8 neto (32 gross)' })
+        expect(armar).toHaveBeenCalledTimes(2)
+        expect(calls).toEqual([])
         expect(unfollowed(ops, 'push_subscription_id')).not.toContain('s-anon')
         expect(captureError).toHaveBeenCalledWith(expect.any(Error), expect.objectContaining({ context: 'push.tournament-update.final-retry' }))
       })
@@ -387,14 +385,14 @@ describe('pushTournamentUpdate', () => {
         expect(calls).toEqual([])
       })
 
-      it('gross: whichever audience could be read, its board is for both', async () => {
+      it('a board read with its teams is for both audiences, gross too', async () => {
         const gross = (over: object = {}) => scramble({ modoReal: 'gross', teams: [
           { id: 'eq-2', name: 'Los Leones', team_total: 34, vs_par: -2, gross_total: 34, gross_vs_par: -2, modo: 'gross', thru: 8, clave_empate: 'a' },
         ], ...over })
-        armar.mockImplementation(async (_slug: string, { visorConSesion }: { visorConSesion: boolean }) =>
-          gross(visorConSesion ? { visorConSesion, teams: [], equiposNoDisponibles: true } : { visorConSesion }))
+        armar.mockResolvedValue(gross())
         const { send, calls } = recorder()
         await settle(pushTournamentUpdate(both().admin, 'r-1', send, ['eq-2']))
+        expect(armar).toHaveBeenCalledTimes(1)
         expect(bodies(calls)).toEqual({ 's-user': 'Pos 1 · -2 (34)', 's-anon': 'Pos 1 · -2 (34)' })
       })
     })

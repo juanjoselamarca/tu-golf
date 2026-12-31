@@ -9,7 +9,8 @@
 // ve cada visor a la regla canónica de #509 (`vista-publica.ts`), la misma que
 // /torneo/[slug]:
 //  - camino de RONDA LIBRE (grupos con ronda_libre_id): `boardPublicoRondaLibre` con
-//    la `vistaPublica` del visor (sin sesión: nada neto; torneo neto: sólo bruto);
+//    la `vistaPublica` de un visor con sesión que no juega, la misma para todos (decisión
+//    de Juanjo 28-dic: sin sesión se ve el neto; match play neto: filas en gross);
 //  - torneos LEGACY: `buildLeaderboardFromLegacy`, completos para cualquier visor
 //    (decisión de producto 2 de #509: quedan como están).
 
@@ -20,14 +21,14 @@ import type { LivePlayer, LiveTournament, LiveFormat, LiveMode, LiveTeam } from 
 import type { Player } from '@/lib/golf-data'
 import type { LeerIndicesDePerfil } from '@/lib/data/indices-de-perfil-lectura'
 import type { LeerNombresDePerfil } from '@/lib/data/nombres-de-perfil-lectura'
-import { boardPublicoRondaLibre, torneoPublicaNetoCompleto, vistaPublica, type VistaPublica } from './vista-publica'
+import { boardPublicoRondaLibre, torneoPublicaNetoCompleto, vistaDelTorneo, type VistaPublica } from './vista-publica'
 import { torneoEnVivo } from '@/golf/tournament-live-status'
 import type { EstadoPorTarjeta } from './teamLeaderboard'
 import { armarEquiposDelBoard } from './equipos-del-board'
 import { buildLeaderboardFromLegacy } from '@/golf/leaderboard/build-from-legacy'
 import type { TournamentLeaderboardContext } from '@/golf/leaderboard/types'
 import {
-  fetchCourseHoles, fetchLegacyHcpContext, fetchLegacyPlayers, fetchRondaLibreJugadoresConCourseHcp, fetchRoundContexts, type Client,
+  fetchCourseHolesOLanza, fetchLegacyHcpContext, fetchLegacyPlayers, fetchRondaLibreJugadoresConCourseHcp, fetchRoundContexts, type Client,
 } from './leaderboard'
 import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
 import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
@@ -105,16 +106,14 @@ export type JugadorEnVivo = LivePlayer & { group_id?: string | null; category_id
 /** Todo lo que muestra la vista en vivo. Sólo derivados: ni course handicap ni índice de perfil. */
 export interface TorneoEnVivo {
   /**
-   * `vista`: qué puede ver el visor para el que se armó (regla canónica `vistaPublica`):
-   * `modo`/`format` ya son los de la vista (en la bruta, gross); `modoReal` es la
-   * modalidad del torneo. `caminoRondaLibre`: la respuesta pública oculta cosas
-   * (sin sesión, nada neto), así que un visor con sesión pide la privada (`/neto`).
+   * `vista`: qué se ve (regla canónica `vistaPublica`, la misma para todo visor): `modo`/`format` son los de la
+   * vista; `modoReal` es la modalidad del torneo. `caminoRondaLibre`: torneo por tarjetas de grupo.
    */
   tournament: LiveTournament & {
     vista: VistaPublica; modoReal: LiveMode; caminoRondaLibre: boolean
     /**
-     * `torneoPublicaNetoCompleto` (LB-5): la respuesta pública ya trae el neto que se muestra (copa / equipos);
-     * nadie necesita `/neto`. Las filas individuales van en bruto al anónimo (`vista.filasSoloBruto`).
+     * `torneoPublicaNetoCompleto` (LB-5). Desde el 28-dic todo torneo publica su neto; se conserva para los
+     * clientes que ya lo leen (limpieza aparte).
      */
     publicaNetoCompleto: boolean
     /** What can be followed (`tournamentFollowScopes`); absent in a response built before it. */
@@ -142,12 +141,12 @@ export interface TorneoEnVivo {
 }
 
 /**
- * Fila del board (`Player` del motor, ya filtrada por `filaPublica` si corresponde)
- * proyectada a la vista en vivo. Lo que el visor no puede ver ni existe como clave
- * (sin centinelas): `hcp`/`hcpDisplay` null → sin `handicap_index`; sin `netTotal`
- * o `stablefordTotal` → sin `net_total`/`points_total`.
+ * Fila del board (`Player` del motor) proyectada a la vista en vivo. Lo que el visor no puede ver ni existe como clave
+ * (sin centinelas): `hcp`/`hcpDisplay` null → sin `handicap_index`; sin `netTotal` o `stablefordTotal` → sin
+ * `net_total`/`points_total`. `filasEnBruto` (match play neto, `vista.filasSoloBruto`, regla 3-dic): la fila es la del
+ * gross y no lleva neto; el neto del match viaja en el match (el individual con el hándicap completo daría otros golpes).
  */
-function filaEnVivo(p: Player, meta: { categoryId?: string | null; categoryName?: string; groupId?: string | null; followPlayerId?: string }): JugadorEnVivo {
+function filaEnVivo(p: Player, meta: { categoryId?: string | null; categoryName?: string; groupId?: string | null; followPlayerId?: string; filasEnBruto?: boolean }): JugadorEnVivo {
   const hcp = p.hcpDisplay ?? p.hcp
   return {
     id: p.id ?? '',
@@ -158,7 +157,7 @@ function filaEnVivo(p: Player, meta: { categoryId?: string | null; categoryName?
     // Columna "HCP": el índice de INSCRIPCIÓN (`hcpDisplay`), no el de scoring.
     ...(hcp != null ? { handicap_index: hcp } : {}),
     ...(p.sinIndice ? { sin_indice: true as const } : {}),
-    ...(p.netTotal !== undefined ? { net_total: p.netTotal } : {}),
+    ...(p.netTotal !== undefined && !meta.filasEnBruto ? { net_total: p.netTotal } : {}),
     ...(p.stablefordTotal !== undefined ? { points_total: p.stablefordTotal } : {}),
     vs_par: p.total,
     thru: p.holes,
@@ -170,7 +169,7 @@ function filaEnVivo(p: Player, meta: { categoryId?: string | null; categoryName?
 }
 
 /**
- * Arma el leaderboard en vivo del torneo `row` para un visor `visorConSesion`.
+ * Arma el leaderboard en vivo del torneo `row`: uno para todo visor, con o sin sesión.
  *
  * `leerIndices` (canónica de #509, `LeerIndicesDePerfil`): el índice de los
  * jugadores con cuenta que no lo fijaron en su tarjeta. Las pantallas públicas
@@ -183,7 +182,7 @@ function filaEnVivo(p: Player, meta: { categoryId?: string | null; categoryName?
 export async function armarTorneoEnVivo(
   supabase: Client,
   row: TorneoEnVivoRow,
-  opciones: { visorConSesion: boolean; leerIndices: LeerIndicesDePerfil; leerNombres: LeerNombresDePerfil; leerCruces: LeerCrucesDeLaLlave },
+  opciones: { leerIndices: LeerIndicesDePerfil; leerNombres: LeerNombresDePerfil; leerCruces: LeerCrucesDeLaLlave },
 ): Promise<TorneoEnVivo> {
   // Antes de leer nada más: todo lo que este armado lee es posterior a este instante.
   const armadoEn = Date.now()
@@ -195,20 +194,15 @@ export async function armarTorneoEnVivo(
   const caminoRondaLibre = juegaConTarjetasDeGrupo(grupos)
   const follow = tournamentFollowScopes(formatoReal, caminoRondaLibre)
   const rondaIdsDeGrupos = grupos.map((g) => g.ronda_libre_id).filter(Boolean) as string[]
-  // LB-5 (D1): match play y bola compartida se publican completos.
+  // LB-5 (D1): viaja en la respuesta para los clientes que ya lo leen; ya no cambia lo que se ve.
   const publicaNetoCompleto = caminoRondaLibre && torneoPublicaNetoCompleto({ formatoJuego: formatoReal })
-  // Qué puede ver este visor (regla canónica). Legacy: completo (decisión 2 de #509).
-  const vista = vistaPublica({
-    visorConSesion: opciones.visorConSesion,
-    caminoRondaLibre,
-    modoJuego: modoReal as ModoJuego,
-    formatoJuego: formatoReal as FormatoJuego,
-    publicaNetoCompleto,
-  })
+  // Qué se ve (regla canónica): lo de un visor con sesión que no juega, para todos (decisión de Juanjo 28-dic).
+  // Legacy: completo (decisión 2 de #509).
+  const vista = vistaDelTorneo({ caminoRondaLibre, modoJuego: modoReal as ModoJuego, formatoJuego: formatoReal as FormatoJuego })
 
   // El par de la ronda sale del catálogo y lo necesitan las tres ramas (board
   // individual, equipos y cabecera): una sola respuesta para la misma pregunta.
-  const individualHoles = row.course_id ? await fetchCourseHoles(supabase, row.course_id) : []
+  const individualHoles = row.course_id ? await fetchCourseHolesOLanza(supabase, row.course_id) : []
   const parTotal = parDeLaRondaDelTorneo(individualHoles, holeCount, row.courses?.par_total, hoyoDeSalidaEfectivo(row.hoyo_inicio, holeCount, formatoReal))
   const boardHoles = hoyosDeLaVuelta(individualHoles, holeCount)
   const ctx: TournamentLeaderboardContext = {
@@ -243,7 +237,11 @@ export async function armarTorneoEnVivo(
     }
     const out = boardPublicoRondaLibre(separadas.enRanking, ctx, vista)
     players = out.players.map((p) =>
-      filaEnVivo(p, { groupId: (p.id && grupoPorRonda.get(rondaDeJugador.get(p.id) ?? '')) || null, followPlayerId: p.id ? playerOfCard.get(p.id) : undefined }))
+      filaEnVivo(p, {
+        groupId: (p.id && grupoPorRonda.get(rondaDeJugador.get(p.id) ?? '')) || null,
+        followPlayerId: p.id ? playerOfCard.get(p.id) : undefined,
+        filasEnBruto: vista.filasSoloBruto,
+      }))
   } else {
     // Legacy: MISMA query y MISMO motor que el board de /torneo.
     const [hcp, rounds, dbPlayers, retirados] = await Promise.all([
@@ -290,8 +288,7 @@ export async function armarTorneoEnVivo(
   }
 
   // Equipos: scramble/foursome = score COMPARTIDO por hoyo; best_ball = mejor bola.
-  // Se arman en el modo/formato de la VISTA (bruta: gross): el total que viaja ya no
-  // permite deducir handicaps.
+  // Se arman en el modo/formato de la VISTA (el mismo para todo visor).
   let teams: LiveTeam[] = []
   // Si la lectura de equipos o de índices falla (p. ej. statement timeout en
   // profiles), NO se cae la página entera ni se publica un neto con índice 0: se

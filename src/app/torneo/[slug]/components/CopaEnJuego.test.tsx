@@ -16,13 +16,13 @@ const inicial = {
 
 describe('CopaEnJuego (ficha de una copa jugada o en juego)', () => {
   it('sin copa en la respuesta muestra el aviso con «Reintentar», no una sección vacía', () => {
-    render(<CopaEnJuego inicial={inicial} audiencia="player" conSesion={false} slug="ryder" />)
+    render(<CopaEnJuego inicial={inicial} audiencia="player" slug="ryder" />)
     expect(screen.getByText('No pudimos cargar el resultado de la copa.')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Reintentar' }).getAttribute('href')).toBe('/torneo/ryder')
   })
 
   it('sin armado inicial (el servidor no pudo) muestra el mismo aviso', () => {
-    render(<CopaEnJuego inicial={null} audiencia="player" conSesion={false} slug="ryder" />)
+    render(<CopaEnJuego inicial={null} audiencia="player" slug="ryder" />)
     expect(screen.getByText('No pudimos cargar el resultado de la copa.')).toBeTruthy()
   })
 })

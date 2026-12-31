@@ -6,7 +6,7 @@
 
 import { describe, it, expect } from 'vitest'
 import type { Player } from '@/lib/golf-data'
-import { computeTournamentResults, computeTeamTournamentResults, podioIndividual, type TeamStandingForPodium } from './compute-tournament-results'
+import { buildTeamPodium, computeTournamentResults, computeTeamTournamentResults, podioDelTorneo, podioIndividual, type TeamStandingForPodium } from './compute-tournament-results'
 
 // Player mínimo para el podio. `scores` es un array cuyo SUM = strokes gross
 // (computeTournamentResults usa grossOf = suma de scores). `total` = vs-par
@@ -158,6 +158,22 @@ describe('podioIndividual — lugar de la tabla y corte por lugar', () => {
   it('las filas sin clave de empate (no jugaron) no tienen lugar y no entran', () => {
     const players = [mk('A', -1, 71, { claveEmpate: '0#0' }), mk('B', 0, 0, { claveEmpate: null, holes: 0 })]
     expect(podioIndividual(players, 3, false).map((p) => p.name)).toEqual(['A'])
+  })
+})
+
+describe('podioDelTorneo — de equipos o individual, nunca mezclado', () => {
+  const players = [mk('A', -1, 71, { claveEmpate: '0#0' })]
+  it('sin tabla de equipos: el podio individual', () => {
+    const args = { equipos: null, modo: 'gross' as const, formato: 'stroke_play' as const, players, rankingPorPuntos: false }
+    expect(podioDelTorneo(args, 3)).toEqual(podioIndividual(players, 3, false))
+  })
+  it('con tabla de equipos: el de equipos aunque haya filas individuales, y vacío si no hay equipos (nunca individual)', () => {
+    const ordenados: TeamStandingForPodium[] = [{ teamId: 'a', teamNombre: 'A', overUnderNeto: -3, overUnderGross: 0, totalStableford: 0, holesPlayed: 9, claveEmpate: '0#0' }]
+    const conEquipos = { ordenados, memberNames: { a: ['Ana', 'Bea'] } }
+    const args = { equipos: conEquipos, modo: 'neto' as const, formato: 'scramble' as const, players, rankingPorPuntos: false }
+    expect(podioDelTorneo(args, 3)).toEqual(buildTeamPodium(ordenados, conEquipos.memberNames, 'neto', 'scramble', 3)
+      .map((t) => ({ pos: t.pos, etiqueta: t.etiqueta, name: t.name, score: t.score })))
+    expect(podioDelTorneo({ ...args, equipos: { ordenados: [], memberNames: {} } }, 3)).toEqual([])
   })
 })
 

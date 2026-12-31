@@ -1,10 +1,10 @@
 /**
- * Torneo NETO por equipos (camino ronda libre) visto SIN sesión: los equipos viajan
- * sólo en bruto (decisión "solo bruto", 08-oct). page.tsx arma los standings con
- * `vista.modo` (gross en la vista bruta); `LiveTeam` no lleva handicap ni neto.
+ * Torneo NETO por equipos (camino ronda libre) visto SIN sesión: desde el 28-dic (decisión de Juanjo) se ve lo
+ * mismo que con sesión, el ranking neto con el hándicap del equipo. page.tsx arma los standings con `vista.modo`
+ * de `vistaDelTorneo` (antes, 08-oct, el anónimo veía solo bruto).
  */
 import { describe, it, expect } from 'vitest'
-import { vistaPublica } from './vista-publica'
+import { vistaDelTorneo, vistaPublica } from './vista-publica'
 import { computeScrambleStandings } from '@/golf/leaderboard/team-standings'
 import { scrambleResultsToLiveTeams } from '@/app/torneo/[slug]/en-vivo/scrambleTeamsToLive'
 import type { ScrambleTeam } from '@/golf/formats'
@@ -22,35 +22,27 @@ const EQUIPOS: ScrambleTeam[] = [
 ]
 const NOMBRES = { A: ['Ana', 'Aldo'], B: ['Bea', 'Beto'] }
 
-function equiposParaVisor(visorConSesion: boolean) {
-  const vista = vistaPublica({ visorConSesion, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'scramble' })
+function equiposParaVisor(visorConSesion: boolean | 'torneo') {
+  const vista = visorConSesion === 'torneo'
+    ? vistaDelTorneo({ caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'scramble' })
+    : vistaPublica({ visorConSesion, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'scramble' })
   // Exactamente las dos llamadas de page.tsx con `vista.modo`.
   const ordered = computeScrambleStandings(EQUIPOS, HOLES, 12, 'scramble', vista.modo, 'ultimos_hoyos', hoyosDesdeElUno(3))
   return scrambleResultsToLiveTeams(ordered, NOMBRES, vista.modo)
 }
 
 describe('equipos de un torneo NETO según el visor', () => {
-  it('sin sesión: orden y totales BRUTOS; ningún campo de handicap o neto', () => {
+  it('sin sesión (la vista del torneo): el ranking NETO, igual que con sesión', () => {
+    const anonimo = equiposParaVisor('torneo')
+    expect(anonimo.map((t) => t.id)).toEqual(['A', 'B'])
+    expect(anonimo).toEqual(equiposParaVisor(true))
+    expect(anonimo.map((t) => t.gross_total)).toEqual([15, 13])
+    expect(JSON.stringify(anonimo)).toMatch(/hcp_equipo/)
+  })
+
+  it('control: la vista bruta (la de antes del 28-dic) ordena por bruto — el caso discrimina', () => {
     const teams = equiposParaVisor(false)
     expect(teams.map((t) => t.id)).toEqual(['B', 'A'])
     expect(teams.map((t) => t.team_total)).toEqual([13, 15])
-    expect(teams.map((t) => t.vs_par)).toEqual([1, 3])
-    // clave_empate es opaca (grupo#subgrupo del orden BRUTO): no lleva score ni neto.
-    for (const t of teams) {
-      // Bruto, modo y hoyo a hoyo bruto son públicos; ni `hcp_equipo` ni nada neto existe como clave.
-      expect(Object.keys(t).sort()).toEqual(['clave_empate', 'gross_total', 'gross_vs_par', 'hoyos', 'id', 'modo', 'name', 'players', 'team_scores_per_hole', 'team_total', 'thru', 'vs_par'])
-      expect(t.hoyos?.every((h) => Object.keys(h).sort().join() === 'gross,numero,par')).toBe(true)
-      expect(t.clave_empate).toMatch(/^[0-9]+#[0-9]+$/)
-    }
-    // Los integrantes viajan sólo con su nombre: ni `handicap_index` (antes un 0 de
-    // relleno de `nameToLivePlayer`; ahora la clave no existe) ni ningún campo neto.
-    const texto = JSON.stringify(teams)
-    expect(texto).not.toMatch(/neto/i)
-    expect(texto).not.toMatch(/handicap_index/)
-  })
-
-  it('con sesión: el ranking es el neto (control: el caso discrimina)', () => {
-    const teams = equiposParaVisor(true)
-    expect(teams[0].id).toBe('A')
   })
 })

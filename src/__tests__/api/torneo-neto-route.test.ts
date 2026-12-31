@@ -1,6 +1,6 @@
 /**
- * GET /api/torneo/[slug]/neto — el neto de un torneo SÓLO para un visor con sesión
- * (decisión de Juanjo, 08-oct-2026). Privada (no-store, nunca al CDN); el armado se
+ * GET /api/torneo/[slug]/neto — la lectura de la torre de control (pide sesión). Desde el 28-dic es el mismo armado
+ * que `/live` (todo visor ve el neto). Privada (no-store, nunca al CDN); el armado se
  * comparte en el servidor (unstable_cache) para no volver lineal la carga.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
@@ -57,7 +57,7 @@ describe('GET /api/torneo/[slug]/neto', () => {
     expect(res.headers.get('Vercel-CDN-Cache-Control')).toBeNull()
     expect(await res.json()).toEqual(NETO)
     expect(res.headers.get('x-armado-hace')).toBe('0') // edad real del armado compartido
-    expect(armar).toHaveBeenCalledWith('copa-qa', { visorConSesion: true })
+    expect(armar).toHaveBeenCalledWith('copa-qa')
     expect(cacheLlamadas[0]).toMatchObject({ claves: ['torneo-en-vivo-neto', 'copa-qa'], opciones: { revalidate: 10, tags: ['torneo-en-vivo:copa-qa'] } })
   })
 

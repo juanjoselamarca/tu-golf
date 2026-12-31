@@ -27,7 +27,7 @@ vi.mock('@/lib/supabaseAdmin', () => ({
 import { fetchRondaLibreJugadoresConCourseHcp } from './leaderboard'
 import { indicesDePerfil } from '@/lib/data/indices-de-perfil'
 import { buildLeaderboardFromRondaLibre } from '@/golf/leaderboard/build-from-ronda-libre'
-import { boardPublicoRondaLibre, gwiDelBoardPublico, vistaPublica } from './vista-publica'
+import { boardPublicoRondaLibre, gwiDelBoardPublico, vistaDelTorneo } from './vista-publica'
 import type { ModoJuego, FormatoJuego } from '@/golf/core/rules'
 
 const parEnLos18 = Object.fromEntries(Array.from({ length: 18 }, (_, i) => [String(i + 1), 4]))
@@ -81,201 +81,142 @@ describe('fetchRondaLibreJugadoresConCourseHcp — visor anónimo', () => {
   })
 })
 
-describe('board público — qué VIAJA según el visor (decisiones de producto 08-oct)', () => {
+describe('board público — sin sesión VIAJA lo mismo que con sesión (decisión de Juanjo 28-dic; antes, 08-oct, solo bruto)', () => {
   const courseHoles = Array.from({ length: 18 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: i + 1 }))
   // Ana (cuenta, índice 18 del perfil): par en los 18 → 72 bruto, 54 neto/pts netos.
   // Beto (invitado, 12 en la tarjeta): un bogey en cada hoyo → 90 bruto.
   const beto = Object.fromEntries(Array.from({ length: 18 }, (_, i) => [String(i + 1), 5]))
 
-  /** Lo mismo que llama /torneo/[slug]/page.tsx (camino ronda libre): fetch real + `boardPublicoRondaLibre`. */
+  /** Lo mismo que llama /torneo/[slug]/page.tsx (camino ronda libre): fetch real + `vistaDelTorneo` + `boardPublicoRondaLibre`. */
   async function board(
-    visorConSesion: boolean, modoJuego: ModoJuego, formatoJuego: FormatoJuego,
+    modoJuego: ModoJuego, formatoJuego: FormatoJuego,
     golpes: { ana?: Record<string, number>; beto?: Record<string, number> } = {},
   ) {
     tarjetas = [
       { id: 'j1', nombre: 'Ana (cuenta)', user_id: 'u1', handicap_de_inscripcion: false, scores: golpes.ana ?? parEnLos18, handicap: null, tees: 'azul', ronda_id: 'r1' },
       { id: 'j2', nombre: 'Beto (invitado)', user_id: null, handicap_de_inscripcion: false, scores: golpes.beto ?? beto, handicap: 12, tees: 'azul', ronda_id: 'r1' },
     ]
-    const vista = vistaPublica({ visorConSesion, caminoRondaLibre: true, modoJuego, formatoJuego })
+    const vista = vistaDelTorneo({ caminoRondaLibre: true, modoJuego, formatoJuego })
     const jugadores = await fetchRondaLibreJugadoresConCourseHcp(anon, ['r1'], 72, indicesDePerfil)
     const out = boardPublicoRondaLibre(jugadores, { desempate: 'ultimos_hoyos', parTotal: 72, totalHoyos: 18, modoJuego, formatoJuego, courseHoles }, vista)
     return { vista, ...out }
   }
   const de = <T extends { id?: string }>(ps: T[], id: string) => ps.find((p) => p.id === id)!
 
-  it('Stableford NETO sin sesión: sólo bruto — ni neto, ni puntos, ni handicap de nadie, en ningún campo', async () => {
-    const { vista, players, playersByNeto, gwiInputs } = await board(false, 'neto', 'stableford')
-    expect(vista.soloBruto).toBe(true)
-    expect(playersByNeto).toEqual([])
-    expect(gwiInputs).toEqual([])
-    for (const p of players) {
-      expect(p.hcp).toBeNull()
-      expect(p.hcpDisplay).toBeNull()
-      expect(p).not.toHaveProperty('netTotal')
-      expect(p).not.toHaveProperty('stablefordTotal')
-    }
-    // Ni el 54 (neto/puntos de Ana) ni el 18/12 (handicaps) viajan en la fila.
-    const texto = JSON.stringify(players)
-    expect(texto).not.toMatch(/:54|"hcp":(18|12)/)
-    // El orden y el score son los BRUTOS: Ana (72, a par) primero, Beto (+18) después.
-    expect(players.map((p) => p.id)).toEqual(['j1', 'j2'])
-    expect(de(players, 'j1').total).toBe(0)
-    expect(de(players, 'j2').total).toBe(18)
-  })
-
-  it('Stroke play NETO sin sesión: el orden es el BRUTO aunque el neto lo invierta', async () => {
-    // Ana 88 bruto (+16), neto 88−18 = 70 (−2). Beto 84 bruto (+12), neto 84−12 = 72 (a par).
-    // Neto: Ana 1°. Bruto: Beto 1°. Sin sesión tiene que verse el bruto.
-    const ana = Object.fromEntries(Array.from({ length: 18 }, (_, i) => [String(i + 1), i < 2 ? 4 : 5]))
-    const beto84 = Object.fromEntries(Array.from({ length: 18 }, (_, i) => [String(i + 1), i < 6 ? 4 : 5]))
-    const anon = await board(false, 'neto', 'stroke_play', { ana, beto: beto84 })
-    expect(anon.players.map((p) => p.id)).toEqual(['j2', 'j1'])
-    expect(anon.players.map((p) => p.total)).toEqual([12, 16])
-    expect(anon.players.every((p) => p.hcp === null && !('netTotal' in p))).toBe(true)
-    // Control: con sesión el ranking primario de un torneo neto es el neto (Ana 1°).
-    const conSesion = await board(true, 'neto', 'stroke_play', { ana, beto: beto84 })
-    expect(conSesion.players.map((p) => p.id)).toEqual(['j1', 'j2'])
-  })
-
-  it('con sesión: todo — neto, puntos netos y handicap real', async () => {
-    const { vista, players, playersByNeto } = await board(true, 'neto', 'stableford')
-    expect(vista.sinNeto).toBe(false)
+  it('Stableford NETO sin sesión: todo — neto, puntos netos y el handicap real (también el del jugador con cuenta)', async () => {
+    const { vista, players, playersByNeto } = await board('neto', 'stableford')
+    expect(vista).toMatchObject({ sinNeto: false, soloBruto: false, ocultaHandicap: false })
     const ana = de(players, 'j1')
     expect(ana.hcp).toBe(18)
     expect(ana.stablefordTotal).toBe(54)
     expect(ana.netTotal).toBe(54)
+    expect(de(players, 'j2').hcp).toBe(12)
     expect(playersByNeto.length).toBe(2)
   })
 
-  it('torneo GROSS sin sesión: sin neto; handicap oculto sólo al jugador con cuenta; puntos gross visibles', async () => {
-    const { vista, players } = await board(false, 'gross', 'stableford')
+  it('Stroke play NETO sin sesión: el orden es el NETO aunque el bruto lo invierta', async () => {
+    // Ana 88 bruto (+16), neto 88−18 = 70 (−2). Beto 84 bruto (+12), neto 84−12 = 72 (a par). Neto: Ana 1°.
+    const ana = Object.fromEntries(Array.from({ length: 18 }, (_, i) => [String(i + 1), i < 2 ? 4 : 5]))
+    const beto84 = Object.fromEntries(Array.from({ length: 18 }, (_, i) => [String(i + 1), i < 6 ? 4 : 5]))
+    const { players } = await board('neto', 'stroke_play', { ana, beto: beto84 })
+    expect(players.map((p) => p.id)).toEqual(['j1', 'j2'])
+    expect(players.map((p) => p.total)).toEqual([-2, 0])
+    expect(de(players, 'j1').netTotal).toBe(70)
+  })
+
+  it('torneo GROSS sin sesión: el handicap de todos se ve (también el del jugador con cuenta); puntos gross', async () => {
+    const { vista, players } = await board('gross', 'stableford')
     expect(vista.soloBruto).toBe(false)
-    expect(de(players, 'j1').hcp).toBeNull()
+    expect(de(players, 'j1').hcp).toBe(18)
     expect(de(players, 'j2').hcp).toBe(12)
     expect(de(players, 'j1').stablefordTotal).toBe(36)
-    expect(players.every((p) => !('netTotal' in p))).toBe(true)
   })
 })
 
-describe('LB-5 (D1): match play publicado completo — el anónimo ve el neto DEL MATCH, nunca el hándicap de nadie', () => {
+describe('LB-5 (D1): match play neto — sin sesión se ve lo mismo que con sesión: HCP a la vista, filas en gross', () => {
   const courseHoles = Array.from({ length: 18 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: i + 1 }))
   const bogeys = Object.fromEntries(Array.from({ length: 18 }, (_, i) => [String(i + 1), 5]))
-  async function board(visorConSesion: boolean) {
+  async function board() {
     tarjetas = [
       { id: 'j1', nombre: 'Ana (cuenta)', user_id: 'u1', handicap_de_inscripcion: false, scores: parEnLos18, handicap: null, tees: 'azul', ronda_id: 'r1' },
       { id: 'j2', nombre: 'Beto (invitado)', user_id: null, handicap_de_inscripcion: false, scores: bogeys, handicap: 12, tees: 'azul', ronda_id: 'r1' },
     ]
-    const vista = vistaPublica({ visorConSesion, caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'match_play', publicaNetoCompleto: true })
+    const vista = vistaDelTorneo({ caminoRondaLibre: true, modoJuego: 'neto', formatoJuego: 'match_play' })
     const jugadores = await fetchRondaLibreJugadoresConCourseHcp(anon, ['r1'], 72, indicesDePerfil)
     const out = boardPublicoRondaLibre(jugadores, { desempate: 'ultimos_hoyos', parTotal: 72, totalHoyos: 18, modoJuego: 'neto', formatoJuego: 'match_play', courseHoles }, vista)
     const gwi = gwiDelBoardPublico(out, { totalHoyos: 18, modoJuego: vista.modo, formatoJuego: vista.formato })
     return { vista, gwi, ...out }
   }
 
-  it('sin sesión: filas individuales solo en bruto (bruto − neto no se puede calcular), sin ranking neto ni GWI', async () => {
-    const { vista, players, playersByGross, playersByNeto, gwiInputs, handicapOculto, gwi } = await board(false)
-    expect(vista).toMatchObject({ sinNeto: false, ocultaHandicap: true, filasSoloBruto: true, modo: 'neto', modoFilas: 'gross' })
+  it('sin sesión: el hándicap se ve; las filas van en gross (el neto es el del match, regla 3-dic), sin ranking neto ni GWI', async () => {
+    const { vista, players, playersByGross, playersByNeto, gwiInputs, handicapOculto, gwi } = await board()
+    expect(vista).toMatchObject({ sinNeto: false, ocultaHandicap: false, filasSoloBruto: true, modo: 'neto', modoFilas: 'gross' })
     for (const lista of [players, playersByGross]) {
       expect(lista.length).toBe(2)
-      for (const p of lista) {
-        expect(p.hcp).toBeNull()
-        expect(p.hcpDisplay ?? null).toBeNull()
-        expect('netTotal' in p).toBe(false)
-        expect('stablefordTotal' in p).toBe(false)
-        // vs par BRUTO: el total no es el neto disfrazado.
-        expect(p.total).toBe((p.grossTotal ?? 0) - 4 * p.holes)
-      }
+      // vs par BRUTO: el total no es el neto disfrazado.
+      for (const p of lista) expect(p.total).toBe((p.grossTotal ?? 0) - 4 * p.holes)
     }
+    expect(players.find((p) => p.id === 'j1')!.hcp).toBe(18)
+    expect(players.find((p) => p.id === 'j2')!.hcp).toBe(12)
     expect(playersByNeto).toEqual([])
     expect(gwiInputs).toEqual([])
     expect(gwi.results).toEqual([])
-    expect([...handicapOculto].sort()).toEqual(['j1', 'j2'])
-    expect(JSON.stringify({ players, playersByGross, playersByNeto, gwi })).not.toMatch(/"(hcp|hcpDisplay|netTotal|handicap)":\d/)
-  })
-
-  it('con sesión: el hándicap se ve; las filas van en bruto, sin ranking neto ni GWI', async () => {
-    const { vista, players, playersByNeto, gwiInputs, handicapOculto } = await board(true)
-    for (const p of players) expect(p.total).toBe((p.grossTotal ?? 0) - 4 * p.holes)
-    expect(playersByNeto).toEqual([])
-    expect(gwiInputs).toEqual([])
-    expect(vista.ocultaHandicap).toBe(false)
-    expect(players.find((p) => p.id === 'j1')!.hcp).toBe(18)
     expect(handicapOculto.size).toBe(0)
   })
 })
 
-describe('GWI del board público — el handicap del jugador con cuenta no viaja sin sesión', () => {
+describe('GWI del board público — sin sesión lleva el handicap del jugador con cuenta, como con sesión', () => {
   const courseHoles = Array.from({ length: 18 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: i + 1 }))
-  // 13 de 18 hoyos (quedan 5): Ana (índice 18) lidera, así que con su índice la
-  // narrativa caería en la rama "≥18 y quedan ≤6" — que delata el tramo.
+  // 13 de 18 hoyos (quedan 5): Ana (índice 18) lidera; con su índice la narrativa cae en la rama "≥18 y quedan ≤6".
   const nueve = (g: number) => Object.fromEntries(Array.from({ length: 13 }, (_, i) => [String(i + 1), g]))
 
-  /** Mismas dos funciones que llama /torneo/[slug]/page.tsx. */
-  async function gwi(visorConSesion: boolean) {
+  /** Mismas funciones que llama /torneo/[slug]/page.tsx. */
+  async function gwi() {
     tarjetas = [
       { id: 'j1', nombre: 'Ana (cuenta)', user_id: 'u1', handicap_de_inscripcion: false, scores: nueve(4), handicap: null, tees: 'azul', ronda_id: 'r1' },
       { id: 'j2', nombre: 'Beto (invitado)', user_id: null, handicap_de_inscripcion: false, scores: nueve(5), handicap: 7, tees: 'azul', ronda_id: 'r1' },
     ]
-    const vista = vistaPublica({ visorConSesion, caminoRondaLibre: true, modoJuego: 'gross', formatoJuego: 'stroke_play' })
+    const vista = vistaDelTorneo({ caminoRondaLibre: true, modoJuego: 'gross', formatoJuego: 'stroke_play' })
     const jugadores = await fetchRondaLibreJugadoresConCourseHcp(anon, ['r1'], 72, indicesDePerfil)
     const board = boardPublicoRondaLibre(jugadores, { desempate: 'ultimos_hoyos', parTotal: 72, totalHoyos: 18, modoJuego: 'gross', formatoJuego: 'stroke_play', courseHoles }, vista)
     return gwiDelBoardPublico(board, { totalHoyos: 18, modoJuego: vista.modo, formatoJuego: vista.formato })
   }
   const fila = (g: Awaited<ReturnType<typeof gwi>>, id: string) => g.results.find((r) => r.id === id)!
 
-  it('torneo GROSS sin sesión: el handicap de Ana (18) no está en la respuesta publicada; el del invitado sí', async () => {
-    const g = await gwi(false)
-    expect(fila(g, 'j1').breakdown.handicapInfo).toBeNull()
-    // Tampoco lo que sale del índice: tramo de volatilidad y narrativa por índice.
-    expect(fila(g, 'j1').volatilidad).toBeNull()
-    expect(fila(g, 'j1').narrativa).toBe('')
-    expect(fila(g, 'j2').volatilidad).toBe('media') // invitado, índice 7: visible
-    expect(typeof fila(g, 'j1').winProbability).toBe('number')
-    expect(fila(g, 'j2').breakdown.handicapInfo?.handicap).toBe(7)
-    expect(JSON.stringify(g)).not.toMatch(/"handicap":18/)
-  })
-
-  it('con sesión: el handicap de Ana viaja', async () => {
-    const g = await gwi(true)
+  it('torneo GROSS sin sesión: el handicap de Ana (18) y lo que sale de él viajan; el del invitado también', async () => {
+    const g = await gwi()
     expect(fila(g, 'j1').breakdown.handicapInfo?.handicap).toBe(18)
     expect(fila(g, 'j1').volatilidad).toBe('alta')
     expect(fila(g, 'j1').narrativa).toBe('Lidera pero varianza deja puerta abierta')
-    expect(JSON.stringify(g)).toMatch(/"handicap":18/)
+    expect(fila(g, 'j2').volatilidad).toBe('media')
+    expect(fila(g, 'j2').breakdown.handicapInfo?.handicap).toBe(7)
   })
 })
 
 describe('tarjeta de torneo con hándicap inscrito (marca handicap_de_inscripcion = true)', () => {
   const courseHoles = Array.from({ length: 18 }, (_, i) => ({ numero: i + 1, par: 4, stroke_index: i + 1 }))
-  async function board(visorConSesion: boolean, ana: { handicap: number | null }) {
+  async function board(ana: { handicap: number | null }) {
     tarjetas = [
       { id: 'j1', nombre: 'Ana (cuenta)', user_id: 'u1', handicap_de_inscripcion: true, scores: parEnLos18, handicap: ana.handicap, tees: 'azul', ronda_id: 'r1' },
       { id: 'j2', nombre: 'Beto (invitado)', user_id: null, handicap_de_inscripcion: true, scores: parEnLos18, handicap: 12, tees: 'azul', ronda_id: 'r1' },
     ]
-    const vista = vistaPublica({ visorConSesion, caminoRondaLibre: true, modoJuego: 'gross', formatoJuego: 'stroke_play' })
+    const vista = vistaDelTorneo({ caminoRondaLibre: true, modoJuego: 'gross', formatoJuego: 'stroke_play' })
     const jugadores = await fetchRondaLibreJugadoresConCourseHcp(anon, ['r1'], 72, indicesDePerfil)
     return { jugadores, ...boardPublicoRondaLibre(jugadores, { desempate: 'ultimos_hoyos', parTotal: 72, totalHoyos: 18, modoJuego: 'gross', formatoJuego: 'stroke_play', courseHoles }, vista) }
   }
   const de = <T extends { id?: string }>(ps: T[], id: string) => ps.find((p) => p.id === id)!
 
-  it('jugador con cuenta y hándicap inscrito: puntúa con lo inscrito (no lee el perfil) y queda OCULTO sin sesión', async () => {
-    const { jugadores, players, handicapOculto } = await board(false, { handicap: 14 })
+  it('jugador con cuenta y hándicap inscrito: puntúa con lo inscrito (no lee el perfil) y se VE sin sesión', async () => {
+    const { jugadores, players, handicapOculto } = await board({ handicap: 14 })
     expect(de(jugadores, 'j1').handicap_index).toBe(14)
-    expect(de(jugadores, 'j1').handicap_oculto_sin_sesion).toBe(true)
     expect(tablasAdmin).toEqual([])
-    expect(handicapOculto.has('j1')).toBe(true)
-    expect(de(players, 'j1').hcp).toBeNull()
-    // El invitado del torneo (sin cuenta) se sigue viendo.
-    expect(de(jugadores, 'j2').handicap_oculto_sin_sesion).toBe(false)
+    expect(handicapOculto.size).toBe(0)
+    expect(de(players, 'j1').hcp).toBe(14)
     expect(de(players, 'j2').hcp).toBe(12)
   })
 
-  it('con sesión: el hándicap inscrito se ve', async () => {
-    const { players } = await board(true, { handicap: 14 })
-    expect(de(players, 'j1').hcp).toBe(14)
-  })
-
   it('WHS sin índice inscrito (null + marca): NO cae al índice del perfil ni inventa un 0', async () => {
-    const { jugadores } = await board(true, { handicap: null })
+    const { jugadores } = await board({ handicap: null })
     expect(de(jugadores, 'j1')).toMatchObject({ handicap: null, handicap_index: null, handicap_display: null })
     expect(tablasAdmin).toEqual([])
   })
