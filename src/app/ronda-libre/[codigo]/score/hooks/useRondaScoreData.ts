@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { esRondaCerrada } from '@/lib/data/ronda-libre-estado'
 import { sesionDelScorer } from '@/lib/auth/sesion-del-scorer'
 import { useRouter } from 'next/navigation'
@@ -9,7 +9,7 @@ import type { RondaLibre, HoleData } from '@/types/ronda'
 import { isTeamFormat } from '@/golf/formats'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
 import { anotaLaRonda } from '@/golf/ronda-libre/permisos'
-import { hoyoParaRetomar, hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
+import { seleccionDelScorer } from './seleccion-del-scorer'
 import {
   fetchRondaLibreParaScorer,
   cargarHoyosDelScorer,
@@ -77,14 +77,19 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
   const [scores, setScores] = useState<Record<string, Record<number, number>>>({})
   const [parMap, setParMap] = useState<Record<number, number>>({})
   const [holeDataMap, setHoleDataMap] = useState<Record<number, HoleData>>({})
-  /** Sube para reintentar la carga cuando el servidor no respondió (caída 04-oct), o cuando la tarjeta cambió. */
+  /** Sube para reintentar la carga cuando el servidor no respondió (caída 04-oct), o cuando la ronda cambió. */
   const [intento, setIntento] = useState(0)
-  const recargarLaTarjeta = useCallback(() => setIntento(i => i + 1), [])
+  const recargarLaRonda = useCallback(() => setIntento(i => i + 1), [])
   const { playerHcp, setPlayerHcp, hcpAMostrar, netoNoDisponible, cargar: cargarHandicaps, cancelar: cancelarHandicaps } =
-    useHandicapsDelScorer({ alCambiarLaTarjeta: recargarLaTarjeta })
+    useHandicapsDelScorer({ alCambiarLaRonda: recargarLaRonda })
   const [adminRedirectMsg, setAdminRedirectMsg] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [selectedPlayer, setSelectedPlayer] = useState<string | null>(null)
+  /** Lo que hay en pantalla una vez cargada la ronda (jugador elegido y hoyo): una recarga lo conserva. */
+  const enPantallaRef = useRef<{ seleccionado: string | null; hoyo: number } | null>(null)
+  useEffect(() => {
+    if (!loading && ronda) enPantallaRef.current = { seleccionado: selectedPlayer, hoyo: currentHole }
+  }, [loading, ronda, selectedPlayer, currentHole])
   const [authUserId, setAuthUserId] = useState<string | null>(null)
 
   /* ── Load ronda ── */
@@ -167,25 +172,15 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
       await cargarHandicaps(supabase, r, hoyos.finalParTotal, !!authUser)
       if (!vigente) return // se desmontó durante la carga
 
-      // Auto-detect player: if user is logged in and matches a jugador, auto-select
+      // A quién se anota y en qué hoyo. En una recarga con el scorer abierto, se queda el jugador elegido y su hoyo.
       setAuthUserId(authUser?.id ?? null)
-      const matchedPlayer = authUser ? r.ronda_libre_jugadores.find(j => j.user_id === authUser.id) : null
-      // If jugadorParam is set OR user matches a player, auto-select and lock
-      const preselect = jugadorParam
-        ? r.ronda_libre_jugadores.find(j => j.id === jugadorParam)?.id ?? r.ronda_libre_jugadores[0]?.id
-        : matchedPlayer?.id ?? (r.ronda_libre_jugadores.length === 1 ? r.ronda_libre_jugadores[0]?.id : null)
-
-      if (preselect) {
-        setSelectedPlayer(preselect)
-        setActiveJugadorId(preselect)
-        const ex = initialScores[preselect] ?? {}
-        const orden = hoyosDeLaRonda(r.hoyo_inicio ?? 1, r.holes)
-        setCurrentHole(hoyoParaRetomar(orden, h => ex[h] != null))
-      } else {
-        // Multi-player, no auto-match: show player selection screen
-        // Set activeJugadorId to first player so data is loaded, but don't lock
-        setActiveJugadorId(r.ronda_libre_jugadores[0]?.id ?? null)
-      }
+      const sel = seleccionDelScorer({
+        jugadores: r.ronda_libre_jugadores, hoyoInicio: r.hoyo_inicio, holes: r.holes, scores: initialScores,
+        jugadorParam, authUserId: authUser?.id ?? null, anterior: enPantallaRef.current,
+      })
+      setSelectedPlayer(sel.seleccionado)
+      setActiveJugadorId(sel.activo)
+      if (sel.hoyo != null) setCurrentHole(sel.hoyo)
       setLoadError(null)
       setLoading(false)
       } catch (err) {

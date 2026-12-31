@@ -87,9 +87,7 @@ describe('useHandicapsDelScorer', () => {
     expect(result.current.playerHcp).toEqual({ p1: 9 })
   })
 
-  // Fable PR2 v2 P2 / v3: comparar siempre contra la ronda de la apertura dejaba el scorer en bruto para siempre si el
-  // creador corregía algo después de abrirlo.
-  const noCoincide = { noCoincide: true, respuesta: { status: 'ok', marca: 'la-respuesta-de-live' } }
+  // Fable PR2 v2/v3 y Opus v4: si la ronda cambió con el scorer abierto, se recarga entera (tarjeta, hoyos, hándicaps).
   const abrirSinPublicos = async (opciones?: Parameters<typeof useHandicapsDelScorer>[0]) => {
     m.local.mockResolvedValue(local(0))
     m.publicos.mockResolvedValueOnce(null)
@@ -100,50 +98,48 @@ describe('useHandicapsDelScorer', () => {
   }
   const vuelta = async () => { let otra = false; await act(async () => { otra = await m.relecturas[0]() }); return otra }
 
-  it('la ronda cambió después de abrir: se relee y la MISMA respuesta de `/live` se compara con la versión nueva', async () => {
-    const { result } = await abrirSinPublicos()
-    const nueva = { ...ronda(), hcp_pct: 90 } as unknown as RondaLibre
-    m.publicos.mockImplementation(async (r: RondaLibre) => (r === nueva ? publicos : noCoincide))
-    // Sin señal para releer la ronda: otra vuelta.
+  it('`/live` de otra versión y la ronda de este teléfono está vieja: pide recargar la ronda entera, sin tomar nada', async () => {
+    const alCambiarLaRonda = vi.fn()
+    const { result } = await abrirSinPublicos({ alCambiarLaRonda })
+    m.publicos.mockResolvedValue('no-coincide')
+    // Sin señal para releer la ronda: otra vuelta, sin recargar.
     m.releerRonda.mockResolvedValueOnce({ estado: 'sin_conexion' })
     expect(await vuelta()).toBe(true)
-    expect(result.current.netoNoDisponible).toBe(true)
-    m.releerRonda.mockResolvedValueOnce({ estado: 'ok', ronda: nueva })
-    m.publicos.mockClear()
+    expect(alCambiarLaRonda).not.toHaveBeenCalled()
+    m.releerRonda.mockResolvedValueOnce({ estado: 'ok', ronda: { ...ronda(), hcp_pct: 90 } })
     expect(await vuelta()).toBe(false)
-    expect(result.current.netoNoDisponible).toBe(false)
-    expect(result.current.playerHcp).toEqual({ p1: 9 })
-    // La segunda comparación usa la respuesta ya recibida, sin otro viaje a `/live` (v3 P2-2).
-    const [, cargar] = m.publicos.mock.calls[1]
-    expect(await cargar('ABC123')).toBe(noCoincide.respuesta)
-  })
-  it('releída la ronda, la vuelta siguiente compara con esa versión sin volver a leerla', async () => {
-    const { result } = await abrirSinPublicos()
-    const nueva = { ...ronda(), hcp_pct: 90 } as unknown as RondaLibre
-    // `/live` sigue viejo respecto de la nueva en esta vuelta…
-    m.publicos.mockResolvedValue(noCoincide)
-    m.releerRonda.mockResolvedValueOnce({ estado: 'ok', ronda: nueva })
-    expect(await vuelta()).toBe(true)
-    // …y en la siguiente ya coincide con la nueva: se pide contra ella y no se relee la ronda.
-    m.publicos.mockImplementation(async (r: RondaLibre) => (r === nueva ? publicos : noCoincide))
-    expect(await vuelta()).toBe(false)
-    expect(m.publicos.mock.calls.at(-1)?.[0]).toBe(nueva)
-    expect(m.releerRonda).toHaveBeenCalledTimes(1)
-    expect(result.current.playerHcp).toEqual({ p1: 9 })
-  })
-  it('la ronda cambió en algo que arma la tarjeta (hoyos): no toma hándicaps, pide recargar la tarjeta entera', async () => {
-    const alCambiarLaTarjeta = vi.fn()
-    const { result } = await abrirSinPublicos({ alCambiarLaTarjeta })
-    m.publicos.mockImplementation(async (r: RondaLibre) => (r.holes === 9 ? publicos : noCoincide))
-    m.releerRonda.mockResolvedValueOnce({ estado: 'ok', ronda: { ...ronda(), holes: 9 } })
-    expect(await vuelta()).toBe(false)
-    expect(alCambiarLaTarjeta).toHaveBeenCalledTimes(1)
+    expect(alCambiarLaRonda).toHaveBeenCalledTimes(1)
     expect(result.current.netoNoDisponible).toBe(true)
     expect(result.current.playerHcp).toEqual({ p1: 0 })
   })
+  it('`/live` de otra versión y la ronda de este teléfono es la vigente: `/live` (CDN) está viejo, se vuelve a intentar', async () => {
+    const alCambiarLaRonda = vi.fn()
+    const { result } = await abrirSinPublicos({ alCambiarLaRonda })
+    m.publicos.mockResolvedValueOnce('no-coincide')
+    m.releerRonda.mockResolvedValueOnce({ estado: 'ok', ronda: ronda() })
+    expect(await vuelta()).toBe(true)
+    expect(alCambiarLaRonda).not.toHaveBeenCalled()
+    // El CDN se renovó: el neto entra.
+    m.publicos.mockResolvedValueOnce(publicos)
+    expect(await vuelta()).toBe(false)
+    expect(result.current.playerHcp).toEqual({ p1: 9 })
+  })
+  it('anulada mientras relee la ronda: no pide recargar', async () => {
+    const alCambiarLaRonda = vi.fn()
+    const { result } = await abrirSinPublicos({ alCambiarLaRonda })
+    m.publicos.mockResolvedValueOnce('no-coincide')
+    let resolver: (v: unknown) => void = () => {}
+    m.releerRonda.mockReturnValueOnce(new Promise(res => { resolver = res }))
+    let otra: boolean | undefined
+    const enVuelo = m.relecturas[0]().then(v => { otra = v })
+    await act(async () => { await Promise.resolve(); result.current.cancelar() })
+    await act(async () => { resolver({ estado: 'ok', ronda: { ...ronda(), hcp_pct: 90 } }); await enVuelo })
+    expect(otra).toBe(false)
+    expect(alCambiarLaRonda).not.toHaveBeenCalled()
+  })
   it('`/live` de otra versión al abrir: bruto con aviso y relectura armada', async () => {
     m.local.mockResolvedValue(local(0))
-    m.publicos.mockResolvedValueOnce(noCoincide)
+    m.publicos.mockResolvedValueOnce('no-coincide')
     const { result } = renderHook(() => useHandicapsDelScorer())
     await act(() => result.current.cargar(supabase, ronda(), 72, false))
     expect(result.current.netoNoDisponible).toBe(true)

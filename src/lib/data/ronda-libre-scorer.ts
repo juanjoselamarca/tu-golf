@@ -365,16 +365,12 @@ export async function resolverHandicapsDelScorer(
 
 /**
  * Lo que el scorer sin sesión obtiene de la vista pública (`handicapsPublicosDelScorer`). `null`: todavía no se
- * puede (sin señal, 503, el servidor tampoco pudo armar el neto): bruto con aviso y se relee. `NoCoincide`: la
+ * puede (sin señal, 503, el servidor tampoco pudo armar el neto): bruto con aviso y se relee. `NO_COINCIDE`: la
  * respuesta es de otra versión de la ronda que la que tiene este teléfono (una de las dos está vieja): también bruto;
- * quien relee vuelve a leer la ronda y compara con ella la misma respuesta (`respuesta`), sin pedir `/live` de nuevo.
+ * quien relee vuelve a leer la ronda para saber cuál (`useHandicapsDelScorer`).
  */
-export type NoCoincide = { noCoincide: true; respuesta: Awaited<ReturnType<typeof loadRondaLibre>> }
-export type HandicapsPublicosDelScorer = { hcpMap: Record<string, number>; hcpAMostrar: HcpAMostrar } | NoCoincide | null
-
-export function esNoCoincide(pub: HandicapsPublicosDelScorer): pub is NoCoincide {
-  return pub != null && 'noCoincide' in pub
-}
+export const NO_COINCIDE = 'no-coincide' as const
+export type HandicapsPublicosDelScorer = { hcpMap: Record<string, number>; hcpAMostrar: HcpAMostrar } | typeof NO_COINCIDE | null
 
 /** Lo que entra al hándicap que puntúa (`courseHandicapsDeRonda`), de la ronda y de cada fila. */
 type InsumosDelHandicap = Pick<RondaLibre, 'course_id' | 'tees' | 'holes' | 'hoyo_inicio' | 'recorridos' | 'hcp_pct' | 'modo_juego' | 'formato_juego'> & {
@@ -390,21 +386,6 @@ function huellaDelHandicap(r: InsumosDelHandicap): string {
     r.hcp_pct ?? null, r.modo_juego ?? null, r.formato_juego ?? null, filas])
 }
 
-/**
- * Lo que arma la tarjeta del scorer (hoyos, par, SI, quiénes juegan y desde qué tee). Si cambia con el scorer abierto,
- * no basta con tomar los hándicaps nuevos: hay que volver a cargar la tarjeta (Fable PR2 v3 P2-1).
- */
-function huellaDeLaTarjeta(r: InsumosDelHandicap): string {
-  const filas = r.ronda_libre_jugadores.map(j => [j.id, j.tees ?? null]).sort((x, y) => String(x[0]).localeCompare(String(y[0])))
-  return JSON.stringify([r.course_id ?? null, r.tees ?? null, r.holes, r.hoyo_inicio ?? null, r.recorridos ?? null,
-    r.modo_juego ?? null, r.formato_juego ?? null, filas])
-}
-
-/** ¿Las dos versiones de la ronda arman la misma tarjeta? (solo difieren, a lo más, en hándicaps, % o cuentas). */
-export function mismaTarjeta(a: InsumosDelHandicap, b: InsumosDelHandicap): boolean {
-  return huellaDeLaTarjeta(a) === huellaDeLaTarjeta(b)
-}
-
 /** ¿La respuesta pública se armó con los mismos insumos del hándicap que la ronda que leyó este teléfono? */
 export function mismosInsumosDelHandicap(local: InsumosDelHandicap, publica: InsumosDelHandicap): boolean {
   return huellaDelHandicap(local) === huellaDelHandicap(publica)
@@ -418,7 +399,7 @@ export function mismosInsumosDelHandicap(local: InsumosDelHandicap, publica: Ins
  * Sin neto en la respuesta (`vista.soloBruto`: el servidor no lo pudo armar, o una respuesta de un deploy anterior aún
  * en el CDN): `null`, nunca 0 golpes. Tampoco se toma una respuesta armada con otros insumos que la ronda que este
  * teléfono acaba de leer (`mismosInsumosDelHandicap`): el CDN la guarda hasta ~40 s y el creador pudo corregir un
- * hándicap, un tee o el % en el tee del 1. Devuelve `NoCoincide` y quien relee vuelve a leer también la ronda (la vieja
+ * hándicap, un tee o el % en el tee del 1. Devuelve `NO_COINCIDE` y quien relee vuelve a leer también la ronda (la vieja
  * puede ser la de este teléfono) hasta que coincidan (Fable PR2 P1 y v2).
  */
 export async function handicapsPublicosDelScorer(
@@ -427,7 +408,7 @@ export async function handicapsPublicosDelScorer(
 ): Promise<HandicapsPublicosDelScorer> {
   const res = await cargar(ronda.codigo)
   if (res.status !== 'ok' || res.vista?.soloBruto) return null
-  if (!mismosInsumosDelHandicap(ronda, res.ronda)) return { noCoincide: true, respuesta: res }
+  if (!mismosInsumosDelHandicap(ronda, res.ronda)) return NO_COINCIDE
   return {
     hcpMap: hcpQuePuntuaEnElScorer(ronda, res.courseHcpMap, new Set(res.sinIndice)),
     // `/live` leyó el perfil de todos: quien sigue en `sinIndice` no tiene índice.
