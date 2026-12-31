@@ -222,13 +222,15 @@ function RondaLibrePageContent() {
 
   /* ── Share handlers ── */
   const shareUrl = `${SITE_URL}/ronda-libre/${codigo}`
-  const shareText = buildShareText({ ronda, leaderboard, equipos: teamRanking, parMap, siMap, courseHcpMap, isFinished })
+  const shareText = buildShareText({ ronda, leaderboard, equipos: teamRanking, parMap, siMap, courseHcpMap, isFinished: !isEnCurso })
   const handleCopy = async () => {
     if (await copyToClipboard(shareUrl)) { setCopied(true); setTimeout(() => setCopied(false), 2000) }
   }
   // En juego se manda solo el link (los scores de una imagen quedan viejos); terminada, además la imagen.
   const compartirEnVivo = () => compartir({ payload: { title: 'Golfers+ — Ronda en vivo', text: shareText, url: shareUrl }, imagen: null })
   const compartirResultado = () => {
+    // `?finished=true` (cerré mi tarjeta) muestra el cuadro final aunque los demás sigan jugando: todavía no hay resultado.
+    if (isEnCurso) return compartirEnVivo()
     const base = { ronda, fecha: fechaDisplay, hcpAMostrar }
     const imagen = mr
       ? imagenDelMatch({ ...base, jugadores: ronda.ronda_libre_jugadores, match: mr })

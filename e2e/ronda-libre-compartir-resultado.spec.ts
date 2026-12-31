@@ -83,6 +83,17 @@ test.describe('Ronda libre: compartir', () => {
     expect(c.text).not.toMatch(/Max|Juan|\d/)
   })
 
+  test('cerré mi tarjeta pero la ronda sigue abierta: solo el link, sin imagen ni ganador', async ({ page, request }) => {
+    await anotarLoCompartido(page)
+    const codigo = await crear(request, { formato: 'stroke_play', modo: 'gross', holes: 18, jugadores: [J.max, J.juan] }, false)
+    await page.goto(`/ronda-libre/${codigo}?finished=true`)
+    await abrirHoja(page)
+    const c = await loCompartido(page)
+    expect(c.tipo).toBeUndefined()
+    expect(c.text).not.toMatch(/Max|Juan|\d/)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  })
+
   const CASOS: Record<string, Escena> = {
     empate: { formato: 'stroke_play', modo: 'gross', holes: 18, jugadores: [J.max, { ...J.juan, golpes: VUELTA.max }, J.pedro] },
     match: { formato: 'match_play', modo: 'neto', holes: 18, jugadores: [J.max, J.juan] },

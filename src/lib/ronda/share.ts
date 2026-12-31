@@ -2,6 +2,7 @@
 
 import type { TeamShareRow } from '@/lib/ronda/team-ranking'
 import { buildMatchResult } from '@/lib/ronda/match'
+import type { MatchResult } from '@/golf/formats/match-play'
 import { isTeamFormat } from '@/golf/formats'
 import type { RondaLibre } from '@/types/ronda'
 import { golpesDeLaTarjeta, posicionesDelLeaderboard, type LeaderboardEntry } from '@/lib/ronda/leaderboard'
@@ -13,6 +14,16 @@ import { etiquetaDeModalidad } from '@/golf/ronda-libre/etiqueta-modalidad'
 import { NOMBRE_FORMATO_PERSONALIZADO, esFormatoPersonalizado } from '@/golf/formats/personalizado'
 import { NOMBRE_FORMATO_SKINS, esFormatoSkins } from '@/golf/formats/skins/clave'
 import { followRoundText } from '@/golf/share/copy'
+
+const LLAMADO = 'Mira la tarjeta'
+
+/** El resultado del match en una línea: el mismo en la página de la ronda y en la pantalla final del scorer. */
+export function textoDelMatch(ronda: RondaLibre, mr: MatchResult): string {
+  const cancha = ronda.course_name
+  if (!mr.isFinished || !mr.winner) return `Match Play: ${mr.display} en ${cancha} — ${LLAMADO}`
+  const ganador = ronda.ronda_libre_jugadores[mr.winner === 'a' ? 0 : 1].nombre
+  return `${ganador} ganó ${mr.display} en ${cancha} — ${etiquetaDeModalidad(ronda.modo_juego, ronda.formato_juego)}`
+}
 
 export interface BuildShareTextArgs {
   ronda: RondaLibre | null
@@ -80,20 +91,14 @@ export function buildShareText({
   if (!isFinished) return followRoundText(ronda.course_name)
   const cancha = ronda.course_name
   const jugadores = ronda.ronda_libre_jugadores
-  const llamado = 'Mira la tarjeta'
+  const llamado = LLAMADO
   if (jugadores.length === 0 && equipos.length === 0) return `Ronda en ${cancha} — Golfers+`
   // Timba libre y Skins: sin líder por golpes ni por neto (sin el hándicap de los otros, el neto sería falso).
   if (esFormatoPersonalizado(ronda.formato_juego)) return `${NOMBRE_FORMATO_PERSONALIZADO} en ${cancha} — ${llamado}`
   if (esFormatoSkins(ronda.formato_juego)) return `${NOMBRE_FORMATO_SKINS} en ${cancha} — ${llamado}`
 
   // Match Play
-  if (mr) {
-    if (mr.isFinished && mr.winner) {
-      const ganador = mr.winner === 'a' ? jugadores[0].nombre : jugadores[1].nombre
-      return `${ganador} ganó ${mr.display} en ${cancha} — ${etiquetaDeModalidad(ronda.modo_juego, ronda.formato_juego)}`
-    }
-    return `Match Play: ${mr.display} en ${cancha} — ${llamado}`
-  }
+  if (mr) return textoDelMatch(ronda, mr)
 
   if (isTeamFormat(ronda.formato_juego) && ronda.modo_juego === 'neto' && sinGanadorNeto(equipos)) {
     return `${COPY_SIN_GANADOR_NETO} en ${cancha} — ${llamado}`

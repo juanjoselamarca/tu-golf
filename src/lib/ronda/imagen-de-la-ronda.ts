@@ -244,7 +244,7 @@ export function imagenDeMiTarjeta({ ronda, fecha, nombre, resultado, parMap, pun
   const { gross, totalPar, golpes } = resultado
   const jugados = hoyos.filter(h => (golpes[h] ?? 0) > 0)
   // Con un par supuesto no hay «sobre par» que mostrar.
-  const hayPar = jugados.every(h => parMap[h] != null)
+  const hayPar = jugados.length > 0 && jugados.every(h => parMap[h] != null)
   const diff = gross - totalPar
   return {
     club: ronda.course_name, fecha,

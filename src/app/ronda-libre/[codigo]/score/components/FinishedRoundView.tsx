@@ -17,13 +17,16 @@ import { useCompartirResultado } from '@/components/share/useCompartirResultado'
 import { buildRoundShare } from '@/golf/share/payload'
 import type { SharePayload } from '@/golf/share/types'
 import { SITE_URL, SITE_DOMAIN } from '@/lib/site-url'
-import { BRAND } from '@/golf/share/copy'
+import { BRAND, followRoundText } from '@/golf/share/copy'
+import { textoDelMatch } from '@/lib/ronda/share'
 import type { HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
 import type { ResultadoFinal } from '../hooks/useFinalizeRonda'
 
 interface FinishedRoundViewProps {
   ronda: RondaLibre
   finalScore: ResultadoFinal
+  /** La ronda quedó cerrada para todos; si no, cerré solo mi tarjeta y los demás pueden seguir jugando. */
+  rondaCerrada: boolean
   hcpAMostrar: HcpAMostrar
   historicalRoundId: string | null
   activeJugadorId: string | null
@@ -44,7 +47,7 @@ interface FinishedRoundViewProps {
 
 export function FinishedRoundView(props: FinishedRoundViewProps) {
   const {
-    ronda, finalScore, hcpAMostrar, historicalRoundId, activeJugadorId,
+    ronda, finalScore, rondaCerrada, hcpAMostrar, historicalRoundId, activeJugadorId,
     scores, parMap, playerHcp, holeDataMap, codigo,
     showStableford, soloGross, totalStableford,
     isMatchPlay, matchResult,
@@ -55,6 +58,8 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
   const [shareLoading, setShareLoading] = useState(false)
 
   const diff = finalScore.gross - finalScore.totalPar
+  // Se puede cerrar sin haber anotado nada: ahí no hay tarjeta que compartir.
+  const hayGolpes = finalScore.gross > 0
   const diffLabel = vsParEnPalabras(diff)
   const diffColor = diff < 0 ? 'var(--birdie)' : diff === 0 ? 'var(--par)' : 'var(--double)'
 
@@ -98,8 +103,22 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
   const holeNums = hoyosPorNumero(hoyosJugados)
   const etiquetaPrimera = etiquetaDeMitad(holeNums.slice(0, 9))
 
+  // En match play el resultado es el del match, no los golpes de quien anotó (que además lleva hoyos estimados).
+  const compartirMatch = (match: MatchResult) => {
+    const url = `${SITE_URL}/ronda-libre/${codigo}`
+    // Sin definir y con la ronda abierta el marcador todavía cambia: va solo el link en vivo.
+    if (!match.isFinished && !rondaCerrada) {
+      return compartir({ payload: { title: `${BRAND} — Ronda en vivo`, text: followRoundText(ronda.course_name), url }, imagen: null })
+    }
+    return compartir({
+      payload: { title: `${ronda.course_name} — ${BRAND}`, text: textoDelMatch(ronda, match), url },
+      imagen: imagenDelMatch({ ronda, fecha: fechaDeLaRonda(ronda.fecha), hcpAMostrar, jugadores: ronda.ronda_libre_jugadores, match }),
+    })
+  }
+
   const handleShareCard = async () => {
     if (!ronda || !activeJugadorId) return
+    if (matchResult && matchResult.holesPlayed > 0) return compartirMatch(matchResult)
     const jugador = (ronda.ronda_libre_jugadores ?? []).find(j => j.id === activeJugadorId)
     const vsParStr = diff === 0 ? 'Par' : diff > 0 ? `+${diff}` : String(diff)
 
@@ -112,13 +131,10 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
       const payload: SharePayload = isStableford
         ? { title: `Mi ronda — ${BRAND}`, text: `Jugué ${totalStableford} pts en ${ronda.course_name}. ${BRAND} — ${SITE_DOMAIN}`, url }
         : buildRoundShare({ gross: finalScore.gross, vsParLabel: vsParStr, courseName: ronda.course_name, url })
-      const base = { ronda, fecha: fechaDeLaRonda(ronda.fecha) }
-      // En match play el resultado es el del match, no los golpes de quien anotó.
-      const delMatch = matchResult && imagenDelMatch({ ...base, hcpAMostrar, jugadores: ronda.ronda_libre_jugadores ?? [], match: matchResult })
       await compartir({
         payload,
-        imagen: delMatch || imagenDeMiTarjeta({
-          ...base, nombre: jugador?.nombre ?? 'Jugador', resultado: finalScore, parMap,
+        imagen: imagenDeMiTarjeta({
+          ronda, fecha: fechaDeLaRonda(ronda.fecha), nombre: jugador?.nombre ?? 'Jugador', resultado: finalScore, parMap,
           puntos: isStableford ? totalStableford : null,
           // Sin índice compitió solo en gross: la imagen no dice «Neto» sobre sus golpes.
           modo: soloGross ? 'gross' : ronda.modo_juego,
@@ -297,16 +313,16 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
                   }}>
                     Ver leaderboard en vivo
                   </Link>
-                  <button onClick={() => void handleShareCard()} disabled={shareLoading} style={{
+                  {hayGolpes && <button onClick={() => void handleShareCard()} disabled={shareLoading} style={{
                     width: '100%', padding: '14px', background: 'var(--bg-surface)',
                     border: '1px solid var(--border)', color: 'var(--text)',
                     fontWeight: 600, fontSize: '14px', borderRadius: '12px',
                     cursor: shareLoading ? 'wait' : 'pointer', opacity: shareLoading ? 0.7 : 1,
                   }}>
                     {shareLoading ? 'Preparando...' : 'Compartir mi score'}
-                  </button>
+                  </button>}
                 </>
-              ) : (
+              ) : hayGolpes && (
                 <button onClick={() => void handleShareCard()} disabled={shareLoading} style={{
                   width: '100%', padding: '16px', background: 'linear-gradient(135deg, #c9a84c 0%, #d4a843 50%, #b8972f 100%)',
                   color: 'var(--brand-dark)', fontWeight: 700, fontSize: '16px', border: 'none', borderRadius: '14px',
