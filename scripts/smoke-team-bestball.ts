@@ -16,7 +16,7 @@ import { createClient } from '@supabase/supabase-js'
 import { fetchBestBallTeams } from '../src/lib/data/tournaments/teamLeaderboard'
 import { computeBestBallStandings } from '../src/golf/leaderboard/team-standings'
 import { calcBestBallTotals } from '../src/app/ronda-libre/[codigo]/score-grupo/hooks/useTeamScorecard'
-import { fetchCourseHoles } from '../src/lib/data/tournaments/leaderboard'
+import { fetchCourseHolesOLanza } from '../src/lib/data/tournaments/leaderboard'
 import { hoyosDeLaVuelta } from '../src/golf/courses/vueltas'
 import type { FormatoJuego, ModoJuego } from '../src/golf/core/rules'
 import { leerIndicesDelCliente } from '../src/lib/data/indices-de-perfil-lectura'
@@ -32,7 +32,7 @@ function assert(cond: boolean, msg: string) {
 }
 
 async function holesFor(courseId: string, holeCount: number) {
-  const real = await fetchCourseHoles(supabase, courseId)
+  const real = await fetchCourseHolesOLanza(supabase, courseId)
   return hoyosDeLaVuelta(real, holeCount)
 }
 

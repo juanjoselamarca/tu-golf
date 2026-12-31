@@ -22,7 +22,7 @@ import {
   type CourseData,
 } from '@/golf/core/course-handicap'
 import {
-  fetchCourseHoles,
+  fetchCourseHolesOLanza,
 } from '@/lib/data/tournaments/leaderboard'
 import { calcularMatchPlay } from '@/golf/formats/match-play'
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
@@ -59,7 +59,7 @@ interface SeededTournament {
 
 // Tipos exactos que esperan las funciones canónicas (evita el mismatch de
 // genéricos entre el cliente createClient() de este test y el tipado interno).
-type HolesClient = Parameters<typeof fetchCourseHoles>[0]
+type HolesClient = Parameters<typeof fetchCourseHolesOLanza>[0]
 type CourseDataClient = Parameters<typeof resolverCourseData>[0]
 
 // Resuelve, para un torneo sembrado, el CH por jugador con la MISMA cadena que
@@ -82,7 +82,7 @@ async function resolverGate(
   // El par de la ronda sale de la MISMA función que usan las pantallas. Si este
   // gate lo derivara por su cuenta, mediría paridad contra un número que la app
   // no calcula y podría pasar en verde con el board roto.
-  const holes = await fetchCourseHoles(supabase as unknown as HolesClient, courseId)
+  const holes = await fetchCourseHolesOLanza(supabase as unknown as HolesClient, courseId)
   const courseHoles = hoyosDeLaVuelta(holes, holeCount)
   const parTotal = parDeLaRondaDelTorneo(holes, holeCount, t.courses?.par_total)
 
@@ -222,7 +222,7 @@ describe('Gate scorer — course handicap sobre la data de la base de pruebas (P
       .eq('slug', 'gate-scorer-matchplay-18h')
       .single()
     const tt = t as { id: string; course_id: string }
-    const holes = await fetchCourseHoles(supabase as unknown as HolesClient, tt.course_id)
+    const holes = await fetchCourseHolesOLanza(supabase as unknown as HolesClient, tt.course_id)
     const holesTyped = holes as Array<{ numero: number; par: number; stroke_index: number }>
 
     // scores por jugador: players → rounds → hole_scores.
@@ -308,7 +308,7 @@ describe('Gate scorer — formatos por equipo sobre batch 2 (best_ball / scrambl
     holeCount: number
     modo: ModoJuego
     formato: FormatoJuego
-    holes: Awaited<ReturnType<typeof fetchCourseHoles>>
+    holes: Awaited<ReturnType<typeof fetchCourseHolesOLanza>>
     parTotal: number
   }
 
@@ -327,7 +327,7 @@ describe('Gate scorer — formatos por equipo sobre batch 2 (best_ball / scrambl
       formato_juego: string | null
       courses: { par_total: number | null } | null
     }
-    const holes = await fetchCourseHoles(supabase as unknown as HolesClient, t.course_id)
+    const holes = await fetchCourseHolesOLanza(supabase as unknown as HolesClient, t.course_id)
     return {
       id: t.id,
       holeCount: t.hole_count ?? 18,

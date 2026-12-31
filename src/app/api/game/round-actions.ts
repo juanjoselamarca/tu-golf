@@ -5,6 +5,7 @@
 
 import { NextResponse } from 'next/server'
 import { guardarRondaDeTorneoEnHistorial } from '@/lib/data/tournaments/historial-torneo'
+import { reintentarHistorialDeLaTarjeta } from '@/lib/data/tournaments/reintentar-historial'
 import { recalcularTotalesDeRonda } from '@/lib/data/tournaments/totales-ronda'
 import { esTarjetaCerrada } from '@/golf/tournament-rounds'
 import { abrirSiguienteRonda, contarTarjetasEnJuego } from '@/lib/data/tournaments/siguiente-ronda'
@@ -35,20 +36,24 @@ export async function finalizeRound(
 
   // Los totales se recalculan de los hoyos antes del historial, que lee `total_gross`: si la relectura tras el último
   // golpe falló (503) y el jugador no alcanzó a reenviar, la tarjeta tenía los totales de un hoyo antes, y su reenvío
-  // posterior ya choca con «ronda cerrada» y no los corrige. No bloquea el cierre: si falla, se reporta.
+  // posterior ya choca con «ronda cerrada» y no los corrige. No bloquea el cierre: si falla, se reporta y se reintenta.
+  let reintentar = false
   try {
     await recalcularTotalesDeRonda(svc, round_id as string)
   } catch (err) {
+    reintentar = true
     captureGameError('finalizeRound.totales', err, { round_id })
   }
 
   // La tarjeta al historial del jugador (índice + nivel). No bloquea la
-  // finalización: si falla, se reporta y la ronda queda cerrada igual.
+  // finalización: si falla, se reporta, la ronda queda cerrada igual y el historial se reintenta aparte.
   try {
     await guardarRondaDeTorneoEnHistorial(svc, round_id as string)
   } catch (err) {
+    reintentar = true
     captureGameError('finalizeRound.historial', err, { round_id })
   }
+  if (reintentar) await reintentarHistorialDeLaTarjeta(round_id as string)
 
   // ¿Se puede abrir la ronda siguiente? Misma regla que startNextRound (contarTarjetasEnJuego): solo cuentan
   // las tarjetas abiertas de jugadores aprobados. Si una lectura falla, sin aviso (no bloquea el cierre).
