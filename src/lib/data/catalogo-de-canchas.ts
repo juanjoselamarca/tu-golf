@@ -9,8 +9,17 @@
 
 import { createClient } from '@/lib/supabase'
 import type { CourseRow } from '@/components/course-selector/catalogo'
+import { canchaDeLaFila } from '@/golf/courses/club-oficial'
 
 const COLUMNAS = 'id, nombre, par_total, fuente, datos_verificados, fedegolf_club_id, parent_id, loop_nombre'
+
+/** El nombre oficial de una cancha por id (también archivada: una ronda vieja la sigue apuntando). `null` si no se pudo leer. */
+export async function fetchCanchaOficial(courseId: string): Promise<string | null> {
+  try {
+    const { data } = await createClient().from('courses').select('nombre, fedegolf_club_id').eq('id', courseId).maybeSingle()
+    return canchaDeLaFila(data)
+  } catch { return null }
+}
 
 /** Todas las fichas FedeGolf activas (padres e hijos: los hijos traen los recorridos). `null` si la lectura falla. */
 export async function fetchCatalogoFedegolf(): Promise<CourseRow[] | null> {

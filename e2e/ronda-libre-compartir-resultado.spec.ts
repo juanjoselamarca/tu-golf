@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext } from '@playwright/test'
-import { adminClient, cleanupRondaFixture, DEFAULT_COURSE_ID, DEFAULT_COURSE_NAME, sinError } from './helpers/ronda-fixture'
+import { adminClient, cleanupRondaFixture, DEFAULT_COURSE_ID, sinError } from './helpers/ronda-fixture'
 import { abrirHoja, anotarLoCompartido, CAPTURAS, compartir, guardar, loCompartido } from './helpers/compartir-imagen'
 import { erroresDePagina } from './helpers/torneo-por-grupos'
 
@@ -27,10 +27,14 @@ const J = {
   pedro: { nombre: 'Pedro Fuentes', indice: 20, golpes: VUELTA.pedro }, ana: { nombre: 'Ana Pérez', indice: 17, golpes: VUELTA.ana },
 }
 
+/** Como quedan muchas rondas reales: solo el recorrido y el género. Lo compartido dice el club oficial, desde la ficha. */
+const NOMBRE_EN_LA_RONDA = 'Los Leones (VARONES)'
+const CLUB = 'C.G. Los Leones'
+
 async function crear(request: APIRequestContext, e: Escena, terminada: boolean): Promise<string> {
   const res = await request.post('/api/ronda-libre/create', {
     data: {
-      course_id: DEFAULT_COURSE_ID, course_name: DEFAULT_COURSE_NAME, tees: 'blanco', holes: e.holes, hoyo_inicio: 1,
+      course_id: DEFAULT_COURSE_ID, course_name: NOMBRE_EN_LA_RONDA, tees: 'blanco', holes: e.holes, hoyo_inicio: 1,
       fecha: new Date().toISOString().slice(0, 10), formato_juego: e.formato, modo_juego: e.modo, admin_mode: true,
       jugadores: e.jugadores.map((j, i) => ({ nombre: j.nombre, handicap: j.indice, user_id: null, tees: 'blanco', is_guest: i > 0 })),
       ...(e.equipos && { equipos: e.equipos }),
@@ -80,6 +84,7 @@ test.describe('Ronda libre: compartir', () => {
     const c = await loCompartido(page)
     expect(c.tipo).toBeUndefined()
     expect(c.url).toContain(`/ronda-libre/${codigo}`)
+    expect(c.text).toContain(`en ${CLUB}.`)
     expect(c.text).not.toMatch(/Max|Juan|\d/)
   })
 

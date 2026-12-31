@@ -68,6 +68,7 @@ import { conPuntosPropios, tablaStablefordDeLaRonda } from '@/golf/formats/tabla
 import { AYUDA_CREADOR_FALTA_QUE_TERMINEN, textoFaltaQueTerminen } from '@/components/ronda/finalizar-copy'
 import InvitacionACrear from '@/components/ronda/InvitacionACrear'
 import { LIVE_ROUND_TITLE } from '@/golf/share/copy'
+import { useCanchaOficial } from '@/hooks/useCanchaOficial'
 
 function RondaLibrePageContent() {
   const params = useParams()
@@ -99,6 +100,8 @@ function RondaLibrePageContent() {
   const ronda = rondaLive && vistaVisor?.soloBruto
     ? { ...rondaLive, modo_juego: vistaVisor.modo, formato_juego: vistaVisor.formato }
     : rondaLive
+  // Lo que se comparte (texto e imagen) dice el club con su nombre oficial.
+  const cancha = useCanchaOficial(ronda?.course_id, ronda?.course_name)
 
   // Track de la ronda activa para el indicador live.
   useEffect(() => {
@@ -223,7 +226,8 @@ function RondaLibrePageContent() {
 
   /* ── Share handlers ── */
   const shareUrl = `${SITE_URL}/ronda-libre/${codigo}`
-  const shareText = buildShareText({ ronda, leaderboard, equipos: teamRanking, parMap, siMap, courseHcpMap, isFinished: !isEnCurso })
+  const rondaACompartir = { ...ronda, course_name: cancha }
+  const shareText = buildShareText({ ronda: rondaACompartir, leaderboard, equipos: teamRanking, parMap, siMap, courseHcpMap, isFinished: !isEnCurso })
   const handleCopy = async () => {
     if (await copyToClipboard(shareUrl)) { setCopied(true); setTimeout(() => setCopied(false), 2000) }
   }
@@ -232,11 +236,11 @@ function RondaLibrePageContent() {
   const compartirResultado = () => {
     // `?finished=true` (cerré mi tarjeta) muestra el cuadro final aunque los demás sigan jugando: todavía no hay resultado.
     if (isEnCurso) return compartirEnVivo()
-    const base = { ronda, fecha: fechaDisplay, hcpAMostrar }
+    const base = { ronda: rondaACompartir, fecha: fechaDisplay, hcpAMostrar }
     const imagen = mr
       ? imagenDelMatch({ ...base, jugadores: ronda.ronda_libre_jugadores, match: mr })
       : isTeamFormat ? imagenDeEquipos({ ...base, equipos: teamRanking }) : imagenIndividual({ ...base, leaderboard, parMap })
-    return compartir({ payload: { title: `${ronda.course_name} — Golfers+`, text: shareText, url: shareUrl }, imagen })
+    return compartir({ payload: { title: `${cancha} — Golfers+`, text: shareText, url: shareUrl }, imagen })
   }
 
   // El mismo predicado que corta el polling y habilita guardar (`useTimbaDeLaRonda`, `useGuardarEnMiHistorial`).
@@ -252,7 +256,7 @@ function RondaLibrePageContent() {
       hoyoInicio={ronda.hoyo_inicio}
       holes={ronda.holes}
       finalizada={timbaFinalizada}
-      cancha={ronda.course_name}
+      cancha={cancha}
       fecha={fechaDisplay}
       hcpAMostrar={hcpAMostrar}
       onCompartir={compartir}
@@ -282,7 +286,7 @@ function RondaLibrePageContent() {
       hoyoInicio={ronda.hoyo_inicio}
       holes={ronda.holes}
       finalizada={timbaFinalizada}
-      cancha={ronda.course_name}
+      cancha={cancha}
       url={shareUrl}
       compartirPrincipal={shareVariant === 'commit'}
     />

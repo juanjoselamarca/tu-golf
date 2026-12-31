@@ -19,6 +19,7 @@ import type { SharePayload } from '@/golf/share/types'
 import { SITE_URL, SITE_DOMAIN } from '@/lib/site-url'
 import { BRAND, LIVE_ROUND_TITLE, followRoundText } from '@/golf/share/copy'
 import { textoDelMatch } from '@/lib/ronda/share'
+import { useCanchaOficial } from '@/hooks/useCanchaOficial'
 import type { HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
 import type { ResultadoFinal } from '../hooks/useFinalizeRonda'
 
@@ -56,6 +57,9 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
 
   const { compartir, hoja } = useCompartirResultado(codigo)
   const [shareLoading, setShareLoading] = useState(false)
+  // Lo que se comparte (texto e imagen) dice el club con su nombre oficial.
+  const cancha = useCanchaOficial(ronda?.course_id, ronda?.course_name)
+  const rondaACompartir = { ...ronda, course_name: cancha }
 
   const diff = finalScore.gross - finalScore.totalPar
   // Se puede cerrar sin haber anotado nada: ahí no hay tarjeta que compartir.
@@ -108,12 +112,12 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
     const url = `${SITE_URL}/ronda-libre/${codigo}`
     // Sin definir y con la ronda abierta el marcador todavía cambia: va solo el link en vivo.
     if (!match?.isFinished && !rondaCerrada) {
-      return compartir({ payload: { title: LIVE_ROUND_TITLE, text: followRoundText(ronda.course_name), url }, imagen: null })
+      return compartir({ payload: { title: LIVE_ROUND_TITLE, text: followRoundText(cancha), url }, imagen: null })
     }
     return compartir({
-      payload: { title: `${ronda.course_name} — ${BRAND}`, text: textoDelMatch(ronda, match), url },
+      payload: { title: `${cancha} — ${BRAND}`, text: textoDelMatch(rondaACompartir, match), url },
       imagen: match && match.holesPlayed > 0
-        ? imagenDelMatch({ ronda, fecha: fechaDeLaRonda(ronda.fecha), hcpAMostrar, jugadores: ronda.ronda_libre_jugadores ?? [], match })
+        ? imagenDelMatch({ ronda: rondaACompartir, fecha: fechaDeLaRonda(ronda.fecha), hcpAMostrar, jugadores: ronda.ronda_libre_jugadores ?? [], match })
         : null,
     })
   }
@@ -131,12 +135,12 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
       const publicada = !!historicalRoundId && await publishRound(createClient(), historicalRoundId)
       const url = publicada ? `${SITE_URL}/tarjeta/${historicalRoundId}` : `${SITE_URL}/ronda-libre/${codigo}`
       const payload: SharePayload = isStableford
-        ? { title: `Mi ronda — ${BRAND}`, text: `Jugué ${totalStableford} pts en ${ronda.course_name}. ${BRAND} — ${SITE_DOMAIN}`, url }
-        : buildRoundShare({ gross: finalScore.gross, vsParLabel: vsParStr, courseName: ronda.course_name, url })
+        ? { title: `Mi ronda — ${BRAND}`, text: `Jugué ${totalStableford} pts en ${cancha}. ${BRAND} — ${SITE_DOMAIN}`, url }
+        : buildRoundShare({ gross: finalScore.gross, vsParLabel: vsParStr, courseName: cancha, url })
       await compartir({
         payload,
         imagen: imagenDeMiTarjeta({
-          ronda, fecha: fechaDeLaRonda(ronda.fecha), nombre: jugador?.nombre ?? 'Jugador', resultado: finalScore, parMap,
+          ronda: rondaACompartir, fecha: fechaDeLaRonda(ronda.fecha), nombre: jugador?.nombre ?? 'Jugador', resultado: finalScore, parMap,
           puntos: isStableford ? totalStableford : null,
           // Sin índice compitió solo en gross: la imagen no dice «Neto» sobre sus golpes.
           modo: soloGross ? 'gross' : ronda.modo_juego,
