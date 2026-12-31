@@ -339,9 +339,10 @@ export async function cargarRondaLibreEnVivo(
    * todo visor. Ahí cada lectura que arma un neto falla CERRADO (un dato degradado quedaría ~40 s en el CDN). El resto
    * de los callers (`/hcp`, Timba, copa y llave) pasa `false` y degrada como siempre.
    *
-   * `falloCerrado`: cualquier lectura que arma el neto (hoyos, ratings, escala del HCP visible) que falle, por señal o
-   * de forma permanente, da `error`; nunca un neto degradado ni el bruto de reemplazo. Lo pide el match de un grupo
-   * (copa y llave del torneo): ese marcador va al en vivo del torneo, cacheado en el CDN, y al push.
+   * `falloCerrado`: cualquier lectura que arma el neto (hoyos, ratings) que falle, por señal o de forma permanente, da
+   * `error`, y también una ronda con cancha cuyo catálogo de hoyos llega vacío; nunca un neto degradado ni el bruto de
+   * reemplazo. Lo pide el match de un grupo (copa y llave del torneo): ese marcador va al en vivo del torneo, cacheado
+   * en el CDN, y al push. La escala del HCP visible queda fuera: es solo display y el match no la usa (Fable vuelta 2).
    */
   { respuestaPublica, falloCerrado = false }: { respuestaPublica: boolean; falloCerrado?: boolean },
 ): Promise<LoadRondaResult> {
@@ -408,7 +409,9 @@ export async function cargarRondaLibreEnVivo(
         return []
       }) as unknown as Promise<CourseHole[]>,
     ])
-    // Sin hoyos con cancha no hay SI: el match se repartiría los golpes al azar. En la respuesta pública, solo bruto.
+    // Sin hoyos con cancha no hay SI: el match se repartiría los golpes al azar. Fallo cerrado: error; en la respuesta
+    // pública, solo bruto.
+    if (falloCerrado && base.course_id && catalogo.length === 0) throw new Error('ronda sin los hoyos de su cancha')
     if (netoPublico && base.course_id && catalogo.length === 0) {
       publicarBruto('hoyos', new Error('ronda neto pública sin los hoyos de su cancha'))
     }
@@ -437,7 +440,7 @@ export async function cargarRondaLibreEnVivo(
         escalasSinLeerAvisadas.delete(ronda.id)
         return m
       }).catch((e: unknown) => {
-        if (falloCerrado || !(e instanceof LecturaFallidaError) || e.deSenal) throw e
+        if (!(e instanceof LecturaFallidaError) || e.deSenal) throw e
         escalaDelHcpSinLeer = true
         if (!escalasSinLeerAvisadas.has(ronda.id)) {
           escalasSinLeerAvisadas.add(ronda.id)

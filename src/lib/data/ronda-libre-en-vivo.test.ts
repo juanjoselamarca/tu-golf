@@ -249,7 +249,7 @@ describe('cargarRondaLibreEnVivo', () => {
   // Fable (espectador torneo, 30-dic): el match de un grupo (copa y llave del torneo) va al en vivo del torneo, en el
   // CDN, y al push. Con `falloCerrado` toda lectura del neto que falle da error, también una falla permanente: nunca el
   // bruto de reemplazo ni golpes repartidos con round(índice).
-  it('falloCerrado: hoyos, ratings o escala caídos (señal o permanente) → error; sin él, la misma lectura degrada', async () => {
+  it('falloCerrado: hoyos, ratings o carta de SI caídos (señal o permanente), o la cancha sin hoyos → error; sin él, la misma lectura degrada', async () => {
     const { resolverCourseData } = await import('@/golf/core/course-handicap')
     const { LecturaFallidaError } = await import('@/lib/red/lectura-fallida')
     const grupos = { tournament_groups: { data: [{ ronda_libre_id: 'r-escala', tournaments: RYDER }] } }
@@ -261,9 +261,14 @@ describe('cargarRondaLibreEnVivo', () => {
       const hoyosCaidos = () => fakeSupabase({ ...grupos, rondas_libres: { data: TARJETA_NUEVE }, course_holes: { data: null, error } })
       expect((await cargar(hoyosCaidos(), true)).status, `hoyos ${error.code}`).toBe('error')
       expect((await cargar(hoyosCaidos(), false)).status, `hoyos ${error.code} sin falloCerrado`).toBe('ok')
-      const escalaCaida = () => fakeSupabase({ ...grupos, ...HOYOS_C1, rondas_libres: { data: TARJETA_NUEVE, maybe: { data: null, error } } })
-      expect((await cargar(escalaCaida(), true)).status, `escala ${error.code}`).toBe('error')
+      // La carta de SI del match (`maybeSingle` de rondas_libres) sí arma el neto: falla cerrado.
+      const siCaido = () => fakeSupabase({ ...grupos, ...HOYOS_C1, rondas_libres: { data: TARJETA_NUEVE, maybe: { data: null, error } } })
+      expect((await cargar(siCaido(), true)).status, `carta de SI ${error.code}`).toBe('error')
     }
+    // Una ronda con cancha cuyo catálogo llega vacío (sin error): sin SI el match se reparte los golpes al azar.
+    const canchaVacia = () => fakeSupabase({ ...grupos, rondas_libres: { data: TARJETA_NUEVE }, course_holes: { data: [] } })
+    expect((await cargar(canchaVacia(), true)).status, 'cancha sin hoyos').toBe('error')
+    expect((await cargar(canchaVacia(), false)).status, 'cancha sin hoyos sin falloCerrado').toBe('ok')
     const sana = () => fakeSupabase({ ...grupos, ...HOYOS_C1, rondas_libres: { data: TARJETA_NUEVE } })
     vi.mocked(resolverCourseData).mockClear()
     expect((await cargar(sana(), true)).status).toBe('ok')
@@ -274,6 +279,23 @@ describe('cargarRondaLibreEnVivo', () => {
       return null
     })
     expect((await cargar(sana(), true)).status, 'ratings 42501').toBe('error')
+  })
+
+  // Fable (espectador torneo, vuelta 2): la escala del HCP visible es solo display y el match no la usa. Con
+  // `falloCerrado` una falla PERMANENTE no tumba el match (tumbaba la reconciliación de la llave): sigue con la de 18
+  // y lo marca. Por señal sigue dando error, igual que sin `falloCerrado`.
+  it('falloCerrado: la escala del HCP visible caída de forma permanente no tumba el match; por señal, error', async () => {
+    // La escala sale de `tournament_groups` (`fetchHoyosDelHcpVisiblePorTarjeta`).
+    const escalaCaida = (error: { code: string; message: string }) =>
+      fakeSupabase({ ...HOYOS_C1, rondas_libres: { data: TARJETA_NUEVE }, tournament_groups: { data: null, error } })
+    const cargar = (sb: unknown) => cargarRondaLibreEnVivo(sb as never, 'ABC123', null, { respuestaPublica: false, falloCerrado: true })
+    const r = await cargar(escalaCaida({ code: '42501', message: 'permission denied' }))
+    expect(r.status, 'escala 42501').toBe('ok')
+    if (r.status === 'ok') {
+      expect(r.escalaDelHcpSinLeer).toBe(true)
+      expect(Object.keys(r.siMap).length, 'el match tiene su SI').toBeGreaterThan(0)
+    }
+    expect((await cargar(escalaCaida({ code: '57014', message: 'statement timeout' }))).status, 'escala 57014').toBe('error')
   })
 
   // Fable PR1: desde el 28-dic la ronda SUELTA neto (sin torneo) también publica su neto completo, así que una falla
