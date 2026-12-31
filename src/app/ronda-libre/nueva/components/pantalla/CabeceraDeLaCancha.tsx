@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import CourseSelector from '@/components/CourseSelector'
 import { EscudoDelClub } from '@/components/mi-golf/resumen/piezas'
 import { clubOficial, monogramaDelClub, nombreConRecorrido } from '@/golf/courses/club-oficial'
@@ -25,12 +25,12 @@ interface Props {
 
 /**
  * La cancha, arriba de todo: la tarjeta del club de «Crear torneo» (escudo, nombre oficial FedeGolf, «Cambiar»). Sin
- * cancha, o al tocar «Cambiar», «Tus últimas rondas» para repetir una y el buscador (con el cursor solo tras «Cambiar»).
+ * cancha, o al tocar «Cambiar», el buscador (con el cursor solo tras «Cambiar») y debajo «Tus últimas rondas».
  */
 export function CabeceraDeLaCancha({ cancha, cargando, setup, onElegirCancha, rondasRecientes, onRepetir }: Props) {
   const [buscando, setBuscando] = useState(false)
   const abierto = buscando || !cancha
-
+  const raiz = useRef<HTMLDivElement>(null)
 
   // Mientras llega la última ronda, el lugar de la tarjeta del club: sin él, el buscador aparecía un instante y la
   // tarjeta lo reemplazaba bajo el dedo de quien ya empezaba a escribir.
@@ -44,7 +44,14 @@ export function CabeceraDeLaCancha({ cancha, cargando, setup, onElegirCancha, ro
   }
 
   return (
-    <div id="nueva-ronda-cancha" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <div
+      id="nueva-ronda-cancha"
+      ref={raiz}
+      // Con el cursor en el buscador, el teclado tapa media pantalla: el buscador sube bajo la barra de arriba (su alto ya lo
+      // descuenta `scroll-padding-top` en globals.css) y los resultados quedan a la vista (reporte del 30-dic).
+      onFocus={e => { if (e.target instanceof HTMLInputElement) raiz.current?.scrollIntoView?.({ block: 'start' }) }}
+      style={{ display: 'flex', flexDirection: 'column', gap: 10, scrollMarginTop: 8 }}
+    >
       {abierto ? (
         <>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -54,12 +61,12 @@ export function CabeceraDeLaCancha({ cancha, cargando, setup, onElegirCancha, ro
               <button type="button" style={botonDeTextoStyle} onClick={() => setBuscando(false)}>Cancelar</button>
             )}
           </div>
-          {/* Arriba del buscador, como en el asistente anterior: debajo quedaba bajo toda la lista de canchas populares. */}
-          <RondasRecientes rondas={rondasRecientes} onRepetir={r => { onRepetir(r); setBuscando(false) }} />
           {/* Al tocar «Cambiar», el cursor queda en el buscador: escribir es lo único que falta. Al abrir sin cancha no: en
               el celular el teclado taparía «Tus últimas rondas», que suele ser el toque más corto. */}
           <CourseSelector
             enfocarAlAbrir={buscando}
+            // Dentro del selector y antes de sus listas: arriba del buscador lo empujaba bajo el teclado.
+            bajoElBuscador={<RondasRecientes rondas={rondasRecientes} onRepetir={r => { onRepetir(r); setBuscando(false) }} />}
             onSelect={course => {
               onElegirCancha({ id: course.id, nombre: course.nombre })
               setBuscando(false)
