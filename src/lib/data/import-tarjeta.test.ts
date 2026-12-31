@@ -104,3 +104,22 @@ describe('resolverTarjetaImportada — hoyos que no es lista', () => {
     expect(r.diferencial).not.toBeNull()
   })
 })
+
+describe('resolverTarjetaImportada — rating de la mitad jugada (#1274)', () => {
+  const blanco = { nombre: 'Blanco', genero: 'M', rating: 71.8, slope: 129, front_course_rating: 36.2, front_slope_rating: 128, back_course_rating: 35.6, back_slope_rating: 131 }
+  const importar = (metadata: { hoyos?: number[] }) => resolverTarjetaImportada(
+    fake({ course_holes: { data: catalogo18 }, course_tees: { data: [blanco] } }) as never,
+    { userId: 'u1', courseName: 'X', courseId: 'c1', teeColor: 'blanco', parPerHole: null, scores: Array(9).fill(5), totalGross: 45,
+      holesPlayed: 9, formatoJuego: 'stroke_play', source: 'manual', playedAt: '2026-10-01', metadata }, null)
+
+  it('del 10 al 18 mide con la vuelta; del 1 al 9, o sin saberlo, con la ida', async () => {
+    const vuelta = await importar({ hoyos: back })
+    const ida = await importar({ hoyos: del1(9) })
+    const sinHoyos = await importar({})
+    expect(vuelta.ratings?.nineHoleRatings).toEqual({ cr9h: 35.6, slope9h: 131 })
+    expect(vuelta.diferencial).toBeCloseTo(16.22, 2)
+    expect(ida.ratings?.nineHoleRatings).toEqual({ cr9h: 36.2, slope9h: 128 })
+    expect(ida.diferencial).toBeCloseTo(15.54, 2)
+    expect(sinHoyos.diferencial).toBe(ida.diferencial)
+  })
+})

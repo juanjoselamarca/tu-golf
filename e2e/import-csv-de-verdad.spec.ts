@@ -138,7 +138,7 @@ test.describe('Importar un CSV de verdad', () => {
     })
 
     // Back 9: guarda los golpes con su número de hoyo y el par del 10 al 18, no el de la ida.
-    // Su diferencial va en el fixme de abajo: hoy sale con el rating de la ida (#1274).
+    // Su diferencial, con el rating de la vuelta, va en su propio test (#1274).
     expect(filas[1]).toMatchObject({
       total_gross: 45, scores: BACK9, holes_played: 9, par_per_hole: porPosicion(PARES.slice(9)),
       adjusted_gross: 45,
@@ -187,9 +187,8 @@ test.describe('Importar un CSV de verdad', () => {
     expect(despues.map(f => [f.played_at, f.total_gross])).toEqual([['2026-10-05', 96], ['2026-10-25', 45], ['2026-11-03', 90]])
   })
 
-  // Bug de la app, issue #1274: el resolver de ratings siempre entrega los de la ida. Hoy guarda 15,54, un diferencial
-  // más bajo que el real. Quitar el fixme al arreglarlo.
-  test.fixme('back 9: el diferencial sale del rating de la vuelta, no del de la ida', async ({ browser, baseURL }) => {
+  // #1274: antes salía con el rating de la ida (15,54), un diferencial más bajo que el real.
+  test('back 9: el diferencial sale del rating de la vuelta, no del de la ida', async ({ browser, baseURL }) => {
     const { id, page } = await socioNuevo(browser, baseURL)
     await subir(page, csv(FILA_BACK9), 1)
     await page.getByRole('button', { name: 'Importar 1 ronda' }).click()

@@ -100,6 +100,14 @@ export function mitadQueSeJuega(hoyoInicio: number | null | undefined, holes: nu
   return mitadJugada(hoyosDeLaRonda(hoyoInicio, 9)) ?? 'front'
 }
 
+/**
+ * Mitad que mide una TARJETA guardada o importada, por el número real de cada posición (`metadata.hoyos`): la vuelta si
+ * son los nueve del 10 al 18; si no se sabe qué hoyos fueron, la ida (165 tarjetas de 9 viejas no lo guardan).
+ */
+export function mitadDeLaTarjeta(scores: ReadonlyArray<unknown> | null | undefined, hoyos: readonly number[] | null | undefined): MitadDeLaCancha {
+  return mitadJugada(numerosDeLasPosiciones(scores?.length ?? 0, hoyos)) ?? 'front'
+}
+
 /** Primer hoyo de una mitad de la cancha: 1 la ida, 10 la vuelta. */
 export function primerHoyoDeLaMitad(mitad: MitadDeLaCancha): 1 | 10 {
   return mitad === 'back' ? 10 : 1

@@ -86,6 +86,15 @@ const TEES_LEONES_AZUL = [
 ]
 
 describe('recomputeRoundsFromCatalog', () => {
+  it('una tarjeta de 9 del 10 al 18 re-deriva con el rating de la vuelta; sin hoyos guardados, con la ida (#1274)', async () => {
+    const fila = { course_id: 'leones', tee_color: 'azul', holes_played: 9, total_gross: 45, scores: Array(9).fill(5), course_rating: 73.7, slope_rating: 137, diferencial: null, played_at: '2026-10-01', created_at: null }
+    const rondas = [{ ...fila, id: 'vuelta', metadata: { hoyos: [10, 11, 12, 13, 14, 15, 16, 17, 18] } }, { ...fila, id: 'vieja', metadata: null }]
+    const r = await recomputeRoundsFromCatalog(stub(rondas, TEES_LEONES_AZUL, []), 'u1', { dryRun: true, genero: null })
+    const dif = Object.fromEntries(r.rounds.map(x => [x.id, x.after.diferencial]))
+    expect(dif.vuelta).toBeCloseTo(calcularDiferencial(45, 73.7, 137, 9, { cr9h: 36.5, slope9h: 142 })!, 2)
+    expect(dif.vieja).toBeCloseTo(calcularDiferencial(45, 73.7, 137, 9, { cr9h: 37.2, slope9h: 132 })!, 2)
+  })
+
   it('rondas idénticas (mismo score/tee/hoyos) con diferencial congelado distinto → todas re-derivan al MISMO valor del catálogo', async () => {
     // El bug reportado: 3 rondas Los Leones azul, 9h, score 38, con diferencial
     // congelado 0.70 / 1.37 / 2.24. Deben converger al único valor correcto.

@@ -20,7 +20,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { resolveCourse } from '@/lib/resolve-course'
 import { diferencialDeTarjeta } from '@/lib/indice-golfers'
-import { hoyosConGolpes, hoyosDesdeElUno } from '@/golf/core/hoyos-jugados'
+import { hoyosConGolpes, hoyosDesdeElUno, mitadDeLaTarjeta } from '@/golf/core/hoyos-jugados'
 import { esParCompletoDesdeElUno, esParDeHoyo } from '@/golf/core/holes'
 import type { HoyoDeCatalogo } from '@/golf/courses/vueltas'
 import { isSharedBallFormat } from '@/golf/formats'
@@ -163,7 +163,7 @@ export async function resolverTarjetaImportada(
   // Tee: el de la tarjeta o, si no trae (foto/manual sin tee), el por defecto del usuario.
   const tee = t.teeColor || perfil?.default_tee_color || null
   const resolved = courseId && tee
-    ? await resolveTeeRatingsForCourse(supabase, courseId, tee, t.holesPlayed, perfil?.genero)
+    ? await resolveTeeRatingsForCourse(supabase, courseId, tee, t.holesPlayed, perfil?.genero, mitadDeLaTarjeta(t.scores, hoyos))
     : null
   // La carta de la que se leen par y SI: la del rating (con el rojo de la carta de DAMAS hermana, esa carta; sus
   // recorridos son los mismos: ninguna pareja VARONES/DAMAS de FedeGolf tiene loops) o la propia.

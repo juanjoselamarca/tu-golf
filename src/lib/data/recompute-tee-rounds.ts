@@ -11,7 +11,7 @@ import { getTeesForCourse, lectorDeCartaHermana, resolverRatingsDeLaFicha } from
 import { colorSoloDelOtroGenero, teesDelColor, type TeeRow } from '@/golf/courses/tee-resolver'
 import { diferencialDeTarjeta } from '@/lib/indice-golfers'
 import { hoyosNoJugadosEstimados } from '@/golf/core/ajuste-whs'
-import { hoyosConGolpes } from '@/golf/core/hoyos-jugados'
+import { hoyosConGolpes, mitadDeLaTarjeta } from '@/golf/core/hoyos-jugados'
 import { isSharedBallFormat } from '@/golf/formats'
 import { isImpossibleScore } from '@/golf/core/index-window'
 import {
@@ -121,7 +121,7 @@ export async function applyDefaultTeeToRounds(
   let updated = 0
   for (const r of rounds) {
     const tees = await teesFor(r.course_id)
-    const resolved = await resolverRatingsDeLaFicha(tees, r.course_id, color, r.holes_played, genero ?? null, hermanas)
+    const resolved = await resolverRatingsDeLaFicha(tees, r.course_id, color, r.holes_played, genero ?? null, hermanas, mitadDeLaTarjeta(r.scores, r.metadata?.hoyos))
     if (!resolved) continue
     // Rating de la carta hermana: el par y el SI del tope salen de esa misma carta.
     const ajuste = await ajustar({ ...r, tee_color: color, course_id: resolved.fichaDeLosHoyos ?? r.course_id }, resolved)
@@ -263,7 +263,7 @@ export async function recomputeRoundsFromCatalog(
     }
 
     const tees = await teesFor(r.course_id)
-    const resolved = await resolverRatingsDeLaFicha(tees, r.course_id, r.tee_color, r.holes_played, genero ?? null, hermanas)
+    const resolved = await resolverRatingsDeLaFicha(tees, r.course_id, r.tee_color, r.holes_played, genero ?? null, hermanas, mitadDeLaTarjeta(r.scores, r.metadata?.hoyos))
     if (!resolved) {
       const sinElSuyo = colorSoloDelOtroGenero(teesDelColor(tees, r.tee_color), genero)
       result.unresolved.push(sinElSuyo

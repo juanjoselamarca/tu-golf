@@ -11,7 +11,7 @@
  *   genero   → 'M' | 'F' (DAMAS/VARONES comparten recorrido, distinto rating).
  *   rating / slope                → CR/slope de 18 hoyos.
  *   front_course_rating / front_slope_rating → 9h front (preferido para 9h).
- *   back_course_rating  / back_slope_rating  → 9h back (fallback / derivación).
+ *   back_course_rating  / back_slope_rating  → 9h back (una tarjeta del 10 al 18; derivación del front).
  *
  * Devuelve `null` cuando no hay match confiable: el caller NO debe inventar
  * CR/slope (ver spec import-hardening, Pieza 2).
@@ -19,6 +19,11 @@
 
 import { sinRojoDeVarones, teeNoExisteParaElGenero } from './tee-solo-damas'
 import { normalizeGender } from './gender-variant'
+import type { MitadDeLaCancha } from '@/golf/core/hoyos-jugados'
+import { ratingsPublicadosDe9 } from '@/golf/core/ratings-de-9'
+
+/** PostgREST puede entregar un `numeric` como texto. */
+const numeroONull = (v: number | string | null | undefined): number | null => (v == null ? null : Number(v))
 
 export interface TeeRow {
   nombre: string
@@ -126,12 +131,15 @@ export function teesDelColor<T extends TeeRow>(tees: readonly T[], teeColor: str
  * @param genero opcional ('M'|'F'/'masculino'/'femenino'…): cuando hay tees del
  *   mismo color para ambos géneros, elige el del jugador; si el color solo tiene
  *   rating del otro género, null (`colorSoloDelOtroGenero`).
+ * @param mitad en 9 hoyos, qué mitad se jugó (`mitadDeLaTarjeta`): del 10 al 18 mide con `back_*` (#1274). Sin saberlo,
+ *   la ida. Con 18 hoyos no cambia nada.
  */
 export function resolveRatings(
   tees: TeeRow[],
   teeColor: string | null | undefined,
   holesPlayed: number | null | undefined,
   genero?: string | null,
+  mitad: MitadDeLaCancha = 'front',
 ): ResolvedRatings | null {
   if (!teeColor || !Array.isArray(tees) || tees.length === 0) return null
   // Rojo para un varón no existe (decisión de producto 18-dic, `tee-solo-damas.ts`): sin rating, no se cae al de damas.
@@ -177,10 +185,16 @@ export function resolveRatings(
   let nineHoleRatings: ResolvedRatings['nineHoleRatings'] = null
   const is9h = holesPlayed != null && holesPlayed <= 9
   if (is9h) {
-    if (tee.front_course_rating != null && tee.front_slope_rating != null) {
-      // Front-9 real (preferido).
-      nineHoleRatings = { cr9h: Number(tee.front_course_rating), slope9h: Number(tee.front_slope_rating) }
-    } else if (tee.back_course_rating != null && tee.back_slope_rating != null) {
+    // El publicado de la mitad que se jugó, con la misma regla del motor en vivo. La vuelta sin el suyo queda en null
+    // (CR/2 documentado): nunca mide con el de la ida.
+    const publicado = ratingsPublicadosDe9({
+      slope: Number(tee.slope),
+      front_course_rating: numeroONull(tee.front_course_rating), front_slope_rating: numeroONull(tee.front_slope_rating),
+      back_course_rating: numeroONull(tee.back_course_rating), back_slope_rating: numeroONull(tee.back_slope_rating),
+    }, mitad)
+    if (publicado) {
+      nineHoleRatings = publicado
+    } else if (mitad === 'front' && tee.back_course_rating != null && tee.back_slope_rating != null) {
       // Sin front explícito: aproximación documentada. El CR se deriva (18h − back),
       // pero el slope es el del BACK (no hay slope front). Mezcla deliberada y
       // acotada; suficiente para el diferencial 9h cuando no hay front rating.
