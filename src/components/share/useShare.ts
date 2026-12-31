@@ -7,7 +7,7 @@
 // alert()). Spec: `docs/superpowers/specs/2026-06-17-compartir-unificado-design.md`.
 //
 // Cascada:
-//   1. imagen + navigator.canShare({files})  → navigator.share({files, text})
+//   1. imagen + navigator.canShare({files})  → navigator.share({files, text + link})
 //   2. navigator.share existe                → navigator.share({title, text, url})
 //   3. imagen sin share nativo (desktop)     → descargar PNG + copiar link
 //   4. wa.me (WhatsApp)
@@ -54,7 +54,9 @@ export async function runShareCascade(payload: SharePayload): Promise<ShareResul
     })
     if (nav.canShare({ files: [file] })) {
       try {
-        await nav.share({ files: [file], title: payload.title, text: payload.text })
+        // Con archivos, varios sistemas botan el campo `url`: el link va en el texto, o quien recibe la imagen no puede
+        // abrir la ronda.
+        await nav.share({ files: [file], title: payload.title, text: shareableText(payload) })
         return { ok: true, method: 'files' }
       } catch (e) {
         if (isAbortError(e)) return { ok: false, method: 'aborted' }

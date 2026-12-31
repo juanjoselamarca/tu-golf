@@ -10,6 +10,7 @@
 //   - src/app/ronda-libre/[codigo]/score-grupo/page.tsx
 
 import type { ModoJuego, FormatoJuego } from '@/golf/core/rules'
+import type { FichaDeLaRonda } from '@/golf/courses/club-oficial'
 
 export type { ModoJuego, FormatoJuego }
 
@@ -78,6 +79,8 @@ export interface RondaLibre {
   codigo:                string
   course_name:           string
   course_id:             string | null
+  /** La ficha de la cancha enlazada, para nombrar el club. Solo la trae la vista en vivo (`COLUMNAS_RONDA_EN_VIVO`). */
+  ficha?:                FichaDeLaRonda | null
   tees:                  string
   holes:                 number
   fecha:                 string

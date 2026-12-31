@@ -1,10 +1,15 @@
 // Fable #950 P2-g — Fin de ronda de match play neto: los birdies netos salen de los golpes del MATCH (diferencia
 // de CH, LB-2), no del CH completo de cada uno. CH 10 vs 5 en 9 hoyos: el de 10 recibe 5, no 10.
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { FinishedRoundView } from './FinishedRoundView'
 import { matchDeLaRonda } from '@/golf/ronda-libre/match-de-la-ronda'
 import type { RondaLibre, HoleData } from '@/types/ronda'
+import type { ImagenDelResultado } from '@/golf/share/imagen-del-resultado'
+
+const generarImagen = vi.hoisted(() => vi.fn(async (_imagen: ImagenDelResultado) => new Blob()))
+vi.mock('@/lib/share-card/generar', async (original) => ({ ...(await original<typeof import('@/lib/share-card/generar')>()), generarImagen }))
+vi.mock('@/lib/share-card/foto', async (original) => ({ ...(await original<typeof import('@/lib/share-card/foto')>()), cargarFotoDeLaGaleria: async () => null }))
 
 vi.mock('next/link', () => ({ default: ({ children }: { children: React.ReactNode }) => children }))
 
@@ -25,12 +30,69 @@ describe('FinishedRoundView — match play neto', () => {
     const matchResult = matchDeLaRonda({ ronda, scoresPorJugador: scores, hoyos, courseHcpPorJugador: playerHcp })
     render(
       <FinishedRoundView
-        ronda={ronda} finalScore={{ gross: 36, totalPar: 36 }} historicalRoundId={null} activeJugadorId="j1"
+        ronda={ronda} cancha="C.G. Los Leones" finalScore={{ gross: 36, totalPar: 36, golpes: scores.j1 }} rondaCerrada hcpAMostrar={() => null} historicalRoundId={null} activeJugadorId="j1"
         jugadores={[]} scores={scores} parMap={parMap} playerHcp={playerHcp}
         holeDataMap={holeDataMap} codigo="MATCH" showStableford={false} soloGross={false} totalStableford={0}
         isMatchPlay matchResult={matchResult} onContinueScoring={() => {}}
       />,
     )
     expect(screen.getByText('5 birdies')).toBeTruthy()
+  })
+
+  /** Beto gana los `hoyosJugados`. Los que faltan se le estimaron a Ana en su tarjeta (41). */
+  function compartir(hoyosJugados: number[], rondaCerrada: boolean) {
+    generarImagen.mockClear()
+    const jugados = (n: number) => Object.fromEntries(hoyosJugados.map(h => [h, n])) as Record<number, number>
+    const scores = { j1: jugados(5), j2: jugados(4) }
+    const gross = { ...ronda, modo_juego: 'gross' } as RondaLibre
+    const hoyos = Object.values(holeDataMap).map((h) => ({ numero: h.numero, par: h.par, stroke_index: h.stroke_index }))
+    const matchResult = matchDeLaRonda({ ronda: gross, scoresPorJugador: scores, hoyos, courseHcpPorJugador: {} })
+    render(
+      <FinishedRoundView
+        ronda={gross} cancha="C.G. Los Leones" finalScore={{ gross: 41, totalPar: 36, golpes: { ...nueve(() => 4), ...jugados(5) } }} rondaCerrada={rondaCerrada} hcpAMostrar={() => null}
+        historicalRoundId={null} activeJugadorId="j1" jugadores={[]} scores={scores} parMap={parMap} playerHcp={{}}
+        holeDataMap={holeDataMap} codigo="MATCH" showStableford={false} soloGross={false} totalStableford={0}
+        isMatchPlay matchResult={matchResult} onContinueScoring={() => {}}
+      />,
+    )
+    fireEvent.click(screen.getByRole('button', { name: /^Compartir/ }))
+  }
+
+  it('quien perdió 5&4 comparte el resultado del match, en la imagen y en el texto, no su gross', async () => {
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }))
+    compartir([1, 2, 3, 4, 5], false)
+    await waitFor(() => expect(generarImagen).toHaveBeenCalled())
+    const { filas } = generarImagen.mock.calls[0][0]
+    expect(filas.map(f => [f.nombres[0], f.gana, f.valores.at(-1)])).toEqual([['Beto', true, '5&4'], ['Ana', false, '']])
+    const abrir = vi.spyOn(window, 'open').mockReturnValue(null)
+    fireEvent.click(screen.getByRole('button', { name: /WhatsApp/ }))
+    await waitFor(() => expect(abrir).toHaveBeenCalled())
+    const whatsapp = decodeURIComponent(String(abrir.mock.calls[0][0]))
+    expect(whatsapp).toContain('Beto ganó 5&4 en C.G. Los Leones')
+    expect(whatsapp).toContain('/ronda-libre/MATCH')
+    expect(whatsapp).not.toContain('41')
+    vi.unstubAllGlobals()
+  })
+
+  it('sin definir y con la ronda abierta va solo el link en vivo; cerrada, dice cómo iba', async () => {
+    const share = vi.fn(async (_: ShareData) => {})
+    Object.assign(navigator, { share })
+    compartir([1, 2], false)
+    await waitFor(() => expect(share).toHaveBeenCalled())
+    expect(share.mock.calls[0][0].text).toBe('Ronda en vivo en C.G. Los Leones. Síguela hoyo a hoyo:')
+    expect(generarImagen).not.toHaveBeenCalled()
+    cleanup()
+    compartir([1, 2], true)
+    await waitFor(() => expect(generarImagen).toHaveBeenCalled())
+    expect(generarImagen.mock.calls[0][0].titulo).toBe('Sin definir')
+    cleanup()
+    // Sin marcador (el rival sin hoyos): nunca la tarjeta personal con hoyos estimados.
+    generarImagen.mockClear()
+    share.mockClear()
+    compartir([], true)
+    await waitFor(() => expect(share).toHaveBeenCalled())
+    expect(share.mock.calls[0][0].text).toBe('Match Play en C.G. Los Leones — Mira la tarjeta')
+    expect(generarImagen).not.toHaveBeenCalled()
+    delete (navigator as { share?: unknown }).share
   })
 })

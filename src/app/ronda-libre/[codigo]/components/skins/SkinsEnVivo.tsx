@@ -7,7 +7,9 @@ import type { VistaDelSkinsEnElScorer } from '@/golf/ronda-libre/skins-del-score
 import {
   armarResultadoDelSkins, textoDelNeto, textoDelPozoSinLiquidar, textoParaCompartirElSkins, type ResultadoDelSkins, type TablaDelSkins,
 } from '@/golf/ronda-libre/tabla-del-skins'
-import { useShare } from '@/components/share/useShare'
+import type { PedidoDeCompartir } from '@/components/share/useCompartirResultado'
+import { imagenDelSkins } from '@/lib/ronda/imagen-de-la-ronda'
+import type { HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
 import { navbarHeight } from '@/lib/navbar-height'
 import { formatPesos } from '@/lib/format'
 import { enElOrden } from '@/lib/ronda/orden-jugadores'
@@ -45,12 +47,15 @@ export function SkinsEnVivo(props: {
   /** Estado de la base (nunca `?finished`). */
   finalizada: boolean
   cancha: string
+  fecha: string
+  hcpAMostrar: HcpAMostrar
+  onCompartir: (pedido: PedidoDeCompartir) => Promise<void>
   url: string
   compartirPrincipal?: boolean
   /** «Editar» del creador antes del primer golpe (`EditarSkins`): va sobre la tabla. */
   editar?: ReactNode
 }) {
-  const { juego, onReintentar, jugadores, hoyoInicio, holes, finalizada, cancha, url, compartirPrincipal = true, editar } = props
+  const { juego, onReintentar, jugadores, hoyoInicio, holes, finalizada, cancha, fecha, hcpAMostrar, onCompartir, url, compartirPrincipal = true, editar } = props
   const [pestana, setPestana] = useState<PestanaDeLaTimba>('juego')
   const [hoyoAHoyo, setHoyoAHoyo] = useState(false)
   const inicio = useRef<HTMLDivElement>(null)
@@ -78,13 +83,12 @@ export function SkinsEnVivo(props: {
     () => (finalizada && tabla && !tabla.bloqueada ? armarResultadoDelSkins(tabla, nombres) : null),
     [finalizada, tabla, nombres],
   )
-  const { share, isSharing } = useShare()
-  const [aviso, setAviso] = useState<string | null>(null)
-  const compartir = async () => {
+  const compartir = () => {
     if (!resultado || !tabla) return
-    const r = await share({ title: resultado.encabezado, text: textoParaCompartirElSkins(resultado, tabla, cancha), url })
-    if (r.method === 'clipboard') setAviso(r.ok ? 'Resultado copiado: pégalo en el grupo.' : 'No pudimos compartir. Intenta de nuevo.')
-    else setAviso(null)
+    void onCompartir({
+      payload: { title: resultado.encabezado, text: textoParaCompartirElSkins(resultado, tabla, cancha), url },
+      imagen: imagenDelSkins({ cancha, fecha, holes, nombres, hcpAMostrar, tabla }),
+    })
   }
 
   if (resultado && tabla && !hoyoAHoyo) {
@@ -96,10 +100,8 @@ export function SkinsEnVivo(props: {
           etiquetaDelRanking="Skins"
           alPieDelRanking={<LiquidacionDelSkins resultado={resultado} tabla={tabla} />}
           onHoyoAHoyo={() => { setPestana('juego'); setHoyoAHoyo(true) }}
-          onCompartir={() => { void compartir() }}
-          compartiendo={isSharing}
+          onCompartir={compartir}
           compartirPrincipal={compartirPrincipal}
-          aviso={aviso}
         />
       </section>
     )

@@ -7,22 +7,29 @@ import { publishRound } from '@/lib/data/rounds'
 import { strokesRecibidosEnHoyo } from '@/golf/core/scoring'
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
 import { hoyosDeLaRonda, hoyosPorNumero, etiquetaDeMitad } from '@/golf/core/hoyos-jugados'
-import { generarShareCard } from '@/lib/share-card'
+import { imagenDelMatch, imagenDeMiTarjeta } from '@/lib/ronda/imagen-de-la-ronda'
+import { fechaDeLaRonda } from '@/lib/ronda/fecha-de-la-ronda'
 import { vsParEnPalabras } from '@/constants/golf'
-import type { ShareCardData } from '@/lib/share-card'
 import type { MatchResult } from '@/golf/formats/match-play'
 import { golpesDelMatchEnHoyo } from '@/golf/ronda-libre/match-de-la-ronda'
 import type { RondaLibre, Jugador, HoleData } from '@/types/ronda'
-import { ShareSheet } from '@/components/share/ShareSheet'
-import { ShareToast } from '@/components/share/ShareToast'
+import { useCompartirResultado } from '@/components/share/useCompartirResultado'
 import { buildRoundShare } from '@/golf/share/payload'
 import type { SharePayload } from '@/golf/share/types'
 import { SITE_URL, SITE_DOMAIN } from '@/lib/site-url'
-import { BRAND } from '@/golf/share/copy'
+import { BRAND, LIVE_ROUND_TITLE, followRoundText } from '@/golf/share/copy'
+import { textoDelMatch } from '@/lib/ronda/share'
+import type { HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
+import type { ResultadoFinal } from '../hooks/useFinalizeRonda'
 
 interface FinishedRoundViewProps {
   ronda: RondaLibre
-  finalScore: { gross: number; totalPar: number }
+  /** El club con su nombre oficial (`useCanchaOficial`), para lo que se comparte. */
+  cancha: string
+  finalScore: ResultadoFinal
+  /** La ronda quedó cerrada para todos; si no, cerré solo mi tarjeta y los demás pueden seguir jugando. */
+  rondaCerrada: boolean
+  hcpAMostrar: HcpAMostrar
   historicalRoundId: string | null
   activeJugadorId: string | null
   jugadores: Jugador[]
@@ -42,19 +49,20 @@ interface FinishedRoundViewProps {
 
 export function FinishedRoundView(props: FinishedRoundViewProps) {
   const {
-    ronda, finalScore, historicalRoundId, activeJugadorId,
+    ronda, cancha, finalScore, rondaCerrada, hcpAMostrar, historicalRoundId, activeJugadorId,
     scores, parMap, playerHcp, holeDataMap, codigo,
     showStableford, soloGross, totalStableford,
     isMatchPlay, matchResult,
     onContinueScoring,
   } = props
 
-  const [shareOpen, setShareOpen] = useState(false)
-  const [shareCopied, setShareCopied] = useState(false)
+  const { compartir, hoja } = useCompartirResultado(codigo)
   const [shareLoading, setShareLoading] = useState(false)
-  const [pendingPayload, setPendingPayload] = useState<SharePayload | null>(null)
+  const rondaACompartir = { ...ronda, course_name: cancha }
 
   const diff = finalScore.gross - finalScore.totalPar
+  // Se puede cerrar sin haber anotado nada: ahí no hay tarjeta que compartir.
+  const hayGolpes = finalScore.gross > 0
   const diffLabel = vsParEnPalabras(diff)
   const diffColor = diff < 0 ? 'var(--birdie)' : diff === 0 ? 'var(--par)' : 'var(--double)'
 
@@ -98,55 +106,45 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
   const holeNums = hoyosPorNumero(hoyosJugados)
   const etiquetaPrimera = etiquetaDeMitad(holeNums.slice(0, 9))
 
+  // En match play el resultado es el del match, no los golpes de quien anotó (que además lleva hoyos estimados).
+  const compartirMatch = (match: MatchResult | null) => {
+    const url = `${SITE_URL}/ronda-libre/${codigo}`
+    // Sin definir y con la ronda abierta el marcador todavía cambia: va solo el link en vivo.
+    if (!match?.isFinished && !rondaCerrada) {
+      return compartir({ payload: { title: LIVE_ROUND_TITLE, text: followRoundText(cancha), url }, imagen: null })
+    }
+    return compartir({
+      payload: { title: `${cancha} — ${BRAND}`, text: textoDelMatch(rondaACompartir, match), url },
+      imagen: match && match.holesPlayed > 0
+        ? imagenDelMatch({ ronda: rondaACompartir, fecha: fechaDeLaRonda(ronda.fecha), hcpAMostrar, jugadores: ronda.ronda_libre_jugadores ?? [], match })
+        : null,
+    })
+  }
+
   const handleShareCard = async () => {
     if (!ronda || !activeJugadorId) return
+    if (isMatchPlay) return compartirMatch(matchResult)
     const jugador = (ronda.ronda_libre_jugadores ?? []).find(j => j.id === activeJugadorId)
-    const playerName = jugador?.nombre ?? 'Jugador'
     const vsParStr = diff === 0 ? 'Par' : diff > 0 ? `+${diff}` : String(diff)
 
     setShareLoading(true)
     try {
-      // Compartir = publicar la tarjeta. RLS `own_rounds` es el portón real. Si no
-      // se publicó (sin señal, RLS), el link abriría "Tarjeta no encontrada": se
-      // cae a la imagen, que se comparte igual sin depender de la tarjeta pública.
-      if (historicalRoundId && await publishRound(createClient(), historicalRoundId)) {
-        const tarjetaUrl = `${SITE_URL}/tarjeta/${historicalRoundId}`
-        const payload: SharePayload = isStableford
-          ? { title: `Mi ronda — ${BRAND}`, text: `Jugué ${totalStableford} pts en ${ronda.course_name}. ${BRAND} — ${SITE_DOMAIN}`, url: tarjetaUrl }
-          : buildRoundShare({ gross: finalScore.gross, vsParLabel: vsParStr, courseName: ronda.course_name, url: tarjetaUrl })
-        setPendingPayload(payload)
-        setShareOpen(true)
-        return
-      }
-
-      // Fallback: sin tarjeta publicada, generamos imagen canvas y compartimos desde SITE_URL.
-      const shareData: ShareCardData = {
-        tipo: 'ronda_libre',
-        ganador: playerName,
-        esEmpate: false,
-        scoreGross: isStableford ? totalStableford : finalScore.gross,
-        scoreDiff: isStableford ? 0 : diff,
-        courseName: ronda.course_name,
-        fecha: new Date().toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' }),
-        birdies: birdieCount,
-        eagles: eagleCount,
-        scoresByHole: playerScores,
-        parsByHole: parMap,
-        holesPlayed: totalHoles,
-        hoyos: hoyosJugados,
-        // Sin índice compitió solo en gross: la imagen no dice «puntos» ni «Neto» sobre sus golpes.
-        formato_juego: soloGross ? 'stroke_play' : ronda.formato_juego,
-        modo_juego: soloGross ? 'gross' : ronda.modo_juego,
-        matchResult: isMatchPlay && matchResult ? matchResult.display : undefined,
-        stablefordPoints: isStableford ? totalStableford : undefined,
-      }
-      const blob = await generarShareCard(shareData)
-      const image = { blob, filename: 'golfers-tarjeta.png' }
+      // Compartir = publicar la tarjeta. RLS `own_rounds` es el portón real. Si no se publicó (sin señal, RLS), su link
+      // abriría "Tarjeta no encontrada": va el de la ronda, que siempre abre.
+      const publicada = !!historicalRoundId && await publishRound(createClient(), historicalRoundId)
+      const url = publicada ? `${SITE_URL}/tarjeta/${historicalRoundId}` : `${SITE_URL}/ronda-libre/${codigo}`
       const payload: SharePayload = isStableford
-        ? { title: `Mi ronda — ${BRAND}`, text: `Jugué ${totalStableford} pts en ${ronda.course_name}. ${BRAND} — ${SITE_DOMAIN}`, url: SITE_URL, image }
-        : buildRoundShare({ gross: finalScore.gross, vsParLabel: vsParStr, courseName: ronda.course_name, url: SITE_URL, image })
-      setPendingPayload(payload)
-      setShareOpen(true)
+        ? { title: `Mi ronda — ${BRAND}`, text: `Jugué ${totalStableford} pts en ${cancha}. ${BRAND} — ${SITE_DOMAIN}`, url }
+        : buildRoundShare({ gross: finalScore.gross, vsParLabel: vsParStr, courseName: cancha, url })
+      await compartir({
+        payload,
+        imagen: imagenDeMiTarjeta({
+          ronda: rondaACompartir, fecha: fechaDeLaRonda(ronda.fecha), nombre: jugador?.nombre ?? 'Jugador', resultado: finalScore, parMap,
+          puntos: isStableford ? totalStableford : null,
+          // Sin índice compitió solo en gross: la imagen no dice «Neto» sobre sus golpes.
+          modo: soloGross ? 'gross' : ronda.modo_juego,
+        }),
+      })
     } finally {
       setShareLoading(false)
     }
@@ -320,16 +318,16 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
                   }}>
                     Ver leaderboard en vivo
                   </Link>
-                  <button onClick={() => void handleShareCard()} disabled={shareLoading} style={{
+                  {hayGolpes && <button onClick={() => void handleShareCard()} disabled={shareLoading} style={{
                     width: '100%', padding: '14px', background: 'var(--bg-surface)',
                     border: '1px solid var(--border)', color: 'var(--text)',
                     fontWeight: 600, fontSize: '14px', borderRadius: '12px',
                     cursor: shareLoading ? 'wait' : 'pointer', opacity: shareLoading ? 0.7 : 1,
                   }}>
                     {shareLoading ? 'Preparando...' : 'Compartir mi score'}
-                  </button>
+                  </button>}
                 </>
-              ) : (
+              ) : hayGolpes && (
                 <button onClick={() => void handleShareCard()} disabled={shareLoading} style={{
                   width: '100%', padding: '16px', background: 'linear-gradient(135deg, #c9a84c 0%, #d4a843 50%, #b8972f 100%)',
                   color: 'var(--brand-dark)', fontWeight: 700, fontSize: '16px', border: 'none', borderRadius: '14px',
@@ -380,15 +378,7 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
         }
       `}</style>
 
-      {pendingPayload && (
-        <ShareSheet
-          open={shareOpen}
-          onClose={() => setShareOpen(false)}
-          payload={pendingPayload}
-          onCopied={() => { setShareOpen(false); setShareCopied(true) }}
-        />
-      )}
-      <ShareToast show={shareCopied} onDismiss={() => setShareCopied(false)} />
+      {hoja}
     </div>
   )
 }

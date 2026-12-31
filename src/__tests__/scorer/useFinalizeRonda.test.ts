@@ -115,7 +115,7 @@ describe('useFinalizeRonda', () => {
     expect(result.current.confirmFinalize).toBe(false)
     expect(result.current.confirmDiscard).toBe(false)
     expect(result.current.discarding).toBe(false)
-    expect(result.current.finalScore).toEqual({ gross: 0, totalPar: 0 })
+    expect(result.current.finalScore).toEqual({ gross: 0, totalPar: 0, golpes: {} })
   })
 
   it('discardRound primer tap setea confirmDiscard, no descarta', async () => {

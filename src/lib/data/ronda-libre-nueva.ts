@@ -17,7 +17,7 @@ import { ordenarPorColor } from '@/golf/courses/opciones-de-tee'
 import { esEquipoDeClub, type HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
 import { esFormatoSkins, type ConfigSkins } from '@/golf/formats/skins'
 import { leerReglasSkins } from '@/golf/ronda-libre/skins-del-scorer'
-import { clubOficial } from '@/golf/courses/club-oficial'
+import { canchaDeLaRonda, type CanchaDeLaRonda, type FichaDeLaRonda } from '@/golf/courses/club-oficial'
 import { unoODeLista } from '@/lib/data/postgrest-embebido'
 import { esColumnaAusente } from '@/lib/data/pg-errors'
 import { indiceFueraDeLaRonda, type FilaConHcpAMano } from '@/golf/ronda-libre/hcp-a-mano'
@@ -58,28 +58,6 @@ export interface RondaReciente {
    * jugadores no se repiten: la ronda nueva los asigna al crear.
    */
   skins: ConfigSkins | null
-}
-
-/** La ficha de la cancha de una ronda (`courses`), embebida en la lectura. */
-export interface FichaDeLaRonda {
-  nombre: string | null
-  fedegolf_club_id: number | null
-}
-
-/** «C.G. Las Brisas De Santo Domingo» + «Sur - Norte»; `recorrido` null si el club tiene uno solo. */
-export interface CanchaDeLaRonda {
-  club: string
-  recorrido: string | null
-}
-
-/**
- * La cancha de una ronda guardada, con el nombre de su ficha si la tiene (`clubOficial` con el id FedeGolf). Una ficha
- * que no es de un club federado cede al `course_name` guardado, que es lo que el jugador escribió.
- */
-export function canchaDeLaRonda(courseName: string, ficha: FichaDeLaRonda | null): CanchaDeLaRonda {
-  const deLaFicha = ficha?.nombre ? clubOficial(ficha.nombre, { clubIdFedegolf: ficha.fedegolf_club_id }) : null
-  const club = deLaFicha?.esFederado ? deLaFicha : clubOficial(courseName)
-  return { club: club.nombre, recorrido: club.recorrido }
 }
 
 /** Un jugador de una ronda anterior, con lo que hace falta para volver a sumarlo sin retipear. */

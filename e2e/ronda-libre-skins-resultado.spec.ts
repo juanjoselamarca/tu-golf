@@ -1,5 +1,6 @@
 import { test, expect, type APIRequestContext, type APIResponse } from '@playwright/test'
 import { erroresDePagina } from './helpers/torneo-por-grupos'
+import { anotarLoCompartido, compartir } from './helpers/compartir-imagen'
 import { adminClient, cleanupRondaFixture, DEFAULT_COURSE_ID, DEFAULT_COURSE_NAME, getTestUserId, sinError } from './helpers/ronda-fixture'
 
 /**
@@ -218,6 +219,7 @@ test.describe('Ronda libre: Skins con pozo', () => {
 
   test('cerrada: gana Beto con 4 skins y la liquidación cuadra peso a peso', async ({ page, request }) => {
     const errores = erroresDePagina(page)
+    await anotarLoCompartido(page)
     const ronda = await crearSkins(request)
 
     // Lo que guardó la creación: el orden de los jugadores del skins es el del grupo.
@@ -241,6 +243,13 @@ test.describe('Ronda libre: Skins con pozo', () => {
 
     await page.goto(`/ronda-libre/${ronda.codigo}`)
     const resultado = page.getByRole('region', { name: 'Resultado final' })
+    await expect(resultado).toBeVisible({ timeout: 20_000 })
+
+    // La imagen sale, y el mensaje que la acompaña lleva la liquidación.
+    const imagen = await compartir(page, ronda.codigo, 'Resultado', 'skins-resultado')
+    expect(imagen.text).toContain('Beto')
+    await compartir(page, ronda.codigo, 'Foto', 'skins-foto')
+    await page.reload()
     await expect(resultado).toBeVisible({ timeout: 20_000 })
 
     await expect(resultado.getByText('Skins · Gross · Pozo $30.000', { exact: true })).toBeVisible()

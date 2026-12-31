@@ -107,6 +107,34 @@ export function canchaDeLaFila(
   return courses?.nombre ? canchaOficial(courses.nombre, { clubIdFedegolf: courses.fedegolf_club_id }) : null
 }
 
+/** La ficha de la cancha de una ronda (`courses`), embebida en la lectura. */
+export interface FichaDeLaRonda {
+  nombre: string | null
+  fedegolf_club_id: number | null
+}
+
+/** «C.G. Las Brisas De Santo Domingo» + «Sur - Norte»; `recorrido` null si el club tiene uno solo. */
+export interface CanchaDeLaRonda {
+  club: string
+  recorrido: string | null
+}
+
+/**
+ * La cancha de una ronda guardada, con el nombre de su ficha si la tiene (`clubOficial` con el id FedeGolf). Una ficha
+ * que no es de un club federado cede al `course_name` guardado, que es lo que el jugador escribió.
+ */
+export function canchaDeLaRonda(courseName: string, ficha: FichaDeLaRonda | null): CanchaDeLaRonda {
+  const deLaFicha = ficha?.nombre ? clubOficial(ficha.nombre, { clubIdFedegolf: ficha.fedegolf_club_id }) : null
+  const club = deLaFicha?.esFederado ? deLaFicha : clubOficial(courseName)
+  return { club: club.nombre, recorrido: club.recorrido }
+}
+
+/** `canchaDeLaRonda` en una línea, para lo que sale de la app (imagen, mensaje, vista previa del link). */
+export function nombreDeLaCanchaDeLaRonda(courseName: string | null | undefined, ficha: FichaDeLaRonda | null): string {
+  const { club, recorrido } = canchaDeLaRonda(courseName ?? '', ficha)
+  return nombreConRecorrido(club, recorrido)
+}
+
 /**
  * El club de la cancha sin el recorrido, para una cabecera angosta (el anotador de ronda libre
  * a 390 px). REGLA DE PRODUCTO (Juanjo): el nombre oficial FedeGolf, completo y nunca recortado

@@ -6,9 +6,11 @@ import { describe, it, expect, vi } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { FinishedRoundView } from './FinishedRoundView'
 import type { RondaLibre, HoleData } from '@/types/ronda'
+import type { ImagenDelResultado } from '@/golf/share/imagen-del-resultado'
 
-const generarShareCard = vi.hoisted(() => vi.fn(async (_datos: { formato_juego?: string; modo_juego?: string; scoreGross: number }) => new Blob()))
-vi.mock('@/lib/share-card', async (original) => ({ ...(await original<typeof import('@/lib/share-card')>()), generarShareCard }))
+const generarImagen = vi.hoisted(() => vi.fn(async (_imagen: ImagenDelResultado) => new Blob()))
+vi.mock('@/lib/share-card/generar', async (original) => ({ ...(await original<typeof import('@/lib/share-card/generar')>()), generarImagen }))
+vi.mock('@/lib/share-card/foto', async (original) => ({ ...(await original<typeof import('@/lib/share-card/foto')>()), cargarFotoDeLaGaleria: async () => null }))
 vi.mock('next/link', () => ({ default: ({ children }: { children: React.ReactNode }) => children }))
 
 const back = <T,>(f: (h: number, i: number) => T) => Object.fromEntries(Array.from({ length: 9 }, (_, i) => [i + 10, f(i + 10, i)]))
@@ -23,7 +25,7 @@ describe('FinishedRoundView — 9 hoyos desde el 10', () => {
   it('birdies netos con los 5 golpes del CH y mini tarjeta 10-18 en IN', () => {
     render(
       <FinishedRoundView
-        ronda={ronda} finalScore={{ gross: 36, totalPar: 36 }} historicalRoundId={null} activeJugadorId="j1"
+        ronda={ronda} cancha="Club de Polo" finalScore={{ gross: 36, totalPar: 36, golpes: back(() => 4) as Record<number, number> }} rondaCerrada hcpAMostrar={() => null} historicalRoundId={null} activeJugadorId="j1"
         jugadores={[]} scores={{ j1: back(() => 4) as Record<number, number> }} parMap={parMap} playerHcp={{ j1: 5 }}
         holeDataMap={holeDataMap} codigo="BACK9" showStableford={false} soloGross={false} totalStableford={0}
         isMatchPlay={false} matchResult={null} onContinueScoring={() => {}}
@@ -38,7 +40,7 @@ describe('FinishedRoundView — 9 hoyos desde el 10', () => {
   it('neto y sin índice (`soloGross`): 9 pares no son birdies aunque llegue un hándicap', () => {
     render(
       <FinishedRoundView
-        ronda={ronda} finalScore={{ gross: 36, totalPar: 36 }} historicalRoundId={null} activeJugadorId="j1"
+        ronda={ronda} cancha="Club de Polo" finalScore={{ gross: 36, totalPar: 36, golpes: back(() => 4) as Record<number, number> }} rondaCerrada hcpAMostrar={() => null} historicalRoundId={null} activeJugadorId="j1"
         jugadores={[]} scores={{ j1: back(() => 4) as Record<number, number> }} parMap={parMap} playerHcp={{ j1: 5 }}
         holeDataMap={holeDataMap} codigo="BACK9" showStableford={false} soloGross totalStableford={0}
         isMatchPlay={false} matchResult={null} onContinueScoring={() => {}}
@@ -47,18 +49,36 @@ describe('FinishedRoundView — 9 hoyos desde el 10', () => {
     expect(screen.queryByText(/birdie/)).toBeNull()
   })
 
-  it.each([[true, 'stroke_play', 'gross'], [false, 'stroke_play', 'neto']] as const)('imagen de respaldo con soloGross=%s: %s %s', async (soloGross, formato, modo) => {
-    generarShareCard.mockClear()
+  it('comparte la imagen de su tarjeta: los golpes anotados, hoyos 10-18; sin índice no dice puntos ni neto', async () => {
+    generarImagen.mockClear()
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }))
     render(
       <FinishedRoundView
-        ronda={{ ...ronda, formato_juego: soloGross ? 'stableford' : 'stroke_play' }} finalScore={{ gross: 36, totalPar: 36 }} historicalRoundId={null}
+        ronda={{ ...ronda, formato_juego: 'stableford' }} cancha="Club de Polo" finalScore={{ gross: 36, totalPar: 36, golpes: back(() => 4) as Record<number, number> }} rondaCerrada hcpAMostrar={() => null} historicalRoundId={null}
         activeJugadorId="j1" jugadores={[]} scores={{ j1: back(() => 4) as Record<number, number> }} parMap={parMap} playerHcp={{ j1: 5 }}
-        holeDataMap={holeDataMap} codigo="BACK9" showStableford={false} soloGross={soloGross} totalStableford={0}
+        holeDataMap={holeDataMap} codigo="BACK9" showStableford={false} soloGross totalStableford={0}
         isMatchPlay={false} matchResult={null} onContinueScoring={() => {}}
       />,
     )
     fireEvent.click(screen.getByRole('button', { name: /^Compartir/ }))
-    await waitFor(() => expect(generarShareCard).toHaveBeenCalled())
-    expect(generarShareCard.mock.calls[0][0]).toMatchObject({ formato_juego: formato, modo_juego: modo, scoreGross: 36 })
+    await waitFor(() => expect(generarImagen).toHaveBeenCalled())
+    const imagen = generarImagen.mock.calls[0][0]
+    expect(imagen.columnas.at(-1)).toBe('Gross')
+    expect(imagen.filas[0].valores.at(-1)).toBe('36')
+    expect(imagen.tarjeta!.map(m => m.rotulo)).toEqual(['IN'])
+    expect(JSON.stringify(imagen)).not.toMatch(/Neto|Puntos/)
+    vi.unstubAllGlobals()
+  })
+
+  it('cerrada sin anotar nada: no hay tarjeta que compartir', () => {
+    render(
+      <FinishedRoundView
+        ronda={ronda} cancha="Club de Polo" finalScore={{ gross: 0, totalPar: 0, golpes: {} }} rondaCerrada hcpAMostrar={() => null} historicalRoundId={null}
+        activeJugadorId="j1" jugadores={[]} scores={{ j1: {} }} parMap={parMap} playerHcp={{ j1: 5 }}
+        holeDataMap={holeDataMap} codigo="BACK9" showStableford={false} soloGross={false} totalStableford={0}
+        isMatchPlay={false} matchResult={null} onContinueScoring={() => {}}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: /^Compartir/ })).toBeNull()
   })
 })

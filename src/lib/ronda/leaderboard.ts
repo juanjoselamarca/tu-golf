@@ -111,6 +111,11 @@ export function buildLeaderboard({
     })
 }
 
+/** Los golpes anotados en los hoyos de la ronda (nunca un par supuesto más el vs par). */
+export function golpesDeLaTarjeta(scores: Readonly<Record<string, number | null | undefined>> | null | undefined, hoyos: readonly number[]): number {
+  return hoyos.reduce((t, h) => t + (scores?.[String(h)] ?? 0), 0)
+}
+
 /**
  * Posición de cada fila de buildLeaderboard con empates estilo golf ("1", "T2", "T2", "4").
  * Mismo criterio que el orden: puntos en stableford, vsPar del modo en el resto. La ronda libre no

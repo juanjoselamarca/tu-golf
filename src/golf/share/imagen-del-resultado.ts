@@ -1,0 +1,71 @@
+// ─── Dominio "compartir" · qué dice la imagen del resultado ─────────────────
+// Una sola estructura para todos los formatos: una tabla corta (columnas + filas) y, si jugó solo, su tarjeta. El
+// dibujo (`src/lib/share-card`) no sabe de golf: pinta esto. Los datos salen de la misma tabla que se ve en la ronda.
+// Diseño aprobado por Juanjo el 31-dic-2026 (#1294). Puro: sin DOM, sin React.
+
+/** Cómo salió un hoyo contra el par: la figura que lo encierra en la tarjeta. */
+export type MarcaDelHoyo = 'eagle' | 'birdie' | 'bogey' | 'doble' | null
+
+export interface HoyoDeLaImagen {
+  numero: number
+  /** null: ronda sin cancha, no se supone un par. */
+  par: number | null
+  score: number | null
+  marca: MarcaDelHoyo
+}
+
+/** Nueve hoyos de la tarjeta (o menos), con su total. */
+export interface MitadDeLaImagen {
+  rotulo: 'OUT' | 'IN'
+  hoyos: HoyoDeLaImagen[]
+  par: number | null
+  score: number
+}
+
+export interface FilaDeLaImagen {
+  /** «1», «T2»… null: no compite por un puesto (jugó solo, match, sin hándicap). */
+  posicion: string | null
+  /** Una línea por nombre: dos en una pareja. */
+  nombres: string[]
+  /** Debajo del nombre, chico: los integrantes de un equipo de tres o más. */
+  detalle: string | null
+  /** Nombre corto, para la imagen en que manda la foto. */
+  corto: string
+  /** Un valor por columna, en el mismo orden. */
+  valores: string[]
+  /** Primer lugar (solo o empatado): va destacada. */
+  gana: boolean
+}
+
+export interface ImagenDelResultado {
+  club: string
+  fecha: string
+  titulo: string
+  /** Formato u hoyos, junto al título. */
+  subtitulo: string | null
+  /** Rótulos de las columnas; la última es la del número protagonista. */
+  columnas: string[]
+  filas: FilaDeLaImagen[]
+  tarjeta: MitadDeLaImagen[] | null
+}
+
+export const TITULO_FINAL = 'Resultado final'
+/** Lo que no se puede calcular o no se conoce (neto de quien no tiene hándicap). */
+export const SIN_DATO = '—'
+
+/** «+3», «E», «−2» con el signo menos tipográfico: en grande, el guion se ve como un error. */
+export function conMenos(texto: string): string {
+  return texto.replace(/^-/, '−')
+}
+
+export function marcaDelHoyo(score: number | null, par: number | null): MarcaDelHoyo {
+  if (score == null || par == null) return null
+  const d = score - par
+  return d <= -2 ? 'eagle' : d === -1 ? 'birdie' : d === 1 ? 'bogey' : d >= 2 ? 'doble' : null
+}
+
+/** «Match Play Neto», «9 hoyos», «Scramble Gross, 9 hoyos»: lo que no se da por entendido (stroke play de 18 no se dice). */
+export function subtituloDeLaImagen(formato: string | null, hoyos: number | null): string | null {
+  const partes = [formato, hoyos != null && hoyos !== 18 ? `${hoyos} ${hoyos === 1 ? 'hoyo' : 'hoyos'}` : null].filter(Boolean)
+  return partes.length > 0 ? partes.join(', ') : null
+}

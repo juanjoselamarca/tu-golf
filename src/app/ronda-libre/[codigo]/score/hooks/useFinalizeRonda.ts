@@ -59,6 +59,9 @@ function leerRondaParaCierre(supabase: ReturnType<typeof createClient>, codigo: 
   return conTimeout(fetchRondaParaCierre(supabase, codigo), PLAZO_CARGA_SCORER_MS).catch(() => null)
 }
 
+/** La tarjeta tal como quedó en el historial (hoyos estimados incluidos): lo que muestra y comparte la pantalla final. */
+export interface ResultadoFinal { gross: number; totalPar: number; golpes: Record<number, number> }
+
 interface UseFinalizeRondaOptions {
   ronda: RondaLibre | null
   activeJugadorId: string | null
@@ -125,7 +128,7 @@ export interface UseFinalizeRondaResult {
    */
   cierreConfirmado: boolean
   setRoundDone: React.Dispatch<React.SetStateAction<boolean>>
-  finalScore: { gross: number; totalPar: number }
+  finalScore: ResultadoFinal
 }
 
 export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRondaResult {
@@ -137,7 +140,7 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
 
   const [roundDone, setRoundDone] = useState(false)
   const [cierreConfirmado, setCierreConfirmado] = useState(false)
-  const [finalScore, setFinalScore] = useState({ gross: 0, totalPar: 0 })
+  const [finalScore, setFinalScore] = useState<ResultadoFinal>({ gross: 0, totalPar: 0, golpes: {} })
   const [confirmFinalize, setConfirmFinalize] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [discarding, setDiscarding] = useState(false)
@@ -160,13 +163,15 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
     onDiscardSuccess?.()
   }
   /**
-   * La pantalla toma las tarjetas frescas de los demás (las que terminan el match), salvo la de quien tenga un
-   * respaldo sin subir en este teléfono: esa es más nueva que la base y pisarla borraba golpes (Fable v4 P2-c).
+   * La pantalla toma las tarjetas frescas de los demás (las que terminan el match). Con la ronda abierta, lo que este
+   * teléfono tiene sin subir de cada uno va encima, hoyo por hoyo como al cargar: pisarlo borraba golpes (Fable v4 P2-c).
+   * Con la ronda cerrada, la de los demás es la de la base (resultado oficial) y el respaldo sigue guardado aparte. La
+   * propia es siempre la local, la misma que va al historial.
    */
-  const mezclarTarjetasFrescas = (jugadores: ReadonlyArray<{ id: string; scores?: unknown }>, activeJugadorId: string) =>
+  const mezclarTarjetasFrescas = (jugadores: ReadonlyArray<{ id: string; scores?: unknown }>, activeJugadorId: string, cerrada = false) =>
     setScores(prev => ({ ...prev, ...Object.fromEntries(jugadores
-      .filter(j => j.id !== activeJugadorId && leerRespaldoPendiente(codigo, j.id) == null)
-      .map(j => [j.id, (j.scores ?? {}) as Record<number, number>])) }))
+      .filter(j => j.id !== activeJugadorId)
+      .map(j => [j.id, { ...(j.scores ?? {}) as Record<number, number>, ...(cerrada ? null : leerRespaldoPendiente(codigo, j.id)) }])) }))
 
   // Cuándo se armó "Descartar": un doble toque no puede borrar la ronda (es irreversible).
   const descarteArmadoEn = useRef(0)
@@ -517,6 +522,7 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
     // Check if ALL players have completed all holes -> finalize round
     // Guard: verificar que la ronda no fue finalizada por otro jugador simultaneamente
     const freshRonda = yaFinalizada ? { estado: 'finalizada', jugadores: [] } : await leerRondaParaCierre(supabase, codigo)
+    let cerrada = yaFinalizada
     if (!freshRonda) {
       // Lectura fallida: NO se cierra la ronda para todos (`[].every` daba true).
       // Se avisa y se sale: si seguía a la pantalla final, la ronda quedaba abierta sin
@@ -526,6 +532,7 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
       return
     } else if (esRondaCerrada(freshRonda.estado)) {
       // Otro jugador ya finalizo — no duplicar
+      cerrada = true
       marcarRespaldosDeRondaCerrada(codigo)
       setDescarteCerrado(true)
       setCierreConfirmado(true)
@@ -558,15 +565,23 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
         }
         if (finErr) void captureError(finErr, { context: 'finalize-ronda.finalizar_ronda_libre', meta: { codigo } })
         // Cerrada (por este cierre o por otro, P0002): lo que no subió sale del banner y se guarda.
-        if (!finErr || finErr.code === RONDA_ERRCODE.FINALIZED) { marcarRespaldosDeRondaCerrada(codigo); setDescarteCerrado(true); setCierreConfirmado(true) }
+        if (!finErr || finErr.code === RONDA_ERRCODE.FINALIZED) { cerrada = true; marcarRespaldosDeRondaCerrada(codigo); setDescarteCerrado(true); setCierreConfirmado(true) }
       }
     }
+
+    // El resultado del match que se muestra y se comparte sale de estas tarjetas: el scorer individual no refresca la del
+    // rival, y con dos celulares quedaba un marcador viejo (o ninguno) aunque el match hubiera terminado.
+    mezclarTarjetasFrescas(yaFinalizada ? fresca.jugadores : freshRonda.jugadores, activeJugadorId, cerrada)
 
     // Modal final: la misma tarjeta que quedó en el historial (relleno del último
     // hoyo en par y hoyos de match play estimados incluidos).
     let finalTotalPar = 0
-    tarjetaGuardada.hoyos.forEach((h, i) => { if (tarjetaGuardada.scores[i] != null) finalTotalPar += parMap[h] ?? 4 })
-    setFinalScore({ gross: tarjetaGuardada.totalGross, totalPar: finalTotalPar })
+    const golpes: Record<number, number> = {}
+    tarjetaGuardada.hoyos.forEach((h, i) => {
+      const s = tarjetaGuardada.scores[i]
+      if (s != null) { golpes[h] = s; finalTotalPar += parMap[h] ?? 4 }
+    })
+    setFinalScore({ gross: tarjetaGuardada.totalGross, totalPar: finalTotalPar, golpes })
     setRoundDone(true)
     setHasUnsaved(false)
   }

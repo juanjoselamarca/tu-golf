@@ -18,7 +18,7 @@ const ronda = {
 } as unknown as RondaLibre
 
 const equipo = (nombre: string, diff: number, jugadores: string[], holesPlayed = 18, diffGross = diff, sinHandicap = false): TeamShareRow =>
-  ({ nombre, jugadores, score: holesPlayed === 0 ? 0 : 72 + diff, diff, diffGross, holesPlayed, sinHandicap })
+  ({ nombre, jugadores, score: holesPlayed === 0 ? 0 : 72 + diff, gross: 72 + diffGross, diff, diffGross, holesPlayed, sinHandicap })
 
 function pintar(teams: TeamShareRow[], r: RondaLibre = ronda) {
   render(<WinnerCelebration ronda={r} leaderboard={[]} fechaDisplay="7 nov" onShare={() => {}} teams={teams} />)

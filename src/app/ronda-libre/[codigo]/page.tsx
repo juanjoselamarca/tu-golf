@@ -13,8 +13,9 @@ import { FollowRoundButton } from '@/components/ronda/FollowRoundButton'
 import { NotifConfirmationToast } from '@/components/ronda/NotifConfirmationToast'
 import { buildTimelineEvents } from '@/lib/ronda/helpers'
 import { buildMyHighlights } from '@/lib/ronda/round-highlights'
-import { compartirLeaderboard } from '@/lib/share-card'
-import { captureError } from '@/lib/error-tracking'
+import { SITE_URL } from '@/lib/site-url'
+import { imagenDeEquipos, imagenDelMatch, imagenIndividual } from '@/lib/ronda/imagen-de-la-ronda'
+import { useCompartirResultado } from '@/components/share/useCompartirResultado'
 import { buildLeaderboard, mostrarCopiarLink, mostrarVerMisEstadisticas, rondaTieneDatos } from '@/lib/ronda/leaderboard'
 import { TEAM_FORMAT_KEYS, isSharedBallFormat } from '@/golf/formats'
 import { anotaLaRonda } from '@/golf/ronda-libre/permisos'
@@ -23,7 +24,7 @@ import { participantesDeLaRonda } from '@/golf/ronda-libre/equipos-de-club'
 import { buildMatchResult } from '@/lib/ronda/match'
 import { rankTeams } from '@/lib/ronda/team-ranking'
 import { idsSinIndice } from '@/lib/data/ronda-libre-live-api'
-import { buildLeaderboardShareData, buildShareText } from '@/lib/ronda/share'
+import { buildShareText } from '@/lib/ronda/share'
 
 import { RoundHighlights } from '@/components/ronda/RoundHighlights'
 import { HoyosEstimados } from '@/components/ronda/HoyosEstimados'
@@ -49,7 +50,7 @@ import { IndividualLeaderboard } from './components/IndividualLeaderboard'
 import { GwiPanel } from './components/GwiPanel'
 import { RecentTimeline } from './components/RecentTimeline'
 import { RefreshStatus } from '@/components/RefreshStatus'
-import { ShareLeaderboardButton } from './components/ShareLeaderboardButton'
+import { CompartirEnVivo } from './components/CompartirEnVivo'
 import { AdminInfoBanner, PostRondaLinks, AdminScoringBar, PlayerScoringBar, TeamScoringBar, CorregirTarjetaBar, PieFijo } from './components/FooterBars'
 import { LiveStyles } from './components/LiveStyles'
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
@@ -66,8 +67,8 @@ import { useOfreceAnotarMiEquipo } from './hooks/useOfreceAnotarMiEquipo'
 import { conPuntosPropios, tablaStablefordDeLaRonda } from '@/golf/formats/tabla-stableford'
 import { AYUDA_CREADOR_FALTA_QUE_TERMINEN, textoFaltaQueTerminen } from '@/components/ronda/finalizar-copy'
 import InvitacionACrear from '@/components/ronda/InvitacionACrear'
-
-const SITE_URL = 'https://golfersplus.vercel.app'
+import { LIVE_ROUND_TITLE } from '@/golf/share/copy'
+import { nombreDeLaCanchaDeLaRonda } from '@/golf/courses/club-oficial'
 
 function RondaLibrePageContent() {
   const params = useParams()
@@ -80,6 +81,7 @@ function RondaLibrePageContent() {
   const [justFollowed, setJustFollowed] = useState(false)
   const [expandedTeam, setExpandedTeam] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const { compartir, hoja: hojaDeCompartir } = useCompartirResultado(codigo)
   const [, forceRender] = useReducer((x: number) => x + 1, 0)
 
   // Datos + live engine + GWI + identidad del espectador.
@@ -214,8 +216,6 @@ function RondaLibrePageContent() {
   // hoyos de la ronda que usan el cuadro ganador y la imagen (`teamRanking`).
   // Antes vivía como 3 predicados inconsistentes inline. No depende del orden.
   const hayDatos = rondaTieneDatos(leaderboard, teamRanking)
-  // La imagen es la clasificación: sin nadie clasificado (neto y todos sin índice) no hay imagen que compartir.
-  const hayClasificacion = rondaTieneDatos(leaderboard.filter(j => !j.sinIndice), teamRanking)
 
   // Highlights del jugador autenticado (null si no jugó o no está en la ronda).
   const myHighlights = currentUserId
@@ -224,27 +224,23 @@ function RondaLibrePageContent() {
 
   /* ── Share handlers ── */
   const shareUrl = `${SITE_URL}/ronda-libre/${codigo}`
-  const shareText = buildShareText({ ronda, leaderboard, equipos: teamRanking, parMap, siMap, courseHcpMap, isFinished })
+  // Lo que se comparte (texto e imagen) dice el club con su nombre oficial.
+  const cancha = nombreDeLaCanchaDeLaRonda(ronda.course_name, ronda.ficha ?? null)
+  const rondaACompartir = { ...ronda, course_name: cancha }
+  const shareText = buildShareText({ ronda: rondaACompartir, leaderboard, equipos: teamRanking, parMap, siMap, courseHcpMap, isFinished: !isEnCurso })
   const handleCopy = async () => {
     if (await copyToClipboard(shareUrl)) { setCopied(true); setTimeout(() => setCopied(false), 2000) }
   }
-  const handleShare = async () => {
-    if (typeof navigator !== 'undefined' && navigator.share) {
-      try {
-        await navigator.share({ title: 'Golfers+ — Ronda en vivo', text: shareText, url: shareUrl })
-      } catch { /* user cancelled */ }
-    } else {
-      window.open(`https://wa.me/?text=${encodeURIComponent(`${shareText} ${shareUrl}`)}`, '_blank')
-    }
-  }
-  const shareLeaderboard = async (finished: boolean) => {
-    try {
-      await compartirLeaderboard(buildLeaderboardShareData({
-        ronda, leaderboard, equipos, parMap, siMap, courseHcpMap, fechaDisplay, codigo, isFinished: finished,
-      }))
-    } catch (err) {
-      captureError(err, { context: 'ronda-libre.compartirLeaderboard', meta: { codigo, formato: ronda.formato_juego } })
-    }
+  // En juego se manda solo el link (los scores de una imagen quedan viejos); terminada, además la imagen.
+  const compartirEnVivo = () => compartir({ payload: { title: LIVE_ROUND_TITLE, text: shareText, url: shareUrl }, imagen: null })
+  const compartirResultado = () => {
+    // `?finished=true` (cerré mi tarjeta) muestra el cuadro final aunque los demás sigan jugando: todavía no hay resultado.
+    if (isEnCurso) return compartirEnVivo()
+    const base = { ronda: rondaACompartir, fecha: fechaDisplay, hcpAMostrar }
+    const imagen = mr
+      ? imagenDelMatch({ ...base, jugadores: ronda.ronda_libre_jugadores, match: mr })
+      : isTeamFormat ? imagenDeEquipos({ ...base, equipos: teamRanking }) : imagenIndividual({ ...base, leaderboard, parMap })
+    return compartir({ payload: { title: `${cancha} — Golfers+`, text: shareText, url: shareUrl }, imagen })
   }
 
   // El mismo predicado que corta el polling y habilita guardar (`useTimbaDeLaRonda`, `useGuardarEnMiHistorial`).
@@ -260,7 +256,10 @@ function RondaLibrePageContent() {
       hoyoInicio={ronda.hoyo_inicio}
       holes={ronda.holes}
       finalizada={timbaFinalizada}
-      cancha={ronda.course_name}
+      cancha={cancha}
+      fecha={fechaDisplay}
+      hcpAMostrar={hcpAMostrar}
+      onCompartir={compartir}
       url={shareUrl}
       compartirPrincipal={shareVariant === 'commit'}
       editar={vistaSkins && ronda.creador_id && (
@@ -287,7 +286,7 @@ function RondaLibrePageContent() {
       hoyoInicio={ronda.hoyo_inicio}
       holes={ronda.holes}
       finalizada={timbaFinalizada}
-      cancha={ronda.course_name}
+      cancha={cancha}
       url={shareUrl}
       compartirPrincipal={shareVariant === 'commit'}
     />
@@ -320,7 +319,7 @@ function RondaLibrePageContent() {
         {timba.esSkins && timbaFinalizada && skinsEnVivo}
 
         {isFinished && ronda.formato_juego === 'match_play' && ronda.ronda_libre_jugadores.length === 2 && mr && (
-          <MatchPlayWinner ronda={ronda} mr={mr} onShare={handleShare} shareVariant={shareVariant} />
+          <MatchPlayWinner ronda={ronda} mr={mr} onShare={() => { void compartirResultado() }} shareVariant={shareVariant} />
         )}
 
         {/* RoundHighlights — solo para el jugador autenticado */}
@@ -377,7 +376,7 @@ function RondaLibrePageContent() {
             ronda={ronda}
             leaderboard={leaderboard}
             fechaDisplay={fechaDisplay}
-            onShare={() => shareLeaderboard(true)}
+            onShare={() => { void compartirResultado() }}
             shareVariant={shareVariant}
             teams={isTeamFormat ? teamRanking : undefined}
           />
@@ -468,12 +467,8 @@ function RondaLibrePageContent() {
 
         {!isFinished && <RefreshStatus countdown={countdown} maxCountdown={INTERVALO_EN_VIVO_S} onRefresh={retry} />}
 
-        {/* Compartir unificado en ambos estados: UN primario + ghost "Copiar link".
-            Finalizada: el primario vive en el cuadro ganador. En curso: el primario
-            es "Compartir resultado actual" (dorado). */}
-        {!isFinished && hayClasificacion && (
-          <ShareLeaderboardButton isFinished={isFinished} onShare={() => shareLeaderboard(isFinished)} />
-        )}
+        {/* UN primario + ghost "Copiar link". Finalizada, el primario vive en el cuadro ganador. */}
+        {!isFinished && <CompartirEnVivo onCompartir={() => { void compartirEnVivo() }} />}
 
         {mostrarCopiarLink(hayDatos, hasCourse) && (
           <button
@@ -515,6 +510,7 @@ function RondaLibrePageContent() {
 
       </PieFijo>
 
+      {hojaDeCompartir}
       <LiveStyles />
     </div>
   )

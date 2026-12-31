@@ -156,7 +156,7 @@ export function textoDeSkins(n: number): string {
 }
 
 /** La cifra sola, con coma decimal y hasta 2 decimales: «7,5», «0,33». */
-function cifraDeSkins(n: number): string {
+export function cifraDeSkins(n: number): string {
   return String(Math.round(n * 100) / 100).replace('.', ',')
 }
 

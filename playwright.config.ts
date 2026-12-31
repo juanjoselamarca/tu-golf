@@ -117,6 +117,7 @@ export default defineConfig({
         'organizador-hoja-salida.spec.ts',
         'ronda-libre-neto-leaderboard.spec.ts',
         'ronda-libre-skins-resultado.spec.ts',
+        'ronda-libre-compartir-resultado.spec.ts',
         'ronda-libre-best-ball-neto.spec.ts',
         'ronda-libre-foursome-neto.spec.ts',
         'scramble-un-celular-por-equipo.spec.ts',
