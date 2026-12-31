@@ -52,7 +52,7 @@ export function PostRondaLinks() {
 /**
  * Por sobre la barra de navegación de abajo (Navbar, z-index 99, archivo protegido): le gana sin depender del
  * orden en el DOM, y "Volver a scorear" / "Continuar marcando" (solo con sesión, donde esa barra siempre está)
- * quedan tocables. Con 50 el nav los tapaba. Los modales (AuthModal, Z_OVERLAY 250) siguen por encima.
+ * quedan tocables. Con 50 el nav los tapaba. Los modales (Z_OVERLAY 250) siguen por encima.
  */
 const Z_PIE_FIJO = 101
 

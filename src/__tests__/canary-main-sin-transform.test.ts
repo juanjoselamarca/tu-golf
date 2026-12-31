@@ -135,7 +135,6 @@ describe('canario — overlays de uso en cancha montan vía Portal', () => {
     'src/components/ConfirmModal.tsx',
     'src/components/TournamentBottomSheet.tsx',
     'src/components/QRModal.tsx',
-    'src/components/ronda/AuthModal.tsx',
     'src/components/ronda/HojaDelScorer.tsx', // finalizar, retiro de la Timba y compartir en juego
     'src/components/ui/BottomNotice.tsx', // the follow buttons' notice (FollowButton)
     'src/app/ronda-libre/[codigo]/score-grupo/components/DiscardRoundModal.tsx',
