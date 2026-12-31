@@ -16,7 +16,7 @@ export async function PATCH(
 
   const admin = createAdminClient()
   const { id: rondaId } = await params
-  const body = await request.json()
+  const body = (await request.json().catch(() => null)) ?? {}
   const { jugadorId, scores } = body
 
   const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

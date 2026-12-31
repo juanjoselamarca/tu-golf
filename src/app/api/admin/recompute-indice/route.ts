@@ -28,7 +28,7 @@ export async function POST(request: Request) {
 
   let body: { userId?: string; dryRun?: boolean; genero?: string | null }
   try {
-    body = await request.json()
+    body = (await request.json()) ?? {}
   } catch {
     return NextResponse.json({ error: 'Body inválido (se espera JSON)' }, { status: 400 })
   }

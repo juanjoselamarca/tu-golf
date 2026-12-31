@@ -55,7 +55,7 @@ export async function PATCH(
 
   const admin = createAdminClient()
   const { id } = await params
-  const raw = await request.json()
+  const raw = await request.json().catch(() => null)
   const parsed = userPatchSchema.safeParse(raw)
   if (!parsed.success) {
     return NextResponse.json({ error: 'Datos inválidos', details: parsed.error.flatten().fieldErrors }, { status: 400 })

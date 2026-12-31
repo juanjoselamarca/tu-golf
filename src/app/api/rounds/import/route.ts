@@ -39,7 +39,7 @@ export async function POST(request: Request) {
       )
     }
 
-    const rawBody = await request.json()
+    const rawBody = await request.json().catch(() => null)
     const parsed = importRoundSchema.safeParse(rawBody)
     if (!parsed.success) {
       return NextResponse.json(

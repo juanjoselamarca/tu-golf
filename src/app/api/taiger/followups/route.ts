@@ -45,7 +45,7 @@ export async function POST(req: NextRequest) {
     const rl = checkRateLimit(`followups:${user.id}`, 40, 60 * 60 * 1000)
     if (!rl.allowed) return NextResponse.json(EMPTY)
 
-    const parsed = inputSchema.safeParse(await req.json())
+    const parsed = inputSchema.safeParse(await req.json().catch(() => null))
     if (!parsed.success) return NextResponse.json(EMPTY)
 
     const { system, messages } = buildFollowupsRequest(parsed.data.question, parsed.data.answer)

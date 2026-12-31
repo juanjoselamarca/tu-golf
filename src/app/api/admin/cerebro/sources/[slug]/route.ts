@@ -22,7 +22,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ sl
     return NextResponse.json({ error: 'forbidden' }, { status: 403 })
   }
   const { slug } = await params
-  const parsed = PatchSchema.safeParse(await req.json())
+  const parsed = PatchSchema.safeParse(await req.json().catch(() => null))
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.format() }, { status: 400 })
   }

@@ -122,7 +122,7 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const rawBody = await req.json()
+    const rawBody = await req.json().catch(() => null)
     const parsed = createSchema.safeParse(rawBody)
     if (!parsed.success) {
       const msg = parsed.error.issues[0]?.message || 'Datos inválidos'

@@ -69,7 +69,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'No tienes permisos para acceder a este recurso' }, { status: 403 })
   }
 
-  const body = await request.json()
+  const body = (await request.json().catch(() => null)) ?? {}
   const { checks } = body as { checks?: CheckItem[] }
 
   if (!checks || !Array.isArray(checks) || checks.length === 0) {

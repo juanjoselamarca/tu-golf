@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
     const apiKey = process.env.ANTHROPIC_API_KEY
     if (!apiKey) return NextResponse.json({ error: 'Servicio no configurado' }, { status: 503 })
 
-    const rawBody = await req.json()
+    const rawBody = await req.json().catch(() => null)
     const parsed = playgroundSchema.safeParse(rawBody)
     if (!parsed.success) {
       return NextResponse.json({ error: 'Input invalido', details: parsed.error.issues[0]?.message }, { status: 400 })
