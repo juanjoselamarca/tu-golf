@@ -17,7 +17,8 @@ import {
   resolverHandicapsDelScorer,
   handicapsPublicosDelScorer,
   fetchRondaLibreParaScorer,
-  NO_COINCIDE,
+  esNoCoincide,
+  mismaTarjeta,
   esperaParaReleerLaEscala,
   type HandicapsPublicosDelScorer,
 } from '@/lib/data/ronda-libre-scorer'
@@ -52,7 +53,13 @@ export interface HandicapsDelScorerEstado {
   cancelar: () => void
 }
 
-export function useHandicapsDelScorer(): HandicapsDelScorerEstado {
+/**
+ * `alCambiarLaTarjeta`: la ronda cambió con el scorer abierto en algo que arma la tarjeta (hoyos, cancha, jugadores,
+ * tees); quien carga debe volver a leerla entera, no solo los hándicaps.
+ */
+export function useHandicapsDelScorer({ alCambiarLaTarjeta }: { alCambiarLaTarjeta?: () => void } = {}): HandicapsDelScorerEstado {
+  const alCambiarLaTarjetaRef = useRef(alCambiarLaTarjeta)
+  useEffect(() => { alCambiarLaTarjetaRef.current = alCambiarLaTarjeta }, [alCambiarLaTarjeta])
   const [playerHcp, setPlayerHcp] = useState<Record<string, number>>({})
   const [hcpAMostrar, setHcpAMostrar] = useState<HcpAMostrar>(() => sinHcpAMostrar)
   const [netoNoDisponible, setNetoNoDisponible] = useState(false)
@@ -96,7 +103,7 @@ export function useHandicapsDelScorer(): HandicapsDelScorerEstado {
     /** Ya se aplicaron los derivados de `/live`: mandan sobre lo local, también sobre una relectura de la escala. */
     let conPublicos = false
     const aplicarPublicos = (pub: HandicapsPublicosDelScorer): boolean => {
-      if (!pub || pub === NO_COINCIDE) return false
+      if (!pub || esNoCoincide(pub)) return false
       conPublicos = true
       setPlayerHcp(pub.hcpMap)
       setHcpAMostrar(() => pub.hcpAMostrar)
@@ -108,18 +115,24 @@ export function useHandicapsDelScorer(): HandicapsDelScorerEstado {
     let rondaVigente = r
     /**
      * Una lectura de `/live`: true si hay que volver a intentarlo. Lo que llega de una carga anulada no se aplica. Si
-     * `/live` es de otra versión de la ronda, la ronda se relee y se compara con esa (el creador pudo corregir algo
-     * después de abrir este scorer: sin releerla, ninguna respuesta coincidiría nunca; Fable PR2 v2 P2).
+     * `/live` es de otra versión de la ronda, la ronda se relee y la misma respuesta se compara con esa (el creador pudo
+     * corregir algo después de abrir este scorer: sin releerla, ninguna respuesta coincidiría nunca; Fable PR2 v2 P2).
+     * Si lo que cambió arma la tarjeta (hoyos, cancha, jugadores, tees), se vuelve a cargar entera (v3 P2-1).
      */
     const tomarPublicos = async (): Promise<boolean> => {
       let pub = await handicapsPublicosDelScorer(rondaVigente)
       if (!vigente()) return false
-      if (pub === NO_COINCIDE) {
+      if (esNoCoincide(pub)) {
         const carga = await fetchRondaLibreParaScorer(createClient(), r.codigo)
         if (!vigente()) return false
         if (carga.estado !== 'ok') return true
+        if (!mismaTarjeta(r, carga.ronda)) {
+          alCambiarLaTarjetaRef.current?.()
+          return false
+        }
         rondaVigente = carga.ronda
-        pub = await handicapsPublicosDelScorer(rondaVigente)
+        const { respuesta } = pub
+        pub = await handicapsPublicosDelScorer(rondaVigente, async () => respuesta)
         if (!vigente()) return false
       }
       return !aplicarPublicos(pub)

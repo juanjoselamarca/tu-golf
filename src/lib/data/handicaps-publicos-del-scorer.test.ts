@@ -1,6 +1,6 @@
 // Scorer sin sesión: los hándicaps que toma de la respuesta pública `/live` (decisión 28-dic: el espectador ve todo).
 import { describe, it, expect } from 'vitest'
-import { handicapsPublicosDelScorer, NO_COINCIDE } from './ronda-libre-scorer'
+import { handicapsPublicosDelScorer, esNoCoincide, mismaTarjeta } from './ronda-libre-scorer'
 import { SIN_INDICE, type loadRondaLibre } from './ronda-libre-live-api'
 
 const conPerfil = { id: 'p1', user_id: 'u1', handicap: null, handicap_de_inscripcion: false }
@@ -25,7 +25,7 @@ const respuesta = (extra: Record<string, unknown> = {}, deLaRonda = ronda()) => 
 
 /** El resultado cuando hay neto (falla el test si no lo hay). */
 const conNeto = (h: Awaited<ReturnType<typeof handicapsPublicosDelScorer>>) => {
-  if (!h || h === NO_COINCIDE) throw new Error(`sin neto: ${String(h)}`)
+  if (!h || esNoCoincide(h)) throw new Error(`sin neto: ${String(h)}`)
   return h
 }
 
@@ -53,7 +53,7 @@ describe('handicapsPublicosDelScorer', () => {
     }
   })
   // El CDN guarda `/live` hasta ~40 s: el creador pudo corregir algo en el tee del 1 (Fable PR2 P1).
-  it('respuesta armada con otros insumos que la ronda recién leída → NO_COINCIDE: se relee la ronda y `/live`', async () => {
+  it('respuesta armada con otros insumos que la ronda recién leída → no coincide (con la respuesta, para compararla con la ronda releída)', async () => {
     const cambios: Array<[string, ReturnType<typeof ronda>]> = [
       ['hándicap tipeado', ronda('stroke_play', [conPerfil, sinIndice, { ...invitado, handicap: 17.1 }])],
       ['tee de un jugador', ronda('stroke_play', [conPerfil, sinIndice, { ...invitado, tees: 'blanco' } as typeof invitado])],
@@ -66,9 +66,13 @@ describe('handicapsPublicosDelScorer', () => {
       ['parte en el 10', ronda('stroke_play', undefined, { hoyo_inicio: 10 })],
       ['recorridos', ronda('stroke_play', undefined, { recorridos: ['r2', 'r1'] })],
       ['otra cancha', ronda('stroke_play', undefined, { course_id: 'c2' })],
+      ['modo de juego', ronda('stroke_play', undefined, { modo_juego: 'gross' })],
+      ['formato', ronda('match_play')],
     ]
     for (const [cambio, anterior] of cambios) {
-      expect(await handicapsPublicosDelScorer(ronda('stroke_play'), respuesta({}, anterior)), cambio).toBe(NO_COINCIDE)
+      const h = await handicapsPublicosDelScorer(ronda('stroke_play'), respuesta({}, anterior))
+      expect(esNoCoincide(h), cambio).toBe(true)
+      if (esNoCoincide(h)) expect(h.respuesta.status, cambio).toBe('ok')
     }
   })
   it('un campo ausente en un lado y null en el otro es el mismo insumo (no deja el scorer en bruto para siempre)', async () => {
@@ -77,4 +81,26 @@ describe('handicapsPublicosDelScorer', () => {
     expect(conNeto(await handicapsPublicosDelScorer(local, respuesta({}, publica))).hcpMap).toEqual({ p1: 9, p2: 0, p3: 19 })
   })
 
+})
+
+describe('mismaTarjeta', () => {
+  const base = ronda('stroke_play')
+  it('hándicap, % o una cuenta que reclama su fila no cambian la tarjeta', () => {
+    expect(mismaTarjeta(base, ronda('stroke_play', [conPerfil, sinIndice, { ...invitado, handicap: 3 }], { hcp_pct: 85 }))).toBe(true)
+    expect(mismaTarjeta(base, ronda('stroke_play', [conPerfil, sinIndice, { ...invitado, user_id: 'u3' } as unknown as typeof invitado]))).toBe(true)
+  })
+  it('hoyos, inicio, recorridos, cancha, tees, formato o jugadores sí', () => {
+    const cambios: Array<[string, ReturnType<typeof ronda>]> = [
+      ['9 hoyos', ronda('stroke_play', undefined, { holes: 9 })],
+      ['parte en el 10', ronda('stroke_play', undefined, { hoyo_inicio: 10 })],
+      ['recorridos', ronda('stroke_play', undefined, { recorridos: ['r2'] })],
+      ['otra cancha', ronda('stroke_play', undefined, { course_id: 'c2' })],
+      ['tee de la ronda', ronda('stroke_play', undefined, { tees: 'blanco' })],
+      ['tee de un jugador', ronda('stroke_play', [conPerfil, sinIndice, { ...invitado, tees: 'rojo' } as typeof invitado])],
+      ['formato', ronda('match_play')],
+      ['modo', ronda('stroke_play', undefined, { modo_juego: 'gross' })],
+      ['un jugador menos', ronda('stroke_play', [conPerfil, sinIndice])],
+    ]
+    for (const [cambio, otra] of cambios) expect(mismaTarjeta(base, otra), cambio).toBe(false)
+  })
 })

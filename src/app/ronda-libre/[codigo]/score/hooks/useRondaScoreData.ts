@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { esRondaCerrada } from '@/lib/data/ronda-libre-estado'
 import { sesionDelScorer } from '@/lib/auth/sesion-del-scorer'
 import { useRouter } from 'next/navigation'
@@ -77,11 +77,13 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
   const [scores, setScores] = useState<Record<string, Record<number, number>>>({})
   const [parMap, setParMap] = useState<Record<number, number>>({})
   const [holeDataMap, setHoleDataMap] = useState<Record<number, HoleData>>({})
-  const { playerHcp, setPlayerHcp, hcpAMostrar, netoNoDisponible, cargar: cargarHandicaps, cancelar: cancelarHandicaps } = useHandicapsDelScorer()
+  /** Sube para reintentar la carga cuando el servidor no respondió (caída 04-oct), o cuando la tarjeta cambió. */
+  const [intento, setIntento] = useState(0)
+  const recargarLaTarjeta = useCallback(() => setIntento(i => i + 1), [])
+  const { playerHcp, setPlayerHcp, hcpAMostrar, netoNoDisponible, cargar: cargarHandicaps, cancelar: cancelarHandicaps } =
+    useHandicapsDelScorer({ alCambiarLaTarjeta: recargarLaTarjeta })
   const [adminRedirectMsg, setAdminRedirectMsg] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
-  /** Sube para reintentar la carga cuando el servidor no respondió (caída 04-oct). */
-  const [intento, setIntento] = useState(0)
   const [selectedPlayer, setSelectedPlayer] = useState<string | null>(null)
   const [authUserId, setAuthUserId] = useState<string | null>(null)
 
