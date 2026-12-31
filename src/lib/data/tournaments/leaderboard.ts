@@ -134,10 +134,7 @@ export async function nombresFaltantes(
   }
 }
 
-export async function fetchCourseHoles(
-  supabase: Client,
-  courseId: string,
-): Promise<CourseHole[]> {
+export async function fetchCourseHoles(supabase: Client, courseId: string): Promise<CourseHole[]> {
   const { data } = await consultaDeCourseHoles(supabase, courseId)
   return (data as CourseHole[] | null) ?? []
 }
@@ -342,7 +339,7 @@ export interface TournamentForRoundContexts extends TournamentForRounds {
  *
  * Mapa vacío para un torneo de una ronda o que repite cancha: el motor usa el
  * contexto base y no cambia nada. Las rondas que sí difieren se resuelven con
- * las MISMAS fuentes que la ronda 1 (`fetchCourseHoles`, `hoyosDeLaVuelta`,
+ * las MISMAS fuentes que la ronda 1 (`fetchCourseHolesOLanza`, `hoyosDeLaVuelta`,
  * `parDeLaRondaDelTorneo`, `hcpContextDeCancha`): un torneo de 2 canchas no
  * puede tener dos maneras de calcular el par.
  *
@@ -368,7 +365,7 @@ export async function fetchRoundContexts(
   const cargarCancha = (courseId: string) => {
     let p = porCancha.get(courseId)
     if (!p) {
-      p = Promise.all([fetchCourseHoles(supabase, courseId), fetchHcpCourseRow(supabase, courseId)]).then(
+      p = Promise.all([fetchCourseHolesOLanza(supabase, courseId), fetchHcpCourseRow(supabase, courseId)]).then(
         async ([catalogo, course]) => ({
           catalogo,
           course,
@@ -584,11 +581,13 @@ export async function fetchLegacyPlayers(
   tournamentId: string,
   leerNombres: LeerNombresDePerfil,
 ): Promise<DBPlayer[]> {
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from('players')
     .select(LEGACY_PLAYER_SELECT)
     .eq('tournament_id', tournamentId)
     .in('status', JUGADOR_EN_TABLA_STATUSES)
+  // Camino de BOARD: un error se PROPAGA. Con [] el tablero saldría vacío, cacheable, en /live y por push.
+  if (error) throw error
   const filas = (data as unknown as DBPlayer[] | null) ?? []
   const nombres = await nombresFaltantes(filas, leerNombres)
   if (nombres.size === 0) return filas

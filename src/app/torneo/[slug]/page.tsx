@@ -36,7 +36,7 @@ import { etiquetaHcpPct, hcpPctDelTorneo } from '@/golf/core/playing-handicap'
 import type { JugadorGWIInput } from '@/golf/stats/gwi'
 
 import {
-  fetchCourseHoles,
+  fetchCourseHolesOLanza,
   fetchEnrolledPlayerCount,
   fetchEnrolledPlayerNames,
   fetchLegacyHcpContext,
@@ -193,7 +193,7 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
     }
 
     const catalogo = tournament.courses?.id
-      ? await fetchCourseHoles(supabase, tournament.courses.id)
+      ? await fetchCourseHolesOLanza(supabase, tournament.courses.id)
       : []
     courseHoles = hoyosDeLaVuelta(catalogo, totalHoyos)
     parTotal = parDeLaRondaDelTorneo(catalogo, totalHoyos, tournament.courses?.par_total, hoyoDeSalidaEfectivo(tournament.hoyo_inicio, totalHoyos, resolveFormatoJuego(tournament)))
@@ -249,7 +249,8 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
     if (hasRondaLibreGroups) {
       const rondaIds = groups.map((g) => g.ronda_libre_id).filter(Boolean) as string[]
       // En la copa las tarjetas solo arman el pie de WD/DQ: sin la escala del HCP visible o los ratings, ese pie cae a 18
-      // (o al índice) y se reporta; la ficha no se cae a la pantalla de error por eso. Fuera de la copa, lanza.
+      // (o al índice) y se reporta. Fuera de la copa eso también lanza. Si caen las tarjetas, los hoyos de la cancha o
+      // el estado WD/DQ, la ficha (copa incluida) va a error.tsx con «Reintentar»: nunca un tablero a medias.
       const tarjetas = await fetchRondaLibreJugadoresConCourseHcp(supabase, rondaIds, parTotal, indicesDePerfil, { lecturasObligatorias: !esCopa })
       // El WD/DQ sale del ranking (y del podio, los resultados y el GWI) y va al pie con su score (#813).
       const { enRanking, fuera, porTarjeta: estados } = await separarTarjetasFueraDelRanking(supabase, {

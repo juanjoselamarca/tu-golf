@@ -13,12 +13,17 @@ const consultasAnon: string[] = []
 let tablas: Record<string, unknown> = {}
 /** Tabla → error de PostgREST con que responde (una lectura caída). */
 let errores: Record<string, { code: string; message: string }> = {}
+/** Tabla → número (desde 1) de la ÚNICA consulta a esa tabla que cae: aísla una lectura entre varias de la misma tabla. */
+let soloEnConsulta: Record<string, number> = {}
+const TIMEOUT = { code: '57014', message: 'canceling statement due to statement timeout' }
 
 function fake() {
   return {
     from(tabla: string) {
       consultasAnon.push(tabla)
-      const res = (): Res => (errores[tabla] ? { data: null, error: errores[tabla] } : { data: tablas[tabla] ?? null, error: null })
+      const n = consultasAnon.filter((t) => t === tabla).length
+      const cae = errores[tabla] ?? (soloEnConsulta[tabla] === n ? TIMEOUT : undefined)
+      const res = (): Res => (cae ? { data: null, error: cae } : { data: tablas[tabla] ?? null, error: null })
       const b: unknown = new Proxy({}, {
         get(_t, k) {
           if (k === 'then') return (ok: (r: Res) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve(res()).then(ok, ko)
@@ -37,6 +42,10 @@ function fake() {
 vi.mock('@/utils/supabase/anon', () => ({ createAnonClient: () => fake() }))
 vi.mock('@/lib/data/indices-de-perfil', () => ({
   indicesDePerfil: async (ids: readonly string[]) => new Map(ids.filter((id) => id === 'u-ana').map((id) => [id, INDICE_DE_PERFIL] as [string, number])),
+}))
+// El camino legacy completa el nombre del perfil con el lector de servicio (el embed anónimo llega null).
+vi.mock('@/lib/data/nombres-de-perfil', () => ({
+  nombresDePerfil: async (ids: readonly string[]) => new Map(ids.filter((id) => id === 'u-ana').map((id) => [id, 'Ana'] as [string, string])),
 }))
 /** La sesión solo la lee `/neto`: si `/live` la leyera, el contador lo delata. */
 const leeSesion = vi.fn()
@@ -101,6 +110,33 @@ function armarTorneo(formato: FormatoJuego, modo: ModoJuego, largo: number) {
   }
 }
 
+/**
+ * Torneo LEGACY (sin rondas de grupo): el tablero sale de `players` + `rounds`/`hole_scores` y el HCP de inscripción.
+ * Los mismos datos que `armarTorneo` (Ana con cuenta, Invitada sin cuenta), sin `tournament_groups` con tarjeta.
+ */
+function armarTorneoLegacy(modo: ModoJuego, rondas = 1) {
+  armarTorneo('stroke_play', modo, 18)
+  const t = tablas.tournaments as Record<string, unknown>
+  const ronda = (gross: number) => [{ id: `r-${gross}`, status: 'in_progress', total_gross: null, total_net: null, total_points: null,
+    round_number: 1, hole_scores: Array.from({ length: 5 }, (_, i) => ({ hole_number: i + 1, gross_score: gross })) }]
+  const categoria = { name: 'General', default_tee_color: null, gender: null }
+  tablas = {
+    tournaments: { ...t, tournament_groups: [], total_rounds: rondas },
+    // Ronda 2 en otra cancha: su contexto propio sale de `fetchRoundContexts`.
+    tournament_rounds: rondas > 1 ? [{ round_number: 2, course_id: 'cancha-2', hole_count: 18, date: null }] : [],
+    course_holes: tablas.course_holes,
+    course_tees: [],
+    courses: null,
+    tournament_groups: [],
+    players: [
+      { id: 'p-ana', category_id: 'c1', user_id: 'u-ana', status: 'active', status_reason: null, player_name: 'Ana', handicap_at_registration: 12,
+        tee_id: null, genero: null, profiles: null, categories: categoria, rounds: ronda(5) },
+      { id: 'p-inv', category_id: 'c1', user_id: null, status: 'active', status_reason: null, player_name: 'Invitada', handicap_at_registration: 14,
+        tee_id: null, genero: null, profiles: null, categories: categoria, rounds: ronda(4) },
+    ],
+  }
+}
+
 /** Claves crudas que no viajan nunca: la columna del índice y las del perfil. */
 const CRUDAS = /^(indice|profiles|user_id)$/
 function clavesCrudas(raiz: unknown): string[] {
@@ -121,6 +157,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   consultasAnon.length = 0
   errores = {}
+  soloEnConsulta = {}
 })
 
 type Tablero = Awaited<ReturnType<typeof pedir>>
@@ -185,6 +222,48 @@ describe('torneo: el espectador sin cuenta ve lo mismo que un visor con sesión 
       expect(captureError).toHaveBeenCalled()
     })
   }
+
+  // Fable vuelta 2: la rama legacy no tenía cobertura. Mismo invariante y misma prueba de que el caso discrimina.
+  for (const modo of MODOS) it(`legacy stroke_play ${modo}: /live (sin sesión) = /neto (con sesión), entero y sin degradar`, async () => {
+    armarTorneoLegacy(modo)
+    const anonimo = await pedir(getLive, 'live')
+    const conSesion = await pedir(getNeto, 'neto')
+    expect(anonimo).toEqual(conSesion)
+    expect(anonimo.tournament.caminoRondaLibre).toBe(false)
+    expect(anonimo.players.map((p) => p.name).sort()).toEqual(['Ana', 'Invitada'])
+    esperarTableroCompleto(anonimo, 'stroke_play', modo)
+    if (modo === 'neto') expect(anonimo.players.map((p) => p.net_total)).not.toEqual(anonimo.players.map((p) => p.gross_total))
+    expect(clavesCrudas(anonimo)).toEqual([])
+    expect(captureError, 'el tablero se armó entero, sin degradar').not.toHaveBeenCalled()
+  })
+
+  // Cada caso hace caer UNA sola consulta: con la tabla entera caída otra lectura (el pie de WD/DQ, los hoyos de la
+  // ronda 1) ya daba 503 y el caso no probaría la lectura que nombra.
+  const LECTURAS_LEGACY = {
+    // 1ª de players: la del tablero (`fetchLegacyPlayers`); la 2ª es la del pie de WD/DQ.
+    'los jugadores': { tabla: 'players', consulta: 1, rondas: 1 },
+    'el pie de WD/DQ': { tabla: 'players', consulta: 2, rondas: 1 },
+    // 2ª de course_holes: la de la ronda 2 en otra cancha (`fetchRoundContexts`); la 1ª es la de la ronda 1.
+    'los hoyos de la ronda 2 en otra cancha': { tabla: 'course_holes', consulta: 2, rondas: 2 },
+  } as const
+  for (const [lectura, { tabla, consulta, rondas }] of Object.entries(LECTURAS_LEGACY)) {
+    it(`legacy neto con ${lectura} caídos: /live responde 503 sin caché, nunca un 200 cacheable`, async () => {
+      armarTorneoLegacy('neto', rondas)
+      soloEnConsulta = { [tabla]: consulta }
+      const res = await getLive(new Request('http://localhost/api/torneo/copa-qa/live'), { params: Promise.resolve({ slug: 'copa-qa' }) })
+      expect(res.status).toBe(503)
+      expect(res.headers.get('Cache-Control')).toBe('private, no-store')
+      expect(consultasAnon.filter((t) => t === tabla).length, 'la lectura caída se pidió').toBeGreaterThanOrEqual(consulta)
+    })
+  }
+
+  it('legacy neto a dos canchas, todo sano: 200 (el caso de la ronda 2 caída discrimina)', async () => {
+    armarTorneoLegacy('neto', 2)
+    const res = await getLive(new Request('http://localhost/api/torneo/copa-qa/live'), { params: Promise.resolve({ slug: 'copa-qa' }) })
+    expect(res.status).toBe(200)
+    expect(consultasAnon.filter((t) => t === 'course_holes').length, 'lee los hoyos de las dos canchas').toBe(2)
+    expect(captureError).not.toHaveBeenCalled()
+  })
 
   it('control: en un torneo neto individual el HCP del jugador con cuenta viaja (el caso discrimina)', async () => {
     armarTorneo('stroke_play', 'neto', 9)
