@@ -403,6 +403,16 @@ describe('cargarRondaLibreEnVivo', () => {
 
 // Vuelta 2 Fable (P2-4): `fuera_del_hoyo` estaba en COLUMNAS_RONDA_EN_VIVO, que leen TODOS los formatos. Sin la
 // columna o su grant en prod, /live caía en cualquier ronda. Ahora se lee aparte y solo en un Skins.
+describe('cargarRondaLibreEnVivo — la ficha de la cancha viene con la ronda', () => {
+  it('la pide en la misma lectura y la entrega: compartir apenas abre la página ya dice el club', async () => {
+    expect(COLUMNAS_RONDA_EN_VIVO).toContain('ficha:courses!rondas_libres_course_id_fkey(nombre, fedegolf_club_id)')
+    const ficha = { nombre: 'C.G. Los Leones', fedegolf_club_id: 1 }
+    const anon = fakeSupabase({ rondas_libres: { data: { ...RONDA, ficha } } })
+    const r = await cargarRondaLibreEnVivo(anon as never, 'ABC123', null, { respuestaPublica: true })
+    expect(r.status === 'ok' && r.ronda.ficha).toEqual(ficha)
+  })
+})
+
 describe('cargarRondaLibreEnVivo — la X del Skins no entra en la lectura compartida', () => {
   it('COLUMNAS_RONDA_EN_VIVO no pide fuera_del_hoyo', () => {
     expect(COLUMNAS_RONDA_EN_VIVO).not.toContain('fuera_del_hoyo')

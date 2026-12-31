@@ -78,6 +78,8 @@ export interface RondaLibre {
   codigo:                string
   course_name:           string
   course_id:             string | null
+  /** La ficha de la cancha enlazada, para nombrar el club. Solo la trae la vista en vivo (`COLUMNAS_RONDA_EN_VIVO`). */
+  ficha?:                { nombre: string | null; fedegolf_club_id: number | null } | null
   tees:                  string
   holes:                 number
   fecha:                 string

@@ -129,7 +129,8 @@ test.describe('Ronda libre: compartir', () => {
       await anotarLoCompartido(page)
       const codigo = await crear(request, escena, true)
       await page.goto(`/ronda-libre/${codigo}`)
-      await compartir(page, codigo, 'Resultado', `${nombre}-resultado`)
+      // Texto e imagen quedan fijos al abrir la hoja: el club tiene que estar desde el primer toque.
+      expect((await compartir(page, codigo, 'Resultado', `${nombre}-resultado`)).text).toContain(CLUB)
       await compartir(page, codigo, 'Foto', `${nombre}-foto`)
     })
   }

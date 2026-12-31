@@ -68,7 +68,7 @@ import { conPuntosPropios, tablaStablefordDeLaRonda } from '@/golf/formats/tabla
 import { AYUDA_CREADOR_FALTA_QUE_TERMINEN, textoFaltaQueTerminen } from '@/components/ronda/finalizar-copy'
 import InvitacionACrear from '@/components/ronda/InvitacionACrear'
 import { LIVE_ROUND_TITLE } from '@/golf/share/copy'
-import { useCanchaOficial } from '@/hooks/useCanchaOficial'
+import { nombreDeLaCanchaDeLaRonda } from '@/golf/courses/club-oficial'
 
 function RondaLibrePageContent() {
   const params = useParams()
@@ -100,8 +100,6 @@ function RondaLibrePageContent() {
   const ronda = rondaLive && vistaVisor?.soloBruto
     ? { ...rondaLive, modo_juego: vistaVisor.modo, formato_juego: vistaVisor.formato }
     : rondaLive
-  // Lo que se comparte (texto e imagen) dice el club con su nombre oficial.
-  const cancha = useCanchaOficial(ronda?.course_id, ronda?.course_name)
 
   // Track de la ronda activa para el indicador live.
   useEffect(() => {
@@ -226,6 +224,8 @@ function RondaLibrePageContent() {
 
   /* ── Share handlers ── */
   const shareUrl = `${SITE_URL}/ronda-libre/${codigo}`
+  // Lo que se comparte (texto e imagen) dice el club con su nombre oficial.
+  const cancha = nombreDeLaCanchaDeLaRonda(ronda.course_name, ronda.ficha ?? null)
   const rondaACompartir = { ...ronda, course_name: cancha }
   const shareText = buildShareText({ ronda: rondaACompartir, leaderboard, equipos: teamRanking, parMap, siMap, courseHcpMap, isFinished: !isEnCurso })
   const handleCopy = async () => {
