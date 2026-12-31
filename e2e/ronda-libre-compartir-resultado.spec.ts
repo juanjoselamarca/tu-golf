@@ -27,8 +27,8 @@ const J = {
   pedro: { nombre: 'Pedro Fuentes', indice: 20, golpes: VUELTA.pedro }, ana: { nombre: 'Ana Pérez', indice: 17, golpes: VUELTA.ana },
 }
 
-/** Como quedan muchas rondas reales: solo el recorrido y el género. Lo compartido dice el club oficial, desde la ficha. */
-const NOMBRE_EN_LA_RONDA = 'Los Leones (VARONES)'
+/** Un nombre que no dice el club, como las rondas guardadas solo con el recorrido: el club solo puede salir de la ficha. */
+const NOMBRE_EN_LA_RONDA = 'Recorrido de prueba (VARONES)'
 const CLUB = 'C.G. Los Leones'
 
 async function crear(request: APIRequestContext, e: Escena, terminada: boolean): Promise<string> {
@@ -47,7 +47,7 @@ async function crear(request: APIRequestContext, e: Escena, terminada: boolean):
   await Promise.all(e.jugadores.map(j => sinError(`golpes de ${j.nombre}`, db.from('ronda_libre_jugadores')
     .update({ scores: Object.fromEntries(j.golpes.slice(0, terminada ? e.holes : 5).map((g, i) => [i + 1, g])) })
     .eq('ronda_id', body.ronda_id).eq('nombre', j.nombre).select('id'))))
-  if (terminada) await sinError('cerrar', db.from('rondas_libres').update({ estado: 'finalizada' }).eq('id', body.ronda_id).select('id'))
+  await sinError('nombre y estado', db.from('rondas_libres').update({ course_name: NOMBRE_EN_LA_RONDA, ...(terminada && { estado: 'finalizada' }) }).eq('id', body.ronda_id).select('id'))
   return body.codigo
 }
 

@@ -39,6 +39,16 @@ describe('useCanchaOficial', () => {
     expect(result.current).toBe('Cancha del Fundo')
   })
 
+  it('entró sin señal: al volver la conexión lee la ficha', async () => {
+    maybeSingle.mockResolvedValueOnce({ data: null, error: { message: 'TypeError: Failed to fetch', code: '' } })
+    maybeSingle.mockResolvedValue({ data: { nombre: 'C.G. Rocas De Santo Domingo - Azul - Roja (VARONES)', fedegolf_club_id: 17 } })
+    const { result } = renderHook(() => useCanchaOficial('c1', 'Azul - Roja'))
+    await act(async () => {})
+    expect(result.current).toBe('Azul - Roja')
+    await act(async () => { window.dispatchEvent(new Event('online')) })
+    expect(result.current).toBe('C.G. Rocas De Santo Domingo (Azul - Roja)')
+  })
+
   it('sin red la lectura devuelve null, no revienta', async () => {
     maybeSingle.mockRejectedValue(new Error('Failed to fetch'))
     await expect(fetchFichaDeLaCancha('c1')).resolves.toBeNull()
