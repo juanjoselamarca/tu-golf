@@ -260,17 +260,14 @@ export function parYSiDeLaRonda(
   return { parMap, siMap, parTotal }
 }
 
-/**
- * Tarjetas cuya escala del HCP visible falló de forma permanente y ya se avisaron (`cargarRondaLibreEnVivo`). Una
- * lectura buena saca la tarjeta y, si vuelve a caer, se avisa de nuevo.
- */
-const escalasSinLeerAvisadas = new Set<string>()
+/** Tarjetas cuya escala del HCP visible falló de forma permanente (`cargarRondaLibreEnVivo`): un aviso por caída. */
+const escalasSinLeer = avisoPorCaida()
 
 /**
  * Rondas neto cuyo neto público no se pudo armar por una falla permanente (cancha sin hoyos, permiso caído en hoyos o
- * ratings) y que ya se avisaron (`cargarRondaLibreEnVivo`). Una lectura buena saca la tarjeta.
+ * ratings; `cargarRondaLibreEnVivo`): un aviso por caída.
  */
-const netosPublicosSinLeerAvisados = new Set<string>()
+const netosPublicosSinLeer = avisoPorCaida()
 
 /** Carga en vivo caída: avisa una vez por ronda e instancia, no en cada poll de cada visor. Una carga buena la rearma. */
 const cargasEnVivoFallidas = avisoPorCaida()
@@ -378,8 +375,7 @@ export async function cargarRondaLibreEnVivo(
     const publicarBruto = (falta: MotivoNetoPublicoSinLeer, causa: unknown) => {
       netoPublico = false
       netoPublicoSinLeer = netoPublicoSinLeer === 'hoyos' ? 'hoyos' : falta
-      if (!netosPublicosSinLeerAvisados.has(base.id)) {
-        netosPublicosSinLeerAvisados.add(base.id)
+      if (netosPublicosSinLeer.primeraVez(base.id)) {
         void captureError(causa, { context: 'data.cargarRondaLibreEnVivo.netoPublico', level: 'error', meta: { codigo, falta } })
       }
     }
@@ -435,13 +431,12 @@ export async function cargarRondaLibreEnVivo(
         return leerCourseHandicaps()
       }),
       fetchHoyosDelHcpVisiblePorTarjeta(supabase, [ronda], { lanzarSiFalla: true }).then((m) => {
-        escalasSinLeerAvisadas.delete(ronda.id)
+        escalasSinLeer.rearmar(ronda.id)
         return m
       }).catch((e: unknown) => {
         if (!(e instanceof LecturaFallidaError) || e.deSenal) throw e
         escalaDelHcpSinLeer = true
-        if (!escalasSinLeerAvisadas.has(ronda.id)) {
-          escalasSinLeerAvisadas.add(ronda.id)
+        if (escalasSinLeer.primeraVez(ronda.id)) {
           void captureError(e, { context: 'data.cargarRondaLibreEnVivo.escala', level: 'error', meta: { codigo } })
         }
         return new Map<string, HoyosDelHcpVisible>()
@@ -488,7 +483,7 @@ export async function cargarRondaLibreEnVivo(
       : []
 
     // Lectura buena: las tarjetas vuelven a quedar armadas para avisar si algo cae otra vez.
-    if (netoPublico) netosPublicosSinLeerAvisados.delete(base.id)
+    if (netoPublico) netosPublicosSinLeer.rearmar(base.id)
     cargasEnVivoFallidas.rearmar(codigo)
     return {
       status: 'ok', ronda, parMap, siMap, courseHcpMap, courseHcpCompletoMap, displayHcpMap,
