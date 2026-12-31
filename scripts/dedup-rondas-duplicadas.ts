@@ -9,6 +9,8 @@
  * Sin --apply: dry-run read-only (lista qué borraría). NO escribe.
  * Con --apply: backup persistente → borra → recompute + RPC por usuario.
  *
+ * Ojo: el recompute mide las tarjetas de 9 con la mitad jugada (#1274): puede mover el diferencial de una vieja del 10 al 18.
+ *
  * Uso:  node --env-file=.env.local --import tsx scripts/dedup-rondas-duplicadas.ts [--apply]
  */
 import { createClient } from '@supabase/supabase-js'

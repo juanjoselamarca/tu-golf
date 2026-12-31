@@ -19,7 +19,7 @@
 // conserva el suyo (`grossAjustadoDeFila` lo reutiliza).
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { hoyosDesdeElUno } from '@/golf/core/hoyos-jugados'
+import { hoyosQueCuentan } from '@/golf/core/hoyos-jugados'
 import { fetchRatingsDelTee } from './ronda-libre-finalizar'
 import { diferencialRecalculado } from './recompute-tee-rounds'
 import { IMPORT_SOURCE_FEDEGOLF } from './historical-rounds-filters'
@@ -94,8 +94,7 @@ async function ratingsCandidatos(supabase: SupabaseClient, f: FilaBackfillTope, 
   const guardados = ratingsGuardadosDeLaFila(f)
   if (guardados) out.push(guardados)
   if (f.course_id && f.tee_color) {
-    const hoyos = Array.isArray(f.metadata?.hoyos) && f.metadata!.hoyos!.length === f.scores!.length
-      ? f.metadata!.hoyos! : hoyosDesdeElUno(f.scores!.length)
+    const hoyos = hoyosQueCuentan(f.scores!, f.metadata?.hoyos)
     const clave = `backfill-tee:${f.course_id}:${f.tee_color}:${hoyos.join(',')}`
     let p = cache.get(clave) as Promise<Awaited<ReturnType<typeof fetchRatingsDelTee>>> | undefined
     if (!p) { p = fetchRatingsDelTee(supabase, f.course_id, f.tee_color, hoyos); cache.set(clave, p) }

@@ -20,6 +20,7 @@ import { CLUSTERS } from './dedup-canchas-config'
 import { getTeesForCourse } from '@/lib/data/course-tees'
 import { planTeeCorrections, buildIndexWindows } from '@/golf/courses/course-dedup'
 import { resolveRatings, type TeeRow } from '@/golf/courses/tee-resolver'
+import { mitadDeLaTarjeta } from '@/golf/core/hoyos-jugados'
 import { computeGolfersIndex } from '@/golf/core/whs-index'
 import { isImpossibleScore, INDEX_WINDOW_COLUMNS, type IndexWindowRound } from '@/golf/core/index-window'
 import { diferencialRecalculado } from '@/lib/data/recompute-tee-rounds'
@@ -46,7 +47,8 @@ interface RoundFull extends IndexWindowRound {
   total_gross: number | null
   adjusted_gross: number | null
   formato_juego: string | null
-  metadata: { estimados?: ReadonlyArray<{ motivo: string }> | null } | null
+  scores: (number | null)[] | null
+  metadata: { hoyos?: number[] | null; estimados?: ReadonlyArray<{ motivo: string }> | null } | null
 }
 
 async function main() {
@@ -73,7 +75,7 @@ async function main() {
     // manual). Incluir las fedegolf hace que la tabla de impacto modele EXACTO lo
     // que ejecuta el apply (finding 1 del code-review).
     const { data: clusterRounds } = await sb.from('historical_rounds')
-      .select('id, user_id, course_id, tee_color, holes_played, total_gross, adjusted_gross, formato_juego, metadata, diferencial, course_rating, slope_rating, excluded_from_handicap, played_at')
+      .select('id, user_id, course_id, tee_color, holes_played, total_gross, adjusted_gross, formato_juego, scores, metadata, diferencial, course_rating, slope_rating, excluded_from_handicap, played_at, created_at')
       .in('course_id', [c.manualId, ...c.fedegolfIds])
     const byUser = new Map<string, RoundFull[]>()
     for (const r of (clusterRounds ?? []) as RoundFull[]) {
@@ -100,7 +102,7 @@ async function main() {
         if (isImpossibleScore(r)) {
           correctedDiffById.set(r.id, null); continue
         }
-        const resolved = resolveRatings(corrected, r.tee_color, r.holes_played, genero)
+        const resolved = resolveRatings(corrected, r.tee_color, r.holes_played, genero, mitadDeLaTarjeta(r.scores, r.metadata?.hoyos))
         if (!resolved) {
           correctedDiffById.set(r.id, null)
           if (genero == null) ambiguas.push(`${r.id} (${r.tee_color})`)

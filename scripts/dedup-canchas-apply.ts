@@ -15,6 +15,8 @@
  *
  * Sin --apply: corre 1-3 (backup + guardias) y NO escribe nada más.
  *
+ * Ojo: el recompute mide las tarjetas de 9 con la mitad jugada (#1274): puede mover el diferencial de una vieja del 10 al 18.
+ *
  * Uso:  node --env-file=.env.local --import tsx scripts/dedup-canchas-apply.ts <slug> [--apply]
  */
 import { createClient } from '@supabase/supabase-js'

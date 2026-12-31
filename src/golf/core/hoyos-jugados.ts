@@ -100,6 +100,25 @@ export function mitadQueSeJuega(hoyoInicio: number | null | undefined, holes: nu
   return mitadJugada(hoyosDeLaRonda(hoyoInicio, 9)) ?? 'front'
 }
 
+/**
+ * FUENTE ÚNICA de «¿qué hoyos cuentan en esta tarjeta?», por su número real: los de la tarjeta, salvo que una de más de
+ * 9 casillas tenga 9 o menos jugados (una de 18 a la que se le borró la ida): ahí cuentan los jugados, porque el
+ * diferencial la trata como de 9. La usan el rating, el tope WHS, la corrección de golpes y los recálculos.
+ */
+export function hoyosQueCuentan(scores: ReadonlyArray<number | null | undefined>, hoyos?: readonly number[] | null): number[] {
+  const deLaTarjeta = numerosDeLasPosiciones(scores.length, hoyos)
+  const jugados = hoyosConGolpes(scores, hoyos)
+  return deLaTarjeta.length > 9 && jugados.length <= 9 ? jugados : deLaTarjeta
+}
+
+/**
+ * Mitad que mide una TARJETA guardada o importada: la vuelta si cuentan los nueve del 10 al 18; si no se sabe qué hoyos
+ * fueron, la ida (165 tarjetas de 9 viejas no lo guardan).
+ */
+export function mitadDeLaTarjeta(scores: ReadonlyArray<number | null | undefined> | null | undefined, hoyos: readonly number[] | null | undefined): MitadDeLaCancha {
+  return mitadJugada(hoyosQueCuentan(scores ?? [], hoyos)) ?? 'front'
+}
+
 /** Primer hoyo de una mitad de la cancha: 1 la ida, 10 la vuelta. */
 export function primerHoyoDeLaMitad(mitad: MitadDeLaCancha): 1 | 10 {
   return mitad === 'back' ? 10 : 1

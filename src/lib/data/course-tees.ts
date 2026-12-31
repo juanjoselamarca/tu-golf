@@ -6,6 +6,7 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { colorSoloDelOtroGenero, resolveRatings, teesDelColor, type TeeRow, type ResolvedRatings } from '@/golf/courses/tee-resolver'
+import type { MitadDeLaCancha } from '@/golf/core/hoyos-jugados'
 import type { CourseTees } from '@/golf/courses/category-tee-options'
 import { courseGenderOf, genderVariantIds, type CourseVariantRow } from '@/golf/courses/gender-variant'
 import { COURSE_TEE_COLUMNS, type CourseTeeRow } from '@/golf/courses/resolve-player-tee'
@@ -140,10 +141,11 @@ export async function resolveTeeRatingsForCourse(
   teeColor: string | null | undefined,
   holesPlayed: number | null | undefined,
   genero?: string | null,
+  mitad: MitadDeLaCancha = 'front',
 ): Promise<RatingsDeLaFicha | null> {
   if (!courseId) return null
   const tees = await getTeesForCourse(supabase, courseId)
-  return resolverRatingsDeLaFicha(tees, courseId, teeColor, holesPlayed, genero ?? null, lectorDeCartaHermana(supabase))
+  return resolverRatingsDeLaFicha(tees, courseId, teeColor, holesPlayed, genero ?? null, lectorDeCartaHermana(supabase), mitad)
 }
 
 /**
@@ -208,9 +210,11 @@ export async function resolverRatingsDeLaFicha(
   holesPlayed: number | null | undefined,
   genero: string | null,
   leerHermana: LectorDeCartaHermana,
+  /** Mitad de una tarjeta de 9 (`mitadDeLaTarjeta`): del 10 al 18 mide con el rating de la vuelta (#1274). */
+  mitad: MitadDeLaCancha = 'front',
 ): Promise<RatingsDeLaFicha | null> {
   if (tees.length === 0) return null
-  const propio = resolveRatings(tees, teeColor, holesPlayed, genero)
+  const propio = resolveRatings(tees, teeColor, holesPlayed, genero, mitad)
   if (propio || !teeColor) return propio
   const rojoDeLaHermana = esTeeRojo(teeColor) && !teeNoExisteParaElGenero(teeColor, genero) && !tieneRojoPropio(tees)
   // #1236: el color solo tiene rating del otro género en esta ficha (azul de varones para una jugadora): el suyo,
@@ -223,7 +227,7 @@ export async function resolverRatingsDeLaFicha(
     return null
   }
   if (!hermana.fichaId || !hermana.tieneHoyos || hermana.tees.length === 0) return null
-  const ratings = resolveRatings(hermana.tees as TeeRow[], teeColor, holesPlayed, genero)
+  const ratings = resolveRatings(hermana.tees as TeeRow[], teeColor, holesPlayed, genero, mitad)
   return ratings ? { ...ratings, fichaDeLosHoyos: hermana.fichaId } : null
 }
 
