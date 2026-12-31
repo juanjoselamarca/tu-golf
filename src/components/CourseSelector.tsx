@@ -7,7 +7,7 @@
 // `course-selector/useCourseSelector`, las lecturas en `@/lib/data/catalogo-de-canchas`, el catálogo puro en
 // `course-selector/catalogo` y las piezas de la vista en `course-selector/`.
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { claveDelClub, favToMerged, type ClubGroup, type MergedCourse } from '@/components/course-selector/catalogo'
 import { CanchaElegida } from '@/components/course-selector/CanchaElegida'
 import { ItemDeCancha } from '@/components/course-selector/ItemDeCancha'
@@ -33,9 +33,11 @@ interface CourseSelectorProps {
   elegirClub?: (fichaIds: string[]) => boolean
   /** El cursor parte en el buscador (sin mover la página): para cuando el usuario tocó «Cambiar» la cancha. */
   enfocarAlAbrir?: boolean
+  /** Lo primero bajo el buscador mientras no se escribe (en ronda libre, «Tus últimas rondas»); al buscar, se va. */
+  bajoElBuscador?: ReactNode
 }
 
-export default function CourseSelector({ onSelect, initialValue, conGenero = true, elegirClub, enfocarAlAbrir = false }: CourseSelectorProps) {
+export default function CourseSelector({ onSelect, initialValue, conGenero = true, elegirClub, enfocarAlAbrir = false, bajoElBuscador }: CourseSelectorProps) {
   const buscadorRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (enfocarAlAbrir) buscadorRef.current?.focus({ preventScroll: true })
@@ -148,6 +150,7 @@ export default function CourseSelector({ onSelect, initialValue, conGenero = tru
           padding: '12px 12px 0',
         }}
       >
+        {!hasSearch && bajoElBuscador}
         {loading ? (
           <Spinner />
         ) : (

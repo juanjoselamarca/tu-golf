@@ -29,15 +29,18 @@ interface Props<T extends string> {
 
 /**
  * La fila de opciones de «Nueva ronda» (hoyos, vuelta, juego, hándicap, quién anota): el mismo botón suelto de «Crear
- * torneo» (`opcionSueltaStyle`: 56 px, borde de oro la elegida), con una segunda línea opcional. Todas del mismo
- * ancho en una grilla: a 320 px, «Match play» y «Stroke play» siguen cabiendo en cuatro columnas.
+ * torneo» (`opcionSueltaStyle`: 56 px, borde de oro la elegida), con una segunda línea opcional. Se reparten el ancho,
+ * pero ninguna baja de su palabra más larga (DESIGN.md §14): en un celular de 360 px «Scramble» no cabía en un cuarto
+ * de la fila y se partía en «Scrambl / e» (reporte del 30-dic). La que no cabe pasa a la línea siguiente.
  */
 export function OpcionesEnFila<T extends string>({ tituloId, opciones, valor, onElegir, onDeshabilitada, columnas }: Props<T>) {
   return (
     <div
       role="group"
       aria-labelledby={tituloId}
-      style={{ display: 'grid', gridTemplateColumns: `repeat(${columnas ?? opciones.length}, minmax(0, 1fr))`, gap: 8 }}
+      style={columnas
+        ? { display: 'grid', gridTemplateColumns: `repeat(${columnas}, minmax(min-content, 1fr))`, gap: 8 }
+        : { display: 'flex', flexWrap: 'wrap', gap: 8 }}
     >
       {opciones.map(o => {
         const elegida = !o.deshabilitada && (Array.isArray(valor) ? valor.includes(o.valor) : o.valor === valor)
@@ -50,7 +53,6 @@ export function OpcionesEnFila<T extends string>({ tituloId, opciones, valor, on
             onClick={() => (o.deshabilitada ? onDeshabilitada?.(o.valor) : onElegir(o.valor))}
             style={{
               ...opcionSueltaStyle(elegida, o.deshabilitada),
-              minWidth: 0,
               padding: '6px 4px',
               fontSize: FONT_SIZE.body,
               lineHeight: 1.2,
@@ -62,7 +64,7 @@ export function OpcionesEnFila<T extends string>({ tituloId, opciones, valor, on
               cursor: o.deshabilitada && !onDeshabilitada ? 'default' : 'pointer',
             }}
           >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, overflowWrap: 'anywhere' }}>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               {o.texto}
               {o.marca}
             </span>
