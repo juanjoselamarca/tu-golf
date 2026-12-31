@@ -122,13 +122,13 @@ function primerLugarIndividual(
   const primeros = leaderboard.filter((_, i) => esPrimerLugar(posiciones[i]))
   if (primeros.length === 0) return null
   const lider = primeros[0]
-  const golpes = golpesDeLaRonda(lider, ronda)
-  const mismosGolpes = primeros.every(j => golpesDeLaRonda(j, ronda) === golpes)
+  const total = golpesDeLaRonda(lider, ronda)
+  const mismosGolpes = primeros.every(j => golpesDeLaRonda(j, ronda) === total)
   const resultado = ronda.formato_juego === 'stableford' ? `${lider.stablefordPts} pts`
     : ronda.modo_juego === 'neto' ? `${formatOverUnder(lider.vsPar)} neto`
-      : !hayCancha ? `${golpes} golpes`
+      : !hayCancha ? `${total} golpes`
         // Empatados en vs par con distinta cantidad de hoyos no tienen los mismos golpes: va solo lo que comparten.
-        : mismosGolpes ? `${golpes} (${formatOverUnder(lider.vsPar)})` : formatOverUnder(lider.vsPar)
+        : mismosGolpes ? `${total} (${formatOverUnder(lider.vsPar)})` : formatOverUnder(lider.vsPar)
   return { nombres: primeros.map(j => j.nombre), resultado, hayRival: leaderboard.length > 1 }
 }
 
