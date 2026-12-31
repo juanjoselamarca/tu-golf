@@ -27,7 +27,7 @@ import {
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
 import { INDEX_WINDOW_COLUMNS, type IndexWindowRound } from '@/golf/core/index-window'
 import { courseHandicapDeLaCancha, resolverCourseData } from '@/golf/core/course-handicap'
-import { mitadJugada, primerHoyoDeLaMitad } from '@/golf/core/hoyos-jugados'
+import { hoyosQueCuentan, mitadJugada, primerHoyoDeLaMitad } from '@/golf/core/hoyos-jugados'
 import { hoyosDeLaVuelta, type HoyoDeCatalogo } from '@/golf/courses/vueltas'
 import { normalizeParPerHole } from '@/golf/coach/hole-pars'
 import { isSharedBallFormat } from '@/golf/formats'
@@ -244,7 +244,7 @@ export async function grossAjustadoDeFila(
 
   // Los hoyos que cuentan para el reparto: los de la tarjeta, salvo que una tarjeta
   // de más de 9 casillas tenga 9 o menos jugados (el diferencial la trata como de 9).
-  const hoyos = hoyosTarjeta.length > 9 && jugados.length <= 9 ? jugados : hoyosTarjeta
+  const hoyos = hoyosQueCuentan(fila.scores, hoyosMeta)
   const roundHoles = hoyos.length <= 9 ? 9 : 18
 
   const catalogo = await catalogoDeLaFila(supabase, fila, hoyosTarjeta, hoyosMeta != null, opts.cache)

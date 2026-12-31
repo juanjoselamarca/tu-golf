@@ -56,6 +56,11 @@ describe('tee-resolver — resolveRatings', () => {
     expect(resolveRatings(t, 'blanco', 18, 'M', 'back')?.nineHoleRatings).toBeNull()
   })
 
+  it('CR de 9 publicado sin su slope: ese CR con el slope de 18, como el motor en vivo', () => {
+    const t: TeeRow[] = [{ nombre: 'blanco', rating: 71.8, slope: 129, front_course_rating: 36.2, front_slope_rating: null }]
+    expect(resolveRatings(t, 'blanco', 9)?.nineHoleRatings).toEqual({ cr9h: 36.2, slope9h: 129 })
+  })
+
   it('vuelta sin rating publicado → null, nunca el de la ida', () => {
     const t: TeeRow[] = [{ nombre: 'blanco', rating: 71.8, slope: 129, front_course_rating: 36.2, front_slope_rating: 128 }]
     expect(resolveRatings(t, 'blanco', 9, null, 'back')?.nineHoleRatings).toBeNull()

@@ -21,6 +21,7 @@
  */
 import { createClient } from '@supabase/supabase-js'
 import { resolveRatings, type TeeRow } from '@/golf/courses/tee-resolver'
+import { mitadDeLaTarjeta } from '@/golf/core/hoyos-jugados'
 import { diferencialRecalculado } from '@/lib/data/recompute-tee-rounds'
 import { computeGolfersIndex } from '@/golf/core/whs-index'
 import { indexWindowDifferentials, INDEX_WINDOW_COLUMNS } from '@/golf/core/index-window'
@@ -44,7 +45,8 @@ interface Round {
   total_gross: number | null
   adjusted_gross: number | null
   formato_juego: string | null
-  metadata: { estimados?: ReadonlyArray<{ motivo: string }> | null } | null
+  scores: (number | null)[] | null
+  metadata: { hoyos?: number[] | null; estimados?: ReadonlyArray<{ motivo: string }> | null } | null
   course_rating: number | null
   slope_rating: number | null
   diferencial: number | null
@@ -54,7 +56,7 @@ interface Round {
 async function main() {
   const { data: rounds, error } = await sb
     .from('historical_rounds')
-    .select(`${INDEX_WINDOW_COLUMNS}, course_name, course_id, tee_color, adjusted_gross, formato_juego, metadata`)
+    .select(`${INDEX_WINDOW_COLUMNS}, course_name, course_id, tee_color, adjusted_gross, formato_juego, scores, metadata`)
     .eq('user_id', JUANJO)
     .not('diferencial', 'is', null)
     .order('played_at', { ascending: false })
@@ -78,7 +80,7 @@ async function main() {
     let newCr: number | null = null, newSlope: number | null = null, newDif: number | null = null, resolvable = false
     if (r.course_id && r.tee_color) {
       const tees = await getTees(r.course_id)
-      const resolved = resolveRatings(tees, r.tee_color, r.holes_played)
+      const resolved = resolveRatings(tees, r.tee_color, r.holes_played, null, mitadDeLaTarjeta(r.scores, r.metadata?.hoyos))
       if (resolved) {
         resolvable = true
         newCr = resolved.cr; newSlope = resolved.slope

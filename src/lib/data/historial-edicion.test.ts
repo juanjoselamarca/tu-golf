@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { calcularDiferencial } from '@/lib/indice-golfers'
 import { actualizarScoresDeRonda, estimadosTrasEditar } from './historial-edicion'
 
 type Cadena = Array<[string, unknown[]]>
@@ -56,6 +57,14 @@ describe('actualizarScoresDeRonda', () => {
     expect(u.total_gross).toBe(72)
     expect(u.holes_played).toBe(18)
     expect(Number(u.diferencial)).toBeCloseTo((72 - 71.3) * 113 / 128, 2)
+  })
+
+  it('borrar la ida de una tarjeta de 18 deja una de 9 que mide con la vuelta (#1274)', async () => {
+    const sb = fake({ historical_rounds: laFila(fila({ metadata: null })), course_tees: () => ({ data: [{ nombre: 'azul', genero: 'M', ...TEE }] }) })
+    await actualizarScoresDeRonda(sb as never, { id: 'h1', scores: [...Array(9).fill(null), ...Array(9).fill(5)] })
+    const u = update(sb)
+    expect(u.holes_played).toBe(9)
+    expect(Number(u.diferencial)).toBeCloseTo(calcularDiferencial(45, 71.3, 128, 9, { cr9h: 35.7, slope9h: 130 })!, 2)
   })
 
   it('match de 9 decidido 5&4: completar los 4 hoyos no jugados con golpes reales habilita el diferencial', async () => {

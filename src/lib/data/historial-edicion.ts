@@ -13,7 +13,7 @@
 // (WHS 3.1, `grossAjustadoDeFila`, #545), que se guarda en `adjusted_gross`.
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { hoyosDesdeElUno } from '@/golf/core/hoyos-jugados'
+import { hoyosQueCuentan } from '@/golf/core/hoyos-jugados'
 import { fetchRatingsDelTee } from './ronda-libre-finalizar'
 import { teeSoloDelOtroGenero } from './genero-del-tee'
 import { fichaDelJugador } from './courses'
@@ -104,7 +104,7 @@ export async function actualizarScoresDeRonda(
   // se cae a los guardados (en una fila de antes del arreglo, esos son los del otro género).
   let sinRatingDeSuGenero = false
   if (f.course_id && f.tee_color) {
-    const hoyos = f.metadata?.hoyos ?? hoyosDesdeElUno(scores.length)
+    const hoyos = hoyosQueCuentan(scores, f.metadata?.hoyos)
     // Una lectura fallida (perfil, género de los tees o ratings) cae a los ratings guardados en la fila, como siempre;
     // salvo con su género ya leído y el tee del otro género (o sin poder saberlo): entonces es un error reintentable.
     let generoConocido = false
