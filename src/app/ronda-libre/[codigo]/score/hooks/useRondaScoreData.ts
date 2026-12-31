@@ -9,7 +9,7 @@ import type { RondaLibre, HoleData } from '@/types/ronda'
 import { isTeamFormat } from '@/golf/formats'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
 import { anotaLaRonda } from '@/golf/ronda-libre/permisos'
-import { seleccionDelScorer } from './seleccion-del-scorer'
+import { seleccionDelScorer, type PantallaDelScorer } from './seleccion-del-scorer'
 import {
   fetchRondaLibreParaScorer,
   cargarHoyosDelScorer,
@@ -87,12 +87,13 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
   const [adminRedirectMsg, setAdminRedirectMsg] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [selectedPlayer, setSelectedPlayer] = useState<string | null>(null)
-  const [jugadorFueraDeLaRonda, setJugadorFueraDeLaRonda] = useState(false)
-  /** Lo que hay en pantalla una vez cargada la ronda (jugador elegido y hoyo): una recarga lo conserva. */
-  const enPantallaRef = useRef<{ seleccionado: string | null; hoyo: number } | null>(null)
+  /** Id del jugador que ya no está en la ronda (`seleccionDelScorer`); `null` = se anota con normalidad. */
+  const [fueraDe, setFueraDe] = useState<string | null>(null)
+  /** Lo que hay en pantalla una vez cargada la ronda (jugador elegido, hoyo, el que salió): una recarga lo conserva. */
+  const enPantallaRef = useRef<PantallaDelScorer | null>(null)
   useEffect(() => {
-    if (!loading && ronda) enPantallaRef.current = { seleccionado: selectedPlayer, hoyo: currentHole }
-  }, [loading, ronda, selectedPlayer, currentHole])
+    if (!loading && ronda) enPantallaRef.current = { seleccionado: selectedPlayer, hoyo: currentHole, fueraDe }
+  }, [loading, ronda, selectedPlayer, currentHole, fueraDe])
   const [authUserId, setAuthUserId] = useState<string | null>(null)
 
   /* ── Load ronda ── */
@@ -155,8 +156,6 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
         setTimeout(() => router.replace(`/ronda-libre/${codigo}`), 1500)
         return
       }
-      setRonda(r)
-
       // BD manda; el respaldo local sólo aporta lo que la BD no tiene. Por encima de
       // todo va la tarjeta que el servidor no confirmó: una corrección hecha sin señal
       // no la pisa la BD (mismo criterio que el scorer de grupo).
@@ -165,21 +164,7 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
       for (const j of r.ronda_libre_jugadores) {
         initialScores[j.id] = { ...lsLoad(codigo, j.id), ...db[j.id], ...leerRespaldoPendiente(codigo, j.id) }
       }
-      // A quién se anota y en qué hoyo. En una recarga con el scorer abierto se queda el jugador elegido y su hoyo, y
-      // su tarjeta sale de lo que hay en pantalla: un golpe ya confirmado puede no estar en la lectura (Opus PR2 v5).
-      const anterior = enPantallaRef.current
-      const sel = seleccionDelScorer({
-        jugadores: r.ronda_libre_jugadores, hoyoInicio: r.hoyo_inicio, holes: r.holes, scores: initialScores,
-        jugadorParam, authUserId: authUser?.id ?? null, anterior,
-      })
-      const anotando = anterior ? sel.seleccionado : null
-      setScores(prev => anotando
-        ? { ...initialScores, [anotando]: { ...initialScores[anotando], ...prev[anotando] } }
-        : initialScores)
-
       const hoyos = await cargarHoyosDelScorer(supabase, r)
-      setParMap(hoyos.parMap)
-      setHoleDataMap(hoyos.holeDataMap)
 
       // Con qué puntúa y qué HCP se muestra de cada jugador (sin sesión, desde la respuesta pública).
       // Una carga anulada (desmontaje, reintento, otro jugador) no toca la vigente: `cargar` anula la anterior.
@@ -187,8 +172,25 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
       await cargarHandicaps(supabase, r, hoyos.finalParTotal, !!authUser)
       if (!vigente) return // se desmontó durante la carga
 
+      // Todo se aplica junto, después de la última lectura (Opus PR2 v6): una recarga cortada a medias deja la versión
+      // anterior entera (nunca ronda nueva con hoyos viejos), y lo que el golfista hizo mientras se recargaba (anotar,
+      // cambiar de hoyo, elegir jugador) es lo que se conserva: `enPantallaRef` se lee recién acá.
+      // En una recarga, la tarjeta del que se anota sale de la pantalla: un golpe ya confirmado puede no venir en la
+      // lectura y el siguiente toque lo devolvería a su valor viejo (Opus PR2 v5).
+      const anterior = enPantallaRef.current
+      const sel = seleccionDelScorer({
+        jugadores: r.ronda_libre_jugadores, hoyoInicio: r.hoyo_inicio, holes: r.holes, scores: initialScores,
+        jugadorParam, authUserId: authUser?.id ?? null, anterior,
+      })
+      const anotando = anterior ? sel.seleccionado : null
+      setRonda(r)
+      setScores(prev => anotando
+        ? { ...initialScores, [anotando]: { ...initialScores[anotando], ...prev[anotando] } }
+        : initialScores)
+      setParMap(hoyos.parMap)
+      setHoleDataMap(hoyos.holeDataMap)
       setAuthUserId(authUser?.id ?? null)
-      setJugadorFueraDeLaRonda(sel.fueraDeLaRonda)
+      setFueraDe(sel.fueraDe)
       setSelectedPlayer(sel.seleccionado)
       setActiveJugadorId(sel.activo)
       if (sel.hoyo != null) setCurrentHole(sel.hoyo)
@@ -232,6 +234,6 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
     adminRedirectMsg,
     authUserId,
     netoNoDisponible,
-    jugadorFueraDeLaRonda,
+    jugadorFueraDeLaRonda: fueraDe != null,
   }
 }

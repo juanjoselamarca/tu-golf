@@ -12,10 +12,18 @@ export interface SeleccionDelScorer {
   /** Hoyo en pantalla; `null` = no se toca. */
   hoyo: number | null
   /**
-   * El jugador al que se anotaba (o el del link `?jugador=`) ya no está en la ronda: el scorer no anota a nadie y lo
-   * dice. Pasarse a otro en silencio pondría golpes en la tarjeta de otro jugador (Opus PR2 v5 P1).
+   * Id del jugador al que se anotaba (o el del link `?j=`) que ya no está en la ronda: el scorer no anota a nadie y lo
+   * dice, también en las recargas siguientes. Pasarse a otro en silencio pondría golpes en la tarjeta de otro jugador
+   * (Opus PR2 v5 P1, v6 P2). `null` = se anota con normalidad.
    */
-  fueraDeLaRonda: boolean
+  fueraDe: string | null
+}
+
+/** Lo que había en pantalla antes de una recarga (`useRondaScoreData`). */
+export interface PantallaDelScorer {
+  seleccionado: string | null
+  hoyo: number
+  fueraDe: string | null
 }
 
 export function seleccionDelScorer(args: {
@@ -26,7 +34,7 @@ export function seleccionDelScorer(args: {
   jugadorParam: string | null
   authUserId: string | null
   /** Lo que había en pantalla antes de esta carga; `null` en la primera. */
-  anterior: { seleccionado: string | null; hoyo: number } | null
+  anterior: PantallaDelScorer | null
 }): SeleccionDelScorer {
   const { jugadores, scores, jugadorParam, authUserId, anterior } = args
   const orden = hoyosDeLaRonda(args.hoyoInicio ?? 1, args.holes)
@@ -39,15 +47,16 @@ export function seleccionDelScorer(args: {
   // Recarga con un jugador ya elegido que sigue en la ronda: se queda con él, y en su hoyo si la vuelta aún lo tiene.
   if (anterior && existe(anterior.seleccionado)) {
     const hoyo = orden.includes(anterior.hoyo) ? anterior.hoyo : paraRetomar(anterior.seleccionado)
-    return { seleccionado: anterior.seleccionado, activo: anterior.seleccionado, hoyo, fueraDeLaRonda: false }
+    return { seleccionado: anterior.seleccionado, activo: anterior.seleccionado, hoyo, fueraDe: null }
   }
-  const fuera: SeleccionDelScorer = { seleccionado: null, activo: null, hoyo: null, fueraDeLaRonda: true }
-  if (anterior?.seleccionado != null) return fuera
-  if (jugadorParam && !existe(jugadorParam)) return fuera
+  const fuera = (id: string): SeleccionDelScorer => ({ seleccionado: null, activo: null, hoyo: null, fueraDe: id })
+  if (anterior?.seleccionado != null) return fuera(anterior.seleccionado)
+  if (anterior?.fueraDe != null) return fuera(anterior.fueraDe)
+  if (jugadorParam && !existe(jugadorParam)) return fuera(jugadorParam)
 
   const matched = authUserId ? jugadores.find(j => j.user_id === authUserId)?.id : undefined
   const preselect = jugadorParam ?? matched ?? (jugadores.length === 1 ? jugadores[0]?.id : undefined)
-  if (preselect) return { seleccionado: preselect, activo: preselect, hoyo: paraRetomar(preselect), fueraDeLaRonda: false }
+  if (preselect) return { seleccionado: preselect, activo: preselect, hoyo: paraRetomar(preselect), fueraDe: null }
   // Varios jugadores y nadie elegido: el selector.
-  return { seleccionado: null, activo: jugadores[0]?.id ?? null, hoyo: null, fueraDeLaRonda: false }
+  return { seleccionado: null, activo: jugadores[0]?.id ?? null, hoyo: null, fueraDe: null }
 }

@@ -363,4 +363,26 @@ describe('useRondaScoreData', () => {
     expect(result.current.activeJugadorId).toBeNull()
     expect(result.current.selectedPlayer).toBeNull()
   })
+  it('recarga lenta: lo que el golfista hizo mientras (otro hoyo, otro golpe) es lo que queda (Opus PR2 v6)', async () => {
+    const { result } = await abiertoEnElHoyo(7, { 1: 5 })
+    let soltar: () => void = () => {}
+    handicapsRetenidos.espera = new Promise<void>(r => { soltar = r })
+    recargar()
+    await new Promise(r => setTimeout(r, 30))
+    // Mientras la recarga espera los hándicaps: anota el 7 y pasa al 8.
+    act(() => { result.current.setScores(prev => ({ ...prev, p1: { ...prev.p1, 7: 4 } })); result.current.setCurrentHole(8) })
+    await act(async () => { soltar(); handicapsRetenidos.espera = null; await new Promise(r => setTimeout(r, 30)) })
+    expect(result.current.currentHole).toBe(8)
+    expect(result.current.scores.p1).toEqual({ 1: 5, 7: 4 })
+  })
+  it('pantalla «ya no está» y otra recarga: sigue sin anotarle a nadie, aunque quede uno con la cuenta del teléfono', async () => {
+    const { result } = await abiertoEnElHoyo(3, { 1: 5 })
+    idJugador = 'p2'
+    recargar()
+    await waitFor(() => expect(result.current.jugadorFueraDeLaRonda).toBe(true))
+    recargar()
+    await new Promise(r => setTimeout(r, 50))
+    expect(result.current.jugadorFueraDeLaRonda).toBe(true)
+    expect(result.current.activeJugadorId).toBeNull()
+  })
 })
