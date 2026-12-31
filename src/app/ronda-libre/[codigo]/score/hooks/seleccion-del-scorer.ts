@@ -11,6 +11,11 @@ export interface SeleccionDelScorer {
   activo: string | null
   /** Hoyo en pantalla; `null` = no se toca. */
   hoyo: number | null
+  /**
+   * El jugador al que se anotaba (o el del link `?jugador=`) ya no está en la ronda: el scorer no anota a nadie y lo
+   * dice. Pasarse a otro en silencio pondría golpes en la tarjeta de otro jugador (Opus PR2 v5 P1).
+   */
+  fueraDeLaRonda: boolean
 }
 
 export function seleccionDelScorer(args: {
@@ -34,14 +39,15 @@ export function seleccionDelScorer(args: {
   // Recarga con un jugador ya elegido que sigue en la ronda: se queda con él, y en su hoyo si la vuelta aún lo tiene.
   if (anterior && existe(anterior.seleccionado)) {
     const hoyo = orden.includes(anterior.hoyo) ? anterior.hoyo : paraRetomar(anterior.seleccionado)
-    return { seleccionado: anterior.seleccionado, activo: anterior.seleccionado, hoyo }
+    return { seleccionado: anterior.seleccionado, activo: anterior.seleccionado, hoyo, fueraDeLaRonda: false }
   }
+  const fuera: SeleccionDelScorer = { seleccionado: null, activo: null, hoyo: null, fueraDeLaRonda: true }
+  if (anterior?.seleccionado != null) return fuera
+  if (jugadorParam && !existe(jugadorParam)) return fuera
 
   const matched = authUserId ? jugadores.find(j => j.user_id === authUserId)?.id : undefined
-  const preselect = jugadorParam
-    ? (existe(jugadorParam) ? jugadorParam : jugadores[0]?.id)
-    : matched ?? (jugadores.length === 1 ? jugadores[0]?.id : undefined)
-  if (preselect) return { seleccionado: preselect, activo: preselect, hoyo: paraRetomar(preselect) }
-  // Varios jugadores y nadie elegido (o el elegido ya no está en la ronda): vuelve el selector.
-  return { seleccionado: null, activo: jugadores[0]?.id ?? null, hoyo: null }
+  const preselect = jugadorParam ?? matched ?? (jugadores.length === 1 ? jugadores[0]?.id : undefined)
+  if (preselect) return { seleccionado: preselect, activo: preselect, hoyo: paraRetomar(preselect), fueraDeLaRonda: false }
+  // Varios jugadores y nadie elegido: el selector.
+  return { seleccionado: null, activo: jugadores[0]?.id ?? null, hoyo: null, fueraDeLaRonda: false }
 }

@@ -56,6 +56,8 @@ export interface RondaScoreData {
   /** El neto no se pudo armar en este teléfono (sin sesión y sin la respuesta pública, `useHandicapsDelScorer`): el
    *  scorer muestra la clasificación bruta con aviso de error mientras la relee. */
   netoNoDisponible: boolean
+  /** El jugador al que se anotaba (o el del link) ya no está en la ronda: no se anota a nadie (`seleccionDelScorer`). */
+  jugadorFueraDeLaRonda: boolean
 }
 
 /**
@@ -85,6 +87,7 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
   const [adminRedirectMsg, setAdminRedirectMsg] = useState<string | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [selectedPlayer, setSelectedPlayer] = useState<string | null>(null)
+  const [jugadorFueraDeLaRonda, setJugadorFueraDeLaRonda] = useState(false)
   /** Lo que hay en pantalla una vez cargada la ronda (jugador elegido y hoyo): una recarga lo conserva. */
   const enPantallaRef = useRef<{ seleccionado: string | null; hoyo: number } | null>(null)
   useEffect(() => {
@@ -101,8 +104,10 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
       const supabase = createClient()
       // Caída del 04-oct-2026: un timeout devolvía "no existe" y el scorer mandaba
       // al jugador al dashboard. Sin servidor: pantalla de espera que reintenta sola.
+      // Con el scorer ya abierto (una recarga), sin señal se sigue anotando en pantalla y se reintenta callado: la
+      // pantalla de error sacaría al golfista de un scorer que funciona sin red (Opus PR2 v5).
       const sinConexion = () => {
-        setLoadError(MENSAJE_SCORER_SIN_CONEXION)
+        if (!enPantallaRef.current) setLoadError(MENSAJE_SCORER_SIN_CONEXION)
         setLoading(false)
         reintento = setTimeout(() => setIntento(i => i + 1), REINTENTO_CARGA_MS)
       }
@@ -160,7 +165,17 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
       for (const j of r.ronda_libre_jugadores) {
         initialScores[j.id] = { ...lsLoad(codigo, j.id), ...db[j.id], ...leerRespaldoPendiente(codigo, j.id) }
       }
-      setScores(initialScores)
+      // A quién se anota y en qué hoyo. En una recarga con el scorer abierto se queda el jugador elegido y su hoyo, y
+      // su tarjeta sale de lo que hay en pantalla: un golpe ya confirmado puede no estar en la lectura (Opus PR2 v5).
+      const anterior = enPantallaRef.current
+      const sel = seleccionDelScorer({
+        jugadores: r.ronda_libre_jugadores, hoyoInicio: r.hoyo_inicio, holes: r.holes, scores: initialScores,
+        jugadorParam, authUserId: authUser?.id ?? null, anterior,
+      })
+      const anotando = anterior ? sel.seleccionado : null
+      setScores(prev => anotando
+        ? { ...initialScores, [anotando]: { ...initialScores[anotando], ...prev[anotando] } }
+        : initialScores)
 
       const hoyos = await cargarHoyosDelScorer(supabase, r)
       setParMap(hoyos.parMap)
@@ -172,12 +187,8 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
       await cargarHandicaps(supabase, r, hoyos.finalParTotal, !!authUser)
       if (!vigente) return // se desmontó durante la carga
 
-      // A quién se anota y en qué hoyo. En una recarga con el scorer abierto, se queda el jugador elegido y su hoyo.
       setAuthUserId(authUser?.id ?? null)
-      const sel = seleccionDelScorer({
-        jugadores: r.ronda_libre_jugadores, hoyoInicio: r.hoyo_inicio, holes: r.holes, scores: initialScores,
-        jugadorParam, authUserId: authUser?.id ?? null, anterior: enPantallaRef.current,
-      })
+      setJugadorFueraDeLaRonda(sel.fueraDeLaRonda)
       setSelectedPlayer(sel.seleccionado)
       setActiveJugadorId(sel.activo)
       if (sel.hoyo != null) setCurrentHole(sel.hoyo)
@@ -185,7 +196,7 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
       setLoading(false)
       } catch (err) {
         captureError(err instanceof Error ? err : new Error(String(err)), { context: 'score_load', level: 'warning' })
-        setLoadError(MENSAJE_SCORER_SIN_CONEXION)
+        if (!enPantallaRef.current) setLoadError(MENSAJE_SCORER_SIN_CONEXION)
         setLoading(false)
         reintento = setTimeout(() => setIntento(i => i + 1), REINTENTO_CARGA_MS)
       }
@@ -221,5 +232,6 @@ export function useRondaScoreData(codigo: string, jugadorParam: string | null): 
     adminRedirectMsg,
     authUserId,
     netoNoDisponible,
+    jugadorFueraDeLaRonda,
   }
 }

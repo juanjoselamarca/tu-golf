@@ -76,7 +76,7 @@ function ScorePageContent() {
 
   const { ronda, scores, setScores, parMap, holeDataMap, playerHcp, hcpAMostrar,
           activeJugadorId, setActiveJugadorId, selectedPlayer, setSelectedPlayer,
-          currentHole, setCurrentHole, loading, loadError, adminRedirectMsg, authUserId, netoNoDisponible } = useRondaScoreData(codigo, jugadorParam)
+          currentHole, setCurrentHole, loading, loadError, adminRedirectMsg, authUserId, netoNoDisponible, jugadorFueraDeLaRonda } = useRondaScoreData(codigo, jugadorParam)
 
   // El neto no se pudo armar en este teléfono (`useHandicapsDelScorer`: sin sesión y sin la respuesta pública, que se
   // relee sola): TODO lo que se muestra se arma en bruto (`rondaVista`, regla canónica `vistaPublicaDeRondaLibre`) con
@@ -305,6 +305,7 @@ function ScorePageContent() {
   )
   if (loading) return <BrandedLoading message="Preparando scorer" variant="dark" />
   if (alTerminar.pantalla !== 'resumen') return <BrandedLoading message={alTerminar.pantalla === 'copa' ? 'Abriendo tu match en la copa' : 'Cerrando tu tarjeta'} variant="dark" />
+  if (jugadorFueraDeLaRonda) return <ScorerMessageScreen message="Este jugador ya no está en la ronda" codigo={codigo} />
   if (loadError) return <ScorerMessageScreen message={loadError} codigo={codigo} reload />
   if (!ronda || !activeJugadorId) return <ScorerMessageScreen message="No hay jugadores en esta ronda" codigo={codigo} />
 
