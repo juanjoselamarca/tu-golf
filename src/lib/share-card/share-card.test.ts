@@ -1,0 +1,87 @@
+import { describe, expect, it } from 'vitest'
+import type { FilaDeLaImagen, ImagenDelResultado } from '@/golf/share/imagen-del-resultado'
+import { GALERIA_DE_PORTADA } from '@/lib/eventos/galeria-de-portada'
+import { dibujarResultado } from './dibujar'
+import { disponer, type VarianteDeImagen } from './disposicion'
+import { ALTO, ANCHO, FOTO_MINIMA } from './estilo'
+import { fotoDeLaRonda } from './foto'
+
+const fila = (i: number, gana: boolean): FilaDeLaImagen => ({
+  posicion: String(i + 1), nombres: [`Maximiliano Fernández-Concha Errázuriz ${i}`], detalle: null, corto: `Max ${i}`, valores: ['18', '92', '74'], gana,
+})
+const mitad = (desde: number) => ({
+  rotulo: 'OUT' as const, par: 36, score: 40,
+  hoyos: Array.from({ length: 9 }, (_, i) => ({ numero: desde + i, par: 4, score: 5, marca: null })),
+})
+const imagen = (n: number, ganan = 1, conTarjeta = false): ImagenDelResultado => ({
+  club: 'Club de Golf Brisas de Santo Domingo y Rocas de Santo Domingo', fecha: '31 dic 2026', titulo: 'Resultado final', subtitulo: null,
+  columnas: ['HCP', 'Gross', 'Neto'], filas: Array.from({ length: n }, (_, i) => fila(i, i < ganan)),
+  tarjeta: conTarjeta ? [mitad(1), mitad(10)] : null,
+})
+
+/** Canvas que no dibuja: anota cada texto con su caja. */
+function canvasQueAnota() {
+  const textos: { t: string; x0: number; x1: number; y: number }[] = []
+  const e: Record<string, unknown> = {}
+  const ancho = (t: string) => t.length * 0.55 * Number(/([\d.]+)px/.exec(String(e.font ?? ''))?.[1] ?? 10)
+  const ctx = new Proxy(e, {
+    get: (_t, k) => {
+      if (k === 'measureText') return (t: string) => ({ width: ancho(t) })
+      if (k === 'fillText') return (t: string, x: number, y: number) => {
+        const w = ancho(t)
+        const x0 = e.textAlign === 'right' ? x - w : e.textAlign === 'center' ? x - w / 2 : x
+        textos.push({ t, x0, x1: x0 + w, y })
+      }
+      return k in e ? e[k as string] : () => ({ addColorStop: () => {} })
+    },
+    set: (_t, k, v) => { e[k as string] = v; return true },
+  }) as unknown as CanvasRenderingContext2D
+  return { ctx, textos }
+}
+
+const CASOS = ([1, 2, 4, 10] as const).flatMap(n => (['tarjeta', 'foto'] as const).map(v => [n, v] as [number, VarianteDeImagen]))
+
+describe('disponer', () => {
+  it.each(CASOS)('%i jugadores, %s: todo cabe y la foto no baja de su mínimo', (n, variante) => {
+    for (const ganan of [0, 1, n]) {
+      const d = disponer(imagen(n, ganan, n === 1), variante)
+      expect(d.foto.alto).toBeGreaterThanOrEqual(FOTO_MINIMA - n)
+      const ultima = d.filas[d.filas.length - 1]
+      expect(ultima.y + ultima.alto).toBeLessThanOrEqual(ALTO)
+      expect(d.filas.length + (d.franja?.filas.length ?? 0)).toBe(n)
+    }
+  })
+  it('en la versión con foto, la foto es más grande que en la de la tabla', () => {
+    for (const n of [1, 2, 4]) {
+      const i = imagen(n, 1, n === 1)
+      expect(disponer(i, 'foto').foto.alto).toBeGreaterThan(disponer(i, 'tarjeta').foto.alto)
+    }
+  })
+})
+
+describe('dibujarResultado', () => {
+  it.each(CASOS)('%i jugadores, %s: ningún texto se sale de la imagen, tampoco sin foto', (n, variante) => {
+    const { ctx, textos } = canvasQueAnota()
+    dibujarResultado(ctx, imagen(n, 1, n === 1), null, variante)
+    expect(textos.length).toBeGreaterThan(4)
+    for (const { t, x0, x1, y } of textos) {
+      expect(x0, t).toBeGreaterThanOrEqual(0)
+      expect(x1, t).toBeLessThanOrEqual(ANCHO + 1)
+      expect(y, t).toBeLessThanOrEqual(ALTO)
+    }
+  })
+  it('la tarjeta trae el número de cada hoyo y el par', () => {
+    const { ctx, textos } = canvasQueAnota()
+    dibujarResultado(ctx, imagen(1, 1, true), null, 'tarjeta')
+    const t = textos.map(x => x.t)
+    expect(t).toEqual(expect.arrayContaining(['Hoyo', 'Par', 'Score', '1', '18']))
+  })
+})
+
+describe('fotoDeLaRonda', () => {
+  it('la misma ronda sale siempre con la misma, y entre rondas van cambiando', () => {
+    expect(fotoDeLaRonda('ABC123')).toBe(fotoDeLaRonda('ABC123'))
+    const usadas = new Set(Array.from({ length: 200 }, (_, i) => fotoDeLaRonda(`R${i}X`).src))
+    expect(usadas.size).toBe(GALERIA_DE_PORTADA.length)
+  })
+})

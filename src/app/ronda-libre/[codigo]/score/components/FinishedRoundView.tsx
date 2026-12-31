@@ -7,14 +7,13 @@ import { publishRound } from '@/lib/data/rounds'
 import { strokesRecibidosEnHoyo } from '@/golf/core/scoring'
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
 import { hoyosDeLaRonda, hoyosPorNumero, etiquetaDeMitad } from '@/golf/core/hoyos-jugados'
-import { generarShareCard } from '@/lib/share-card'
+import { imagenDeMiTarjeta } from '@/lib/ronda/imagen-de-la-ronda'
+import { fechaDeLaRonda } from '@/lib/ronda/fecha-de-la-ronda'
 import { vsParEnPalabras } from '@/constants/golf'
-import type { ShareCardData } from '@/lib/share-card'
 import type { MatchResult } from '@/golf/formats/match-play'
 import { golpesDelMatchEnHoyo } from '@/golf/ronda-libre/match-de-la-ronda'
 import type { RondaLibre, Jugador, HoleData } from '@/types/ronda'
-import { ShareSheet } from '@/components/share/ShareSheet'
-import { ShareToast } from '@/components/share/ShareToast'
+import { useCompartirResultado } from '@/components/share/useCompartirResultado'
 import { buildRoundShare } from '@/golf/share/payload'
 import type { SharePayload } from '@/golf/share/types'
 import { SITE_URL, SITE_DOMAIN } from '@/lib/site-url'
@@ -49,10 +48,8 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
     onContinueScoring,
   } = props
 
-  const [shareOpen, setShareOpen] = useState(false)
-  const [shareCopied, setShareCopied] = useState(false)
+  const { compartir, hoja } = useCompartirResultado(codigo)
   const [shareLoading, setShareLoading] = useState(false)
-  const [pendingPayload, setPendingPayload] = useState<SharePayload | null>(null)
 
   const diff = finalScore.gross - finalScore.totalPar
   const diffLabel = vsParEnPalabras(diff)
@@ -101,52 +98,26 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
   const handleShareCard = async () => {
     if (!ronda || !activeJugadorId) return
     const jugador = (ronda.ronda_libre_jugadores ?? []).find(j => j.id === activeJugadorId)
-    const playerName = jugador?.nombre ?? 'Jugador'
     const vsParStr = diff === 0 ? 'Par' : diff > 0 ? `+${diff}` : String(diff)
 
     setShareLoading(true)
     try {
-      // Compartir = publicar la tarjeta. RLS `own_rounds` es el portón real. Si no
-      // se publicó (sin señal, RLS), el link abriría "Tarjeta no encontrada": se
-      // cae a la imagen, que se comparte igual sin depender de la tarjeta pública.
-      if (historicalRoundId && await publishRound(createClient(), historicalRoundId)) {
-        const tarjetaUrl = `${SITE_URL}/tarjeta/${historicalRoundId}`
-        const payload: SharePayload = isStableford
-          ? { title: `Mi ronda — ${BRAND}`, text: `Jugué ${totalStableford} pts en ${ronda.course_name}. ${BRAND} — ${SITE_DOMAIN}`, url: tarjetaUrl }
-          : buildRoundShare({ gross: finalScore.gross, vsParLabel: vsParStr, courseName: ronda.course_name, url: tarjetaUrl })
-        setPendingPayload(payload)
-        setShareOpen(true)
-        return
-      }
-
-      // Fallback: sin tarjeta publicada, generamos imagen canvas y compartimos desde SITE_URL.
-      const shareData: ShareCardData = {
-        tipo: 'ronda_libre',
-        ganador: playerName,
-        esEmpate: false,
-        scoreGross: isStableford ? totalStableford : finalScore.gross,
-        scoreDiff: isStableford ? 0 : diff,
-        courseName: ronda.course_name,
-        fecha: new Date().toLocaleDateString('es-CL', { day: 'numeric', month: 'short', year: 'numeric' }),
-        birdies: birdieCount,
-        eagles: eagleCount,
-        scoresByHole: playerScores,
-        parsByHole: parMap,
-        holesPlayed: totalHoles,
-        hoyos: hoyosJugados,
-        // Sin índice compitió solo en gross: la imagen no dice «puntos» ni «Neto» sobre sus golpes.
-        formato_juego: soloGross ? 'stroke_play' : ronda.formato_juego,
-        modo_juego: soloGross ? 'gross' : ronda.modo_juego,
-        matchResult: isMatchPlay && matchResult ? matchResult.display : undefined,
-        stablefordPoints: isStableford ? totalStableford : undefined,
-      }
-      const blob = await generarShareCard(shareData)
-      const image = { blob, filename: 'golfers-tarjeta.png' }
+      // Compartir = publicar la tarjeta. RLS `own_rounds` es el portón real. Si no se publicó (sin señal, RLS), su link
+      // abriría "Tarjeta no encontrada": va el de la ronda, que siempre abre.
+      const publicada = !!historicalRoundId && await publishRound(createClient(), historicalRoundId)
+      const url = publicada ? `${SITE_URL}/tarjeta/${historicalRoundId}` : `${SITE_URL}/ronda-libre/${codigo}`
       const payload: SharePayload = isStableford
-        ? { title: `Mi ronda — ${BRAND}`, text: `Jugué ${totalStableford} pts en ${ronda.course_name}. ${BRAND} — ${SITE_DOMAIN}`, url: SITE_URL, image }
-        : buildRoundShare({ gross: finalScore.gross, vsParLabel: vsParStr, courseName: ronda.course_name, url: SITE_URL, image })
-      setPendingPayload(payload)
-      setShareOpen(true)
+        ? { title: `Mi ronda — ${BRAND}`, text: `Jugué ${totalStableford} pts en ${ronda.course_name}. ${BRAND} — ${SITE_DOMAIN}`, url }
+        : buildRoundShare({ gross: finalScore.gross, vsParLabel: vsParStr, courseName: ronda.course_name, url })
+      await compartir({
+        payload,
+        imagen: imagenDeMiTarjeta({
+          ronda, fecha: fechaDeLaRonda(ronda.fecha), nombre: jugador?.nombre ?? 'Jugador', scores: playerScores, parMap,
+          puntos: isStableford ? totalStableford : null,
+          // Sin índice compitió solo en gross: la imagen no dice «Neto» sobre sus golpes.
+          modo: soloGross ? 'gross' : ronda.modo_juego,
+        }),
+      })
     } finally {
       setShareLoading(false)
     }
@@ -380,15 +351,7 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
         }
       `}</style>
 
-      {pendingPayload && (
-        <ShareSheet
-          open={shareOpen}
-          onClose={() => setShareOpen(false)}
-          payload={pendingPayload}
-          onCopied={() => { setShareOpen(false); setShareCopied(true) }}
-        />
-      )}
-      <ShareToast show={shareCopied} onDismiss={() => setShareCopied(false)} />
+      {hoja}
     </div>
   )
 }

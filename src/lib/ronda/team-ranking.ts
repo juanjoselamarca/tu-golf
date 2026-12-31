@@ -63,6 +63,8 @@ export interface TeamShareRow {
   nombre: string
   jugadores: string[]
   score: number
+  /** Golpes GROSS del equipo (en neto, `score` es el neto). */
+  gross: number
   /** Score primario del equipo (`scorePrimarioDeEquipo`): vs par gross o neto según el modo. */
   diff: number
   /** Vs par GROSS del equipo (en una ronda neto, el cuadro ganador lo muestra rotulado bajo el neto). */
@@ -143,6 +145,7 @@ export function rankTeams(input: RankTeamsInput): TeamShareRow[] {
     nombre: r.teamNombre,
     jugadores: integrantesDe(r.teamId),
     score: isStab ? r.totalStableford : isNeto ? r.totalNeto : r.totalGross,
+    gross: r.totalGross,
     // El mismo score primario con que la tabla de equipos da el lugar (`scorePrimarioDeEquipo`):
     // imagen, cuadro ganador y tabla comparan lo mismo.
     diff: scorePrimarioDeEquipo(r, formato, modo),

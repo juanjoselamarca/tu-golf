@@ -9,20 +9,22 @@ export interface FotoDeLaGaleria {
   descripcion: string
   /** Crédito (Pexels License: no obligatorio, se da igual). */
   autor: string
+  /** Qué parte se conserva al recortarla a lo ancho, de 0 (izquierda, arriba) a 1. */
+  encuadre: { x: number; y: number }
 }
 
 const DIR = '/eventos/galeria'
 
 export const GALERIA_DE_PORTADA: readonly FotoDeLaGaleria[] = [
-  { src: `${DIR}/01-fairway-cerros.webp`, descripcion: 'Fairway con cerros', autor: 'Ryan Lansdown' },
-  { src: `${DIR}/02-green-atardecer.webp`, descripcion: 'Green al atardecer', autor: 'Benny Hassum' },
-  { src: `${DIR}/03-bandera-roja.webp`, descripcion: 'Bandera roja en el green', autor: 'Rushay Booysen' },
-  { src: `${DIR}/06-green-pinos.webp`, descripcion: 'Green entre pinos', autor: 'Pixabay' },
-  { src: `${DIR}/07-lago-y-bunker.webp`, descripcion: 'Lago y bunker', autor: 'CK Seng' },
-  { src: `${DIR}/08-bandera-mar.webp`, descripcion: 'Bandera frente al mar', autor: 'Anthony' },
-  { src: `${DIR}/09-fairway-luz-tarde.webp`, descripcion: 'Fairway con luz de tarde', autor: 'James LaMorder' },
-  { src: `${DIR}/11-fairway-con-niebla.webp`, descripcion: 'Golfista lejano en un fairway con niebla', autor: 'Anthony' },
-  { src: `${DIR}/12-green-con-bunkers.webp`, descripcion: 'Golfistas en un green con bunkers', autor: 'Ryan Klaus' },
+  { src: `${DIR}/01-fairway-cerros.webp`, descripcion: 'Fairway con cerros', autor: 'Ryan Lansdown', encuadre: { x: 0.5, y: 0.55 } },
+  { src: `${DIR}/02-green-atardecer.webp`, descripcion: 'Green al atardecer', autor: 'Benny Hassum', encuadre: { x: 0.5, y: 0.62 } },
+  { src: `${DIR}/03-bandera-roja.webp`, descripcion: 'Bandera roja en el green', autor: 'Rushay Booysen', encuadre: { x: 0.5, y: 0.18 } },
+  { src: `${DIR}/06-green-pinos.webp`, descripcion: 'Green entre pinos', autor: 'Pixabay', encuadre: { x: 0.5, y: 0.6 } },
+  { src: `${DIR}/07-lago-y-bunker.webp`, descripcion: 'Lago y bunker', autor: 'CK Seng', encuadre: { x: 0.5, y: 0.6 } },
+  { src: `${DIR}/08-bandera-mar.webp`, descripcion: 'Bandera frente al mar', autor: 'Anthony', encuadre: { x: 0.5, y: 0.32 } },
+  { src: `${DIR}/09-fairway-luz-tarde.webp`, descripcion: 'Fairway con luz de tarde', autor: 'James LaMorder', encuadre: { x: 0.5, y: 0.6 } },
+  { src: `${DIR}/11-fairway-con-niebla.webp`, descripcion: 'Golfista lejano en un fairway con niebla', autor: 'Anthony', encuadre: { x: 0.5, y: 0.6 } },
+  { src: `${DIR}/12-green-con-bunkers.webp`, descripcion: 'Golfistas en un green con bunkers', autor: 'Ryan Klaus', encuadre: { x: 0.5, y: 0.6 } },
 ]
 
 /**

@@ -81,7 +81,7 @@ Al iniciar cada sesión, agente principal revisa este archivo. Si hay items >60 
 | 3 | `src/lib/ronda/` | `src/golf/ronda/` | ⏳ Pendiente | — | — |
 | 4 | `src/lib/mi-golf/` | `src/golf/mi-golf/` o `src/golf/stats/` | ⏳ Pendiente | — | — |
 | 5 | `src/lib/cpi.ts` | `src/golf/stats/cpi.ts` | ⏳ Pendiente | — | — |
-| 6 | `src/lib/share-card.ts` | `src/golf/share/share-card.ts` | ⏳ Pendiente | — | — |
+| 6 | `src/lib/share-card.ts` | `src/golf/share/imagen-del-resultado.ts` (datos) + `src/lib/share-card/` (dibujo) | ✅ Reemplazado | 2026-12-31 | #1294 |
 | 7 | `src/lib/gwi.ts` | `src/golf/stats/gwi.ts` | ⏳ Pendiente | — | — |
 | 8 | `src/lib/course-matching.ts` | `src/golf/courses/matching.ts` | ⏳ Pendiente | — | — |
 | 9 | `src/lib/courses.ts` | `src/golf/courses/api.ts` | ⏳ Pendiente | — | — |

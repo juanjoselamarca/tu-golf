@@ -2,7 +2,7 @@
  * Descarga un Blob como archivo. NUNCA lanza.
  *
  * Fuente única del patrón "objectURL + <a download> + click" (antes duplicado
- * inline en share-card.ts). Lo usa la cascada de compartir como último recurso
+ * inline en la imagen de compartir). Lo usa la cascada de compartir como último recurso
  * en desktop sin Web Share API: bajar el PNG de la tarjeta para que el usuario
  * igual se lleve la imagen (decisión de producto 2026-07).
  *

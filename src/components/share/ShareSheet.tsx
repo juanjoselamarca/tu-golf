@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Portal, Z_OVERLAY, Z_OVERLAY_BACKDROP } from '@/components/ui/Portal'
 import { Share2, MessageCircle, LinkIcon, MoreVertical, X } from '@/components/icons'
@@ -15,6 +15,10 @@ interface ShareSheetProps {
   payload: SharePayload
   /** Notifica una copia exitosa (el caller muestra el toast "Copiado" y cierra). */
   onCopied?: () => void
+  /** Reemplaza la vista previa de `payload.image` (el resultado de una ronda deja elegir entre dos imágenes). */
+  vitrina?: ReactNode
+  /** La imagen aún se está generando: el botón principal espera, el link ya se puede mandar. */
+  preparando?: boolean
 }
 
 /**
@@ -33,7 +37,7 @@ interface ShareSheetProps {
  *
  * Patrón modal tomado de `TournamentBottomSheet` (backdrop, escape, foco).
  */
-export function ShareSheet({ open, onClose, payload, onCopied }: ShareSheetProps) {
+export function ShareSheet({ open, onClose, payload, onCopied, vitrina, preparando = false }: ShareSheetProps) {
   const { share, whatsapp, copyLink, native, isSharing } = useShare()
   const [imageUrl, setImageUrl] = useState<string | null>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
@@ -111,7 +115,7 @@ export function ShareSheet({ open, onClose, payload, onCopied }: ShareSheetProps
         aria-modal="true"
         aria-label="Compartir"
         tabIndex={-1}
-        className="fixed inset-x-0 bottom-0 mx-auto w-full max-w-md
+        className="fixed inset-x-0 bottom-0 mx-auto max-h-[100dvh] w-full max-w-md overflow-y-auto
                    rounded-t-[26px] px-5 pb-sheet-safe pt-3.5 outline-none
                    animate-[slideUp_260ms_ease-out]"
         style={{
@@ -149,7 +153,7 @@ export function ShareSheet({ open, onClose, payload, onCopied }: ShareSheetProps
         </h2>
 
         {/* Vitrina: la tarjeta PNG como héroe con marco hairline dorado */}
-        {imageUrl && (
+        {vitrina ?? (imageUrl && (
           <div
             className="mx-auto mb-5 w-full max-w-[260px] overflow-hidden rounded-2xl"
             style={{
@@ -160,20 +164,20 @@ export function ShareSheet({ open, onClose, payload, onCopied }: ShareSheetProps
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={imageUrl} alt="Vista previa de la tarjeta para compartir" className="block w-full" />
           </div>
-        )}
+        ))}
 
         {/* Stack de acciones (jerarquía DESIGN.md §5) */}
         <div className="space-y-2.5">
           <Button
             variant="commit"
             fullWidth
-            loading={isSharing}
+            loading={isSharing || preparando}
             leftIcon={<Share2 className="h-5 w-5" />}
             onClick={() => void handlePrimaryShare()}
           >
             {/* "Compartir imagen" solo cuando hay imagen; si no, es un share de
                 link (modelo Strava) y "imagen" sería copy engañoso. */}
-            {payload.image ? 'Compartir imagen' : 'Compartir'}
+            {payload.image || preparando ? 'Compartir imagen' : 'Compartir'}
           </Button>
 
           <Button

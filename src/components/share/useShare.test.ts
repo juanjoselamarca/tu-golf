@@ -59,7 +59,7 @@ describe('runShareCascade', () => {
     const res = await runShareCascade(makeImage())
 
     expect(canShare).toHaveBeenCalledWith(expect.objectContaining({ files: expect.any(Array) }))
-    expect(share).toHaveBeenCalledWith(expect.objectContaining({ files: expect.any(Array), text: basePayload.text }))
+    expect(share).toHaveBeenCalledWith(expect.objectContaining({ files: expect.any(Array), text: `${basePayload.text} ${basePayload.url}` }))
     expect(res).toEqual({ ok: true, method: 'files' })
   })
 

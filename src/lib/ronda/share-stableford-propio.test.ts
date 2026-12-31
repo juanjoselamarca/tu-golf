@@ -16,16 +16,16 @@ describe('buildShareText · Stableford con la tabla de la tarjeta', () => {
   const par = { 1: 4, 2: 4 }
   const si = { 1: 1, 2: 2 }
   const texto = (r: RondaLibre) => buildShareText({
-    ronda: r, equipos: [], parMap: par, siMap: si, courseHcpMap: {}, isFinished: false,
+    ronda: r, equipos: [], parMap: par, siMap: si, courseHcpMap: {}, isFinished: true,
     leaderboard: buildLeaderboard({
       jugadores: r.ronda_libre_jugadores, holes: r.holes, hoyoInicio: r.hoyo_inicio, parMap: par, siMap: si, courseHcpMap: {},
       modoJuego: r.modo_juego, formatoJuego: r.formato_juego, tablaStableford: tablaStablefordDeLaRonda(r),
     }),
   })
   it('con la tabla propia cuenta sus puntos (2 pares = 6)', () => {
-    expect(texto(ronda(PROPIA))).toBe('Jugador 1 lleva 6 pts en C.G. Los Leones — Síguela en vivo')
+    expect(texto(ronda(PROPIA))).toBe('Jugador 1 hizo 6 pts en C.G. Los Leones — Mira la tarjeta')
   })
   it('sin tabla (ronda libre suelta o base sin la columna): la oficial (2 pares = 4)', () => {
-    expect(texto(ronda())).toBe('Jugador 1 lleva 4 pts en C.G. Los Leones — Síguela en vivo')
+    expect(texto(ronda())).toBe('Jugador 1 hizo 4 pts en C.G. Los Leones — Mira la tarjeta')
   })
 })

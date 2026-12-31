@@ -7,9 +7,7 @@ import type { EstadoDelJuego } from '../../hooks/useJuegoDeLaTimba'
 import { SkinsEnVivo } from './SkinsEnVivo'
 
 const compartido: unknown[] = []
-vi.mock('@/components/share/useShare', () => ({
-  useShare: () => ({ share: async (p: unknown) => { compartido.push(p); return { method: 'native', ok: true } }, isSharing: false }),
-}))
+const COMPARTIR = { fecha: '28 dic 2026', hcpAMostrar: () => null, onCompartir: async (p: unknown) => { compartido.push(p) } }
 
 const IDS = ['a', 'b', 'c']
 const JUGADORES = [
@@ -34,7 +32,7 @@ function juego(scores: Record<string, Record<number, number>>, c: Partial<Config
 }
 
 const vista = (j: EstadoDelJuego<VistaDelSkinsEnElScorer>, finalizada = false) => render(
-  <SkinsEnVivo juego={j} onReintentar={() => {}} jugadores={JUGADORES} hoyoInicio={1} holes={3} finalizada={finalizada} cancha="Los Leones" url="https://x/ronda-libre/S1" />,
+  <SkinsEnVivo {...COMPARTIR} juego={j} onReintentar={() => {}} jugadores={JUGADORES} hoyoInicio={1} holes={3} finalizada={finalizada} cancha="Los Leones" url="https://x/ronda-libre/S1" />,
 )
 
 describe('SkinsEnVivo', () => {
@@ -68,6 +66,10 @@ describe('SkinsEnVivo', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Compartir al grupo' }))
     await Promise.resolve()
     expect(JSON.stringify(compartido.at(-1))).toContain('Liquidación (skin a $1.000)')
+    // La imagen lleva los skins y nada de plata (Juanjo, 31-dic-2026).
+    const { imagen } = compartido.at(-1) as { imagen: { columnas: string[] } }
+    expect(imagen.columnas).toEqual(['Skins'])
+    expect(JSON.stringify(imagen)).not.toContain('$')
   })
 
   it('cerrada sin pozo: solo skins, sin liquidación', () => {
@@ -98,7 +100,7 @@ describe('SkinsEnVivo', () => {
 
   it('sin señal: error con Reintentar', () => {
     const reintentar = vi.fn()
-    render(<SkinsEnVivo juego={{ estado: 'error' }} onReintentar={reintentar} jugadores={JUGADORES} hoyoInicio={1} holes={3} finalizada={false} cancha="" url="" />)
+    render(<SkinsEnVivo {...COMPARTIR} juego={{ estado: 'error' }} onReintentar={reintentar} jugadores={JUGADORES} hoyoInicio={1} holes={3} finalizada={false} cancha="" url="" />)
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
     expect(reintentar).toHaveBeenCalled()
   })

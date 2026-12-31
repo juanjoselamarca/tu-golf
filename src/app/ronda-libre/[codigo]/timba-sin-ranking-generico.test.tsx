@@ -5,7 +5,8 @@ import { describe, it, expect } from 'vitest'
 import { render, renderHook, screen } from '@testing-library/react'
 import { buildLeaderboard } from '@/lib/ronda/leaderboard'
 import { rankTeams } from '@/lib/ronda/team-ranking'
-import { buildLeaderboardShareData, buildShareText } from '@/lib/ronda/share'
+import { imagenIndividual } from '@/lib/ronda/imagen-de-la-ronda'
+import { buildShareText } from '@/lib/ronda/share'
 import { crearHcpAMostrar } from '@/lib/data/ronda-libre-live-api'
 import { SCORER_THEME } from '@/components/ronda/scorer-theme'
 import type { FormatoJuego, HoleData, Jugador, RondaLibre } from '@/types/ronda'
@@ -52,20 +53,17 @@ describe('Timba libre — sin ranking ni neto genérico', () => {
   })
 
   it('buildShareText: no nombra un líder por golpes ni por neto', () => {
-    const texto = buildShareText({ ronda, leaderboard: [], equipos: [], parMap, siMap, courseHcpMap: {}, isFinished: false })
+    const texto = buildShareText({ ronda, leaderboard: [], equipos: [], parMap, siMap, courseHcpMap: {}, isFinished: true })
     expect(texto).not.toMatch(/Juan|Pedro|Diego/)
     expect(texto).toContain('Timba libre')
     expect(texto).toContain('Los Leones')
   })
 
-  it('buildLeaderboardShareData: la imagen no lleva jugadores ordenados', () => {
+  it('imagenIndividual: no hay imagen con jugadores ordenados por golpes', () => {
     const lbFalso = buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL,
       jugadores: jugadores as never, holes: 18, hoyoInicio: 1, parMap, siMap, courseHcpMap: {}, modoJuego: 'gross', formatoJuego: 'stroke_play',
     })
-    const data = buildLeaderboardShareData({
-      ronda, leaderboard: lbFalso, equipos: [], parMap, siMap, courseHcpMap: {}, fechaDisplay: '16 nov', codigo: 'TIMBA1', isFinished: false,
-    })
-    expect(data.players).toEqual([])
+    expect(imagenIndividual({ ronda, fecha: '28 nov', hcpAMostrar, leaderboard: lbFalso, parMap })).toBeNull()
   })
 
   it('IndividualLeaderboard: no dibuja nada en una Timba (la página muestra TimbaEnVivo)', () => {
@@ -170,16 +168,13 @@ describe('Skins — sin ranking ni neto genérico', () => {
   })
 
   it('compartir: ni líder en el texto ni jugadores ordenados en la imagen', () => {
-    const texto = buildShareText({ ronda: rondaSkins, leaderboard: [], equipos: [], parMap, siMap, courseHcpMap: {}, isFinished: false })
+    const texto = buildShareText({ ronda: rondaSkins, leaderboard: [], equipos: [], parMap, siMap, courseHcpMap: {}, isFinished: true })
     expect(texto).not.toMatch(/Juan|Pedro|Diego/)
     expect(texto).toContain('Skins en Los Leones')
     const lbFalso = buildLeaderboard({ tablaStableford: TABLA_STABLEFORD_OFICIAL,
       jugadores: jugadores as never, holes: 18, hoyoInicio: 1, parMap, siMap, courseHcpMap: {}, modoJuego: 'gross', formatoJuego: 'stroke_play',
     })
-    const data = buildLeaderboardShareData({
-      ronda: rondaSkins, leaderboard: lbFalso, equipos: [], parMap, siMap, courseHcpMap: {}, fechaDisplay: '28 nov', codigo: 'SKINS1', isFinished: true,
-    })
-    expect(data.players).toEqual([])
+    expect(imagenIndividual({ ronda: rondaSkins, fecha: '28 nov', hcpAMostrar, leaderboard: lbFalso, parMap })).toBeNull()
   })
 
   it('IndividualLeaderboard y TeamLeaderboards no dibujan nada; sin GWI', () => {

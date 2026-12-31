@@ -6,8 +6,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { buildLeaderboard, posicionesDelLeaderboard } from '@/lib/ronda/leaderboard'
-import { buildLeaderboardShareData, buildShareText } from '@/lib/ronda/share'
-import { rotuloDeFila, tarjetaIndividual } from '@/lib/share-card'
+import { imagenIndividual } from '@/lib/ronda/imagen-de-la-ronda'
+import { buildShareText } from '@/lib/ronda/share'
 import { crearHcpAMostrar, idsSinIndice, SIN_INDICE } from '@/lib/data/ronda-libre-live-api'
 import { TABLA_STABLEFORD_OFICIAL } from '@/golf/core/stableford-score'
 import { SCORER_THEME } from '@/components/ronda/scorer-theme'
@@ -136,27 +136,21 @@ describe('tarjeta desplegada', () => {
 })
 
 describe('compartir', () => {
-  const datos = (e: ReturnType<typeof escena>) => buildLeaderboardShareData({
-    ronda: e.ronda, leaderboard: e.leaderboard, equipos: [], parMap, siMap, courseHcpMap: e.courseHcpMap,
-    fechaDisplay: '28 dic', codigo: 'ABC123', isFinished: true,
-  })
-  const imagen = (e: ReturnType<typeof escena>) => datos(e).players.map(p => `${p.posicion} ${p.nombre}${p.sinIndice ? ` gross ${p.vsPar}` : ''}`)
+  const imagen = (e: ReturnType<typeof escena>) => imagenIndividual({
+    ronda: e.ronda, fecha: '28 dic', hcpAMostrar: e.hcpAMostrar, leaderboard: e.leaderboard, parMap,
+  })!
+  const puestos = (e: ReturnType<typeof escena>) => imagen(e).filas.map(f => `${f.posicion} ${f.nombres[0]}`)
 
-  it.each(['stroke_play', 'stableford'] as const)('imagen %s neta: el sin índice va al final, sin puesto y con su gross', formato => {
-    expect(imagen(escena('neto', formato, null))).toEqual(['1 Ana Vial', '2 Beto Ruiz', 'null Carla Soto gross 0'])
-  })
-  it('imagen neta por golpes: cada total dice si es neto o gross; por puntos, solo el gross se rotula', () => {
-    const rotulos = (formato: FormatoJuego) => {
-      const d = datos(escena('neto', formato, null))
-      const t = tarjetaIndividual(d, d.players[0])
-      return t.ranking!.map(f => rotuloDeFila(f, t.scoreEsNeto))
-    }
-    expect(rotulos('stroke_play')).toEqual([' neto', ' neto', ' gross'])
-    expect(rotulos('stableford')).toEqual(['', '', ' gross'])
+  it.each(['stroke_play', 'stableford'] as const)('imagen %s neta: el sin índice va al final, sin puesto; su gross se ve y no hay neto', formato => {
+    const e = escena('neto', formato, null)
+    expect(puestos(e)).toEqual(['1 Ana Vial', '2 Beto Ruiz', 'null Carla Soto'])
+    const { columnas, filas } = imagen(e)
+    expect(columnas).toEqual(['HCP', 'Gross', formato === 'stableford' ? 'Puntos' : 'Neto'])
+    expect(filas[2]).toMatchObject({ gana: false, valores: ['—', expect.stringMatching(/^\d+$/), '—'] })
   })
   it('imagen: con índice 0 compite; en gross, también', () => {
-    expect(imagen(escena('neto', 'stroke_play', 0))).toContain('T1 Carla Soto')
-    expect(imagen(escena('gross', 'stroke_play', null))[0]).toBe('1 Carla Soto')
+    expect(puestos(escena('neto', 'stroke_play', 0))).toContain('T1 Carla Soto')
+    expect(puestos(escena('gross', 'stroke_play', null))[0]).toBe('1 Carla Soto')
   })
   it('texto: en neto no lidera; en gross sí', () => {
     const t = (e: ReturnType<typeof escena>) => buildShareText({ ...e, equipos: [], parMap, siMap, isFinished: true })

@@ -43,6 +43,11 @@ export function tournamentText(p: {
   return `${p.playerName} quedó #${pos} en ${p.tournamentName}. Score: ${p.gross}. ${SIGNATURE}`
 }
 
+/** El link de una ronda en juego: sin scores, que quedarían viejos en el chat a los cinco minutos. */
+export function followRoundText(courseName: string): string {
+  return `Ronda en vivo en ${courseName}. Síguela hoyo a hoyo:`
+}
+
 /** Seguir una ronda/torneo en vivo. */
 export function liveText(): string {
   return `Sigue mi ronda en vivo en ${BRAND}`
