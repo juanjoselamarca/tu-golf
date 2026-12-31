@@ -47,6 +47,8 @@ export function useCourseSelector({ onSelect, initialValue, elegirClub }: {
   const [recents, setRecents] = useCanchasGuardadas(RECENTS_KEY)
   const [expandedClubKey, setExpandedClubKey] = useState<string | null>(null)
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  /** Lo último que se escribió: la respuesta de una búsqueda anterior que llega tarde no pisa a la vigente. */
+  const vigenteRef = useRef('')
 
   // Load all fedegolf courses on mount (parents + children for loop info)
   useEffect(() => {
@@ -70,13 +72,17 @@ export function useCourseSelector({ onSelect, initialValue, elegirClub }: {
       setSearchResults([])
       return
     }
-    setSearchLoading(true)
-    setSearchResults(await buscarCanchasDelCatalogo(query))
+    const encontradas = await buscarCanchasDelCatalogo(query)
+    if (vigenteRef.current !== query) return
+    setSearchResults(encontradas)
     setSearchLoading(false)
   }, [])
 
   const onSearchInput = (value: string) => {
     setSearchQuery(value)
+    vigenteRef.current = value
+    // Desde la primera letra, no desde que parte la búsqueda: en esa espera se leía «No se encontraron canchas».
+    setSearchLoading(value.length >= 2)
     if (debounceRef.current) clearTimeout(debounceRef.current)
     debounceRef.current = setTimeout(() => handleSearch(value), 300)
   }

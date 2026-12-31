@@ -9,9 +9,10 @@ const fila = (id: string, nombre: string): CourseRow => ({
 const ROCAS = 'C.G. Rocas De Santo Domingo'
 const CATALOGO: CourseRow[] = [fila('antigua', `${ROCAS} - Antigua (VARONES)`), fila('ab', `${ROCAS} - Azul - Blanca (VARONES)`), fila('ba', `${ROCAS} - Blanca - Azul (VARONES)`)]
 
+const buscar = vi.hoisted(() => vi.fn<(q: string) => Promise<unknown[]>>(async () => []))
 vi.mock('@/lib/data/catalogo-de-canchas', () => ({
   fetchCatalogoFedegolf: async () => CATALOGO,
-  buscarCanchasDelCatalogo: async () => [],
+  buscarCanchasDelCatalogo: (q: string) => buscar(q),
 }))
 vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
 
@@ -58,5 +59,28 @@ describe('useCourseSelector — atajo de club del paso «Cancha»', () => {
     const { result, rocas } = await conRocas()
     act(() => result.current.doSelect(rocas.courses[0], 'M'))
     expect(JSON.parse(localStorage.getItem(RECIENTES) ?? '[]')).toHaveLength(1)
+  })
+})
+
+describe('useCourseSelector — buscar', () => {
+  it('mientras la búsqueda no responde no dice que no hay canchas', async () => {
+    buscar.mockResolvedValueOnce([])
+    const { result } = await conRocas()
+    act(() => result.current.onSearchInput('leones'))
+    expect(result.current.searchLoading).toBe(true)
+    expect(result.current.noSearchMatch).toBe(false)
+    await waitFor(() => expect(result.current.noSearchMatch).toBe(true))
+  })
+
+  it('la respuesta tardía de una búsqueda anterior no pisa a la vigente', async () => {
+    let soltar: (v: unknown[]) => void = () => {}
+    buscar.mockImplementationOnce(() => new Promise(r => { soltar = r })).mockResolvedValueOnce([CATALOGO[0]])
+    const { result } = await conRocas()
+    act(() => result.current.onSearchInput('le'))
+    await waitFor(() => expect(buscar).toHaveBeenCalledWith('le'))
+    act(() => result.current.onSearchInput('rocas'))
+    await waitFor(() => expect(result.current.searchClubGroups).toHaveLength(1))
+    await act(async () => { soltar([]) })
+    expect(result.current.searchClubGroups).toHaveLength(1)
   })
 })

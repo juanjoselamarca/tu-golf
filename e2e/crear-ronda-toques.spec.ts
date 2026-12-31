@@ -130,3 +130,59 @@ test('D. vuelve con la cancha recordada: abre con su última ronda, no solo con 
   await expect(page.getByRole('button', { name: /^Neto/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('button', { name: /^9 hoyos/ })).toHaveAttribute('aria-pressed', 'true')
 })
+
+// Reporte de Juanjo del 30-dic (fotos en un celular de 360 px): el juego se leía «Scrambl / e» y, al cambiar la cancha,
+// el teclado tapaba todos los resultados.
+for (const ancho of [360, 320]) {
+  test(`E. a ${ancho} px ningún juego se parte y el buscador deja ver resultados sobre el teclado`, async ({ page }) => {
+    await page.setViewportSize({ width: ancho, height: 696 })
+    await page.goto('/ronda-libre/nueva')
+    await expect(page.getByTestId('nueva-ronda-club')).toBeVisible({ timeout: 30_000 })
+    const juego = page.getByRole('group', { name: 'Juego' }).first()
+    await expect(juego).toBeVisible()
+    // Con «Más» abierto están los ocho juegos, también los que van de a tres.
+    await juego.getByRole('button', { name: /^Más/ }).click()
+    await expect(page.getByRole('button', { name: /^Stableford/ })).toBeVisible()
+    // Una palabra partida ocupa dos rectángulos: cada palabra de cada opción tiene que medir uno solo.
+    const partidas = await page.evaluate(() => [...document.querySelectorAll('[role="group"] button span')].flatMap((el) => {
+      const nodo = [...el.childNodes].find((n) => n.nodeType === Node.TEXT_NODE)
+      if (!nodo?.textContent) return []
+      return [...nodo.textContent.matchAll(/\S+/g)].flatMap((m) => {
+        const r = document.createRange()
+        r.setStart(nodo, m.index); r.setEnd(nodo, m.index + m[0].length)
+        return r.getClientRects().length > 1 ? [m[0]] : []
+      })
+    }))
+    expect(partidas).toEqual([])
+    // Ni se sale del borde de su fila (el margen de la página lo escondería del chequeo de scroll).
+    const salidas = await page.evaluate(() => [...document.querySelectorAll('[role="group"]')].flatMap((g) =>
+      [...g.querySelectorAll('button')]
+        .filter((b) => b.getBoundingClientRect().right > g.getBoundingClientRect().right + 1).map((b) => b.textContent)))
+    expect(salidas).toEqual([])
+    // Los de «Más» van de a tres por línea.
+    const altos = await Promise.all(['Stableford', 'Best Ball', 'Foursome'].map(async (n) =>
+      (await page.getByRole('button', { name: new RegExp(`^${n}`) }).boundingBox())?.y))
+    expect(new Set(altos).size).toBe(1)
+    // Y los «Próximamente» de la última línea no se estiran (a 320 px esa palabra pide unos píxeles más que el tercio).
+    const anchoDe = async (n: RegExp) => (await page.getByRole('button', { name: n }).boundingBox())?.width ?? 0
+    expect(Math.abs(await anchoDe(/^Timba libre/) - await anchoDe(/^Stableford/))).toBeLessThanOrEqual(ancho === 360 ? 1 : 10)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(ancho)
+    await juego.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+    await capturar(page, `ronda-juegos-${ancho}`)
+
+    await page.getByRole('button', { name: /^Cambiar la cancha/ }).click()
+    const buscador = page.getByLabel('Buscar cancha')
+    await expect(buscador).toBeFocused()
+    await page.waitForTimeout(600)
+    await capturar(page, `ronda-cambiar-${ancho}`)
+    await buscador.fill('leones')
+    // El teclado del celular del reporte parte a 386 px de la parte de arriba de la página.
+    // Menos 44 px de la barra de sugerencias que algunos teclados agregan encima.
+    const TECLADO = 386 - 44
+    await expect(async () => {
+      const caja = await page.getByText('Resultados').locator('..').getByText('C.G. Los Leones').first().boundingBox()
+      expect(caja && caja.y + caja.height).toBeLessThan(TECLADO)
+    }).toPass({ timeout: 20_000 })
+    await capturar(page, `ronda-buscar-${ancho}`)
+  })
+}
