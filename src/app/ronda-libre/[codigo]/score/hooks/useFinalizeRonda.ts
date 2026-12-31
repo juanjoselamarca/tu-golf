@@ -565,6 +565,10 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
       }
     }
 
+    // El resultado del match que se muestra y se comparte sale de estas tarjetas: el scorer individual no refresca la del
+    // rival, y con dos celulares quedaba un marcador viejo (o ninguno) aunque el match hubiera terminado.
+    mezclarTarjetasFrescas(yaFinalizada ? fresca.jugadores : freshRonda.jugadores, activeJugadorId)
+
     // Modal final: la misma tarjeta que quedó en el historial (relleno del último
     // hoyo en par y hoyos de match play estimados incluidos).
     let finalTotalPar = 0

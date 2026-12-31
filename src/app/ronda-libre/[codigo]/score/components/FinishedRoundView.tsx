@@ -17,7 +17,7 @@ import { useCompartirResultado } from '@/components/share/useCompartirResultado'
 import { buildRoundShare } from '@/golf/share/payload'
 import type { SharePayload } from '@/golf/share/types'
 import { SITE_URL, SITE_DOMAIN } from '@/lib/site-url'
-import { BRAND, followRoundText } from '@/golf/share/copy'
+import { BRAND, LIVE_ROUND_TITLE, followRoundText } from '@/golf/share/copy'
 import { textoDelMatch } from '@/lib/ronda/share'
 import type { HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
 import type { ResultadoFinal } from '../hooks/useFinalizeRonda'
@@ -104,21 +104,23 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
   const etiquetaPrimera = etiquetaDeMitad(holeNums.slice(0, 9))
 
   // En match play el resultado es el del match, no los golpes de quien anotó (que además lleva hoyos estimados).
-  const compartirMatch = (match: MatchResult) => {
+  const compartirMatch = (match: MatchResult | null) => {
     const url = `${SITE_URL}/ronda-libre/${codigo}`
     // Sin definir y con la ronda abierta el marcador todavía cambia: va solo el link en vivo.
-    if (!match.isFinished && !rondaCerrada) {
-      return compartir({ payload: { title: `${BRAND} — Ronda en vivo`, text: followRoundText(ronda.course_name), url }, imagen: null })
+    if (!match?.isFinished && !rondaCerrada) {
+      return compartir({ payload: { title: LIVE_ROUND_TITLE, text: followRoundText(ronda.course_name), url }, imagen: null })
     }
     return compartir({
       payload: { title: `${ronda.course_name} — ${BRAND}`, text: textoDelMatch(ronda, match), url },
-      imagen: imagenDelMatch({ ronda, fecha: fechaDeLaRonda(ronda.fecha), hcpAMostrar, jugadores: ronda.ronda_libre_jugadores, match }),
+      imagen: match && match.holesPlayed > 0
+        ? imagenDelMatch({ ronda, fecha: fechaDeLaRonda(ronda.fecha), hcpAMostrar, jugadores: ronda.ronda_libre_jugadores ?? [], match })
+        : null,
     })
   }
 
   const handleShareCard = async () => {
     if (!ronda || !activeJugadorId) return
-    if (matchResult && matchResult.holesPlayed > 0) return compartirMatch(matchResult)
+    if (isMatchPlay) return compartirMatch(matchResult)
     const jugador = (ronda.ronda_libre_jugadores ?? []).find(j => j.id === activeJugadorId)
     const vsParStr = diff === 0 ? 'Par' : diff > 0 ? `+${diff}` : String(diff)
 

@@ -67,6 +67,7 @@ import { useOfreceAnotarMiEquipo } from './hooks/useOfreceAnotarMiEquipo'
 import { conPuntosPropios, tablaStablefordDeLaRonda } from '@/golf/formats/tabla-stableford'
 import { AYUDA_CREADOR_FALTA_QUE_TERMINEN, textoFaltaQueTerminen } from '@/components/ronda/finalizar-copy'
 import InvitacionACrear from '@/components/ronda/InvitacionACrear'
+import { LIVE_ROUND_TITLE } from '@/golf/share/copy'
 
 function RondaLibrePageContent() {
   const params = useParams()
@@ -227,7 +228,7 @@ function RondaLibrePageContent() {
     if (await copyToClipboard(shareUrl)) { setCopied(true); setTimeout(() => setCopied(false), 2000) }
   }
   // En juego se manda solo el link (los scores de una imagen quedan viejos); terminada, además la imagen.
-  const compartirEnVivo = () => compartir({ payload: { title: 'Golfers+ — Ronda en vivo', text: shareText, url: shareUrl }, imagen: null })
+  const compartirEnVivo = () => compartir({ payload: { title: LIVE_ROUND_TITLE, text: shareText, url: shareUrl }, imagen: null })
   const compartirResultado = () => {
     // `?finished=true` (cerré mi tarjeta) muestra el cuadro final aunque los demás sigan jugando: todavía no hay resultado.
     if (isEnCurso) return compartirEnVivo()

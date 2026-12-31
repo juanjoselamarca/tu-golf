@@ -348,6 +348,17 @@ describe('useFinalizeRonda — match play decidido antes del último hoyo', () =
     expect(result.current.finalScore).toMatchObject({ gross: 10, golpes: { 1: 3, 2: 3, 3: 4 } })
   })
 
+  it.each(['en_curso', 'finalizada'])('dos celulares (%s): la pantalla final toma la tarjeta del rival de la base, no la vieja del teléfono', async (estado) => {
+    fetchRondaParaCierre.mockResolvedValue({ estado, jugadores: [{ id: 'p1', scores: { 1: 3, 2: 3 } }, { id: 'p2', scores: { 1: 4, 2: 4 } }] })
+    const o = { ...opts(), scores: { p1: { 1: 3, 2: 3 }, p2: {} } }
+    let tarjetas: Record<string, Record<number, number>> = o.scores
+    o.setScores = vi.fn((f: unknown) => { tarjetas = (f as (p: typeof tarjetas) => typeof tarjetas)(tarjetas) })
+    const result = await finalizar(o)
+    expect(result.current.roundDone).toBe(true)
+    expect(tarjetas.p2).toEqual({ 1: 4, 2: 4 })
+    expect(tarjetas.p1).toMatchObject({ 1: 3, 2: 3 })
+  })
+
   it('no inventa par en el hoyo que el match no jugó', async () => {
     const o = opts()
     await finalizar(o)
@@ -406,8 +417,9 @@ describe('useFinalizeRonda — match play decidido antes del último hoyo', () =
     expect(input.scoresPorJugador.p2).toEqual({ 1: 4, 2: 4 })
     expect(finalizarRondaLibre).not.toHaveBeenCalled()
     // El par que rellenó la primera pasada no queda en el teléfono.
-    const ultimo = o.setScores.mock.calls.at(-1)![0] as (prev: Record<string, unknown>) => Record<string, unknown>
-    expect(ultimo({}).p1).toEqual({ 1: 3, 2: 3 })
+    type Tarjetas = Record<string, unknown>
+    const enPantalla = o.setScores.mock.calls.reduce<Tarjetas>((prev, [f]) => (f as (p: Tarjetas) => Tarjetas)(prev), o.scores)
+    expect(enPantalla).toEqual({ p1: { 1: 3, 2: 3 }, p2: { 1: 4, 2: 4 } })
   })
 
   it('la base sigue mostrando la ronda abierta tras el P0002: relee UNA sola vez, avisa y no cierra', async () => {

@@ -3,6 +3,7 @@
 import type { TeamShareRow } from '@/lib/ronda/team-ranking'
 import { buildMatchResult } from '@/lib/ronda/match'
 import type { MatchResult } from '@/golf/formats/match-play'
+import { parDelMatch } from '@/golf/ronda-libre/formato-tarjeta-de-grupo'
 import { isTeamFormat } from '@/golf/formats'
 import type { RondaLibre } from '@/types/ronda'
 import { golpesDeLaTarjeta, posicionesDelLeaderboard, type LeaderboardEntry } from '@/lib/ronda/leaderboard'
@@ -18,10 +19,13 @@ import { followRoundText } from '@/golf/share/copy'
 const LLAMADO = 'Mira la tarjeta'
 
 /** El resultado del match en una línea: el mismo en la página de la ronda y en la pantalla final del scorer. */
-export function textoDelMatch(ronda: RondaLibre, mr: MatchResult): string {
+export function textoDelMatch(ronda: RondaLibre, mr: MatchResult | null): string {
   const cancha = ronda.course_name
-  if (!mr.isFinished || !mr.winner) return `Match Play: ${mr.display} en ${cancha} — ${LLAMADO}`
-  const ganador = ronda.ronda_libre_jugadores[mr.winner === 'a' ? 0 : 1].nombre
+  // Sin marcador calculable no se inventa uno: la tarjeta está en el link.
+  if (!mr || mr.holesPlayed === 0) return `Match Play en ${cancha} — ${LLAMADO}`
+  const par = parDelMatch(ronda.ronda_libre_jugadores)
+  if (!par || !mr.isFinished || !mr.winner) return `Match Play: ${mr.display} en ${cancha} — ${LLAMADO}`
+  const ganador = par[mr.winner === 'a' ? 0 : 1].nombre
   return `${ganador} ganó ${mr.display} en ${cancha} — ${etiquetaDeModalidad(ronda.modo_juego, ronda.formato_juego)}`
 }
 

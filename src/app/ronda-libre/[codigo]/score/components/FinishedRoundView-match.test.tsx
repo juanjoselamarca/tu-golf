@@ -85,6 +85,14 @@ describe('FinishedRoundView — match play neto', () => {
     compartir([1, 2], true)
     await waitFor(() => expect(generarImagen).toHaveBeenCalled())
     expect(generarImagen.mock.calls[0][0].titulo).toBe('Sin definir')
+    cleanup()
+    // Sin marcador (el rival sin hoyos): nunca la tarjeta personal con hoyos estimados.
+    generarImagen.mockClear()
+    share.mockClear()
+    compartir([], true)
+    await waitFor(() => expect(share).toHaveBeenCalled())
+    expect(share.mock.calls[0][0].text).toBe('Match Play en Los Leones — Mira la tarjeta')
+    expect(generarImagen).not.toHaveBeenCalled()
     delete (navigator as { share?: unknown }).share
   })
 })
