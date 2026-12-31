@@ -32,6 +32,7 @@ import { teeDelJugador } from '@/golf/ronda-libre/tee-del-jugador'
 import type { LeerIndicesDePerfil } from './indices-de-perfil-lectura'
 import { leerHandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
 import { leerConColumnaOpcional } from '@/lib/data/pg-errors'
+import { avisoPorCaida } from '@/lib/aviso-por-caida'
 
 /**
  * Equipos de rondas libres (ronda_equipos + sus jugadores en orden). Fuente
@@ -271,11 +272,8 @@ const escalasSinLeerAvisadas = new Set<string>()
  */
 const netosPublicosSinLeerAvisados = new Set<string>()
 
-/**
- * Rondas cuya carga en vivo falló y ya se avisó. Cada visor relee cada 10 s: una caída avisa una vez por ronda e
- * instancia, no en cada poll. Una carga buena la saca.
- */
-const cargasEnVivoFallidasAvisadas = new Set<string>()
+/** Carga en vivo caída: avisa una vez por ronda e instancia, no en cada poll de cada visor. Una carga buena la rearma. */
+const cargasEnVivoFallidas = avisoPorCaida()
 
 /** ¿Una lectura que falló por la consulta o los permisos (no por la red)? Reintentar no la arregla. */
 function esFallaPermanente(e: unknown): e is LecturaFallidaError {
@@ -491,14 +489,13 @@ export async function cargarRondaLibreEnVivo(
 
     // Lectura buena: las tarjetas vuelven a quedar armadas para avisar si algo cae otra vez.
     if (netoPublico) netosPublicosSinLeerAvisados.delete(base.id)
-    cargasEnVivoFallidasAvisadas.delete(codigo)
+    cargasEnVivoFallidas.rearmar(codigo)
     return {
       status: 'ok', ronda, parMap, siMap, courseHcpMap, courseHcpCompletoMap, displayHcpMap,
       sinIndice: [...sinIndice], equipos, escalaDelHcpSinLeer, netoPublicoSinLeer,
     }
   } catch (err) {
-    if (!cargasEnVivoFallidasAvisadas.has(codigo)) {
-      cargasEnVivoFallidasAvisadas.add(codigo)
+    if (cargasEnVivoFallidas.primeraVez(codigo)) {
       void captureError(err, { context: 'data.cargarRondaLibreEnVivo', level: 'warning', meta: { codigo } })
     }
     return { status: 'error' }

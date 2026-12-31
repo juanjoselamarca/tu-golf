@@ -214,8 +214,10 @@ describe('torneo: el espectador sin cuenta ve lo mismo que un visor con sesión 
   for (const [lectura, tabla] of Object.entries(LECTURAS)) for (const formato of ['stroke_play', 'best_ball', 'match_play'] as const) {
     it(`${formato} neto con ${lectura} caídos: /live responde 503 sin caché, nunca un 200 cacheable`, async () => {
       armarTorneo(formato, 'neto', 18)
-      errores = { [tabla]: { code: '57014', message: 'canceling statement due to statement timeout' } }
-      const res = await getLive(new Request('http://localhost/api/torneo/copa-qa/live'), { params: Promise.resolve({ slug: 'copa-qa' }) })
+      errores = { [tabla]: TIMEOUT }
+      // Un slug por caso: la ruta avisa una caída una vez por torneo e instancia (P2-6) y acá se mira el aviso.
+      const slug = `caida-${tabla.replace(/_/g, '-')}-${formato.replace(/_/g, '-')}`
+      const res = await getLive(new Request(`http://localhost/api/torneo/${slug}/live`), { params: Promise.resolve({ slug }) })
       expect(res.status).toBe(503)
       expect(res.headers.get('Cache-Control')).toBe('private, no-store')
       expect(consultasAnon, 'la lectura caída se pidió').toContain(tabla)

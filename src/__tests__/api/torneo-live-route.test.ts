@@ -324,6 +324,23 @@ describe('GET /api/torneo/[slug]/live', () => {
     expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'api.torneo.live' }))
   })
 
+  // Fable vuelta 2 P2-6: cada espectador relee cada 10 s; una caída no puede mandar un aviso por poll.
+  it('una caída sostenida avisa una vez por torneo; un armado bueno la rearma', async () => {
+    const base = tablas
+    const caido = () => { errorEn = 'players'; tablas = { ...base, tournaments: { ...RL, modo_juego: 'gross', tournament_groups: [{ id: 'g1', name: 'Grupo 1', ronda_libre_id: 'rl1', tournament_group_players: [{ player_id: 'p-ana', jugador_ronda_id: 'j-ana' }] }] }, ronda_libre_jugadores: JUGADORES, rondas_libres: [{ id: 'rl1', course_id: 'cancha-1', holes: 9, recorridos: null, tees: 'azul' }] } }
+    const avisos = () => captureError.mock.calls.filter((c) => (c as unknown as [unknown, { context?: string }])[1]?.context === 'api.torneo.live').length
+    caido()
+    for (let i = 0; i < 3; i++) expect((await pedir('dedupe-qa')).status).toBe(503)
+    expect(avisos(), 'tres polls caídos, un aviso').toBe(1)
+    expect((await pedir('otro-qa')).status).toBe(503)
+    expect(avisos(), 'otro torneo avisa aparte').toBe(2)
+    errorEn = null
+    expect((await pedir('dedupe-qa')).status).toBe(200)
+    caido()
+    expect((await pedir('dedupe-qa')).status).toBe(503)
+    expect(avisos(), 'vuelve a caer tras un armado bueno: avisa').toBe(3)
+  })
+
   it('#813 Stableford: el pie muestra PUNTOS, no vs par', async () => {
     tablas = {
       ...tablas,
