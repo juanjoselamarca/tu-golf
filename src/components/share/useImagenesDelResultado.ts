@@ -48,9 +48,12 @@ export function useImagenesDelResultado(imagen: ImagenDelResultado, codigo: stri
         const [tarjeta, conFoto] = [await generarImagen(imagen, foto, 'tarjeta'), await generarImagen(imagen, foto, 'foto')]
         if (vigente) setImagenes({ tarjeta, foto: conFoto })
       } catch (err) {
-        // Sin imagen se comparte el link, que siempre está.
         captureError(err, { context: 'compartir.generarImagen', meta: { codigo } })
-        if (vigente) setImagenes(null)
+        if (!vigente) return
+        // Falló con la foto del jugador: se vuelve a la nuestra y las imágenes anteriores siguen a la vista.
+        if (propia) { setErrorDeFoto(true); setPropia(null) }
+        // Sin imagen se comparte el link, que siempre está.
+        else setImagenes(null)
       } finally {
         if (vigente) setPreparando(false)
       }

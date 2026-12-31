@@ -121,10 +121,28 @@ describe('imagenDeEquipos', () => {
 describe('imagenDeMiTarjeta', () => {
   it('a medio jugar no dice «Resultado final»; las marcas salen del par de cada hoyo', () => {
     const i = imagenDeMiTarjeta({
-      ronda: rondaDe([], 'gross', 'stroke_play'), fecha: '30 dic', nombre: 'Ana', scores: { 10: 4, 11: 5 }, parMap, puntos: null, modo: 'gross',
+      ronda: rondaDe([], 'gross', 'stroke_play'), fecha: '30 dic', nombre: 'Ana', resultado: { gross: 9, totalPar: 9, golpes: { 10: 4, 11: 5 } }, parMap, puntos: null, modo: 'gross',
     })
     expect(i.titulo).toBe('Mi tarjeta')
     expect(i.filas[0].valores).toEqual(['E', '9'])
     expect(i.tarjeta![0].hoyos.slice(0, 3).map(h => h.marca)).toEqual(['birdie', 'bogey', null])
+  })
+  it('muestra el gross y el vs par de la pantalla, con los hoyos estimados en la tarjeta', () => {
+    const golpes = Object.fromEntries(BACK9.map(h => [h, parMap[h] + 1]))
+    const i = imagenDeMiTarjeta({
+      ronda: rondaDe([], 'gross', 'stroke_play'), fecha: '30 dic', nombre: 'Ana', parMap, puntos: null, modo: 'gross',
+      resultado: { gross: 46, totalPar: 37, golpes },
+    })
+    expect(i.titulo).toBe('Resultado final')
+    expect(i.filas[0].valores).toEqual(['+9', '46'])
+    expect(i.tarjeta![0].score).toBe(46)
+  })
+  it('sin el par de un hoyo jugado no inventa un «sobre par»', () => {
+    const i = imagenDeMiTarjeta({
+      ronda: rondaDe([], 'gross', 'stroke_play'), fecha: '30 dic', nombre: 'Ana', parMap: { 10: 5 }, puntos: null, modo: 'gross',
+      resultado: { gross: 9, totalPar: 9, golpes: { 10: 4, 11: 5 } },
+    })
+    expect(i.columnas).toEqual(['Gross'])
+    expect(i.filas[0].valores).toEqual(['9'])
   })
 })

@@ -25,7 +25,7 @@ describe('FinishedRoundView — 9 hoyos desde el 10', () => {
   it('birdies netos con los 5 golpes del CH y mini tarjeta 10-18 en IN', () => {
     render(
       <FinishedRoundView
-        ronda={ronda} finalScore={{ gross: 36, totalPar: 36 }} historicalRoundId={null} activeJugadorId="j1"
+        ronda={ronda} finalScore={{ gross: 36, totalPar: 36, golpes: back(() => 4) as Record<number, number> }} hcpAMostrar={() => null} historicalRoundId={null} activeJugadorId="j1"
         jugadores={[]} scores={{ j1: back(() => 4) as Record<number, number> }} parMap={parMap} playerHcp={{ j1: 5 }}
         holeDataMap={holeDataMap} codigo="BACK9" showStableford={false} soloGross={false} totalStableford={0}
         isMatchPlay={false} matchResult={null} onContinueScoring={() => {}}
@@ -40,7 +40,7 @@ describe('FinishedRoundView — 9 hoyos desde el 10', () => {
   it('neto y sin índice (`soloGross`): 9 pares no son birdies aunque llegue un hándicap', () => {
     render(
       <FinishedRoundView
-        ronda={ronda} finalScore={{ gross: 36, totalPar: 36 }} historicalRoundId={null} activeJugadorId="j1"
+        ronda={ronda} finalScore={{ gross: 36, totalPar: 36, golpes: back(() => 4) as Record<number, number> }} hcpAMostrar={() => null} historicalRoundId={null} activeJugadorId="j1"
         jugadores={[]} scores={{ j1: back(() => 4) as Record<number, number> }} parMap={parMap} playerHcp={{ j1: 5 }}
         holeDataMap={holeDataMap} codigo="BACK9" showStableford={false} soloGross totalStableford={0}
         isMatchPlay={false} matchResult={null} onContinueScoring={() => {}}
@@ -54,7 +54,7 @@ describe('FinishedRoundView — 9 hoyos desde el 10', () => {
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }))
     render(
       <FinishedRoundView
-        ronda={{ ...ronda, formato_juego: 'stableford' }} finalScore={{ gross: 36, totalPar: 36 }} historicalRoundId={null}
+        ronda={{ ...ronda, formato_juego: 'stableford' }} finalScore={{ gross: 36, totalPar: 36, golpes: back(() => 4) as Record<number, number> }} hcpAMostrar={() => null} historicalRoundId={null}
         activeJugadorId="j1" jugadores={[]} scores={{ j1: back(() => 4) as Record<number, number> }} parMap={parMap} playerHcp={{ j1: 5 }}
         holeDataMap={holeDataMap} codigo="BACK9" showStableford={false} soloGross totalStableford={0}
         isMatchPlay={false} matchResult={null} onContinueScoring={() => {}}

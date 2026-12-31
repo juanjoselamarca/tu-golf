@@ -343,6 +343,11 @@ describe('useFinalizeRonda — match play decidido antes del último hoyo', () =
     fetchRondaParaCierre.mockResolvedValue({ estado: 'en_curso', jugadores: [{ id: 'p1', scores: { 1: 3, 2: 3 } }, { id: 'p2', scores: { 1: 4, 2: 4 } }] })
   })
 
+  it('la pantalla final recibe la tarjeta guardada, con el hoyo 3 estimado', async () => {
+    const result = await finalizar(opts())
+    expect(result.current.finalScore).toMatchObject({ gross: 10, golpes: { 1: 3, 2: 3, 3: 4 } })
+  })
+
   it('no inventa par en el hoyo que el match no jugó', async () => {
     const o = opts()
     await finalizar(o)

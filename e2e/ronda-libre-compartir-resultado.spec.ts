@@ -1,7 +1,6 @@
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
+import { expect, test, type APIRequestContext } from '@playwright/test'
 import { adminClient, cleanupRondaFixture, DEFAULT_COURSE_ID, DEFAULT_COURSE_NAME, sinError } from './helpers/ronda-fixture'
+import { abrirHoja, anotarLoCompartido, CAPTURAS, compartir, guardar, loCompartido } from './helpers/compartir-imagen'
 import { erroresDePagina } from './helpers/torneo-por-grupos'
 
 /**
@@ -13,7 +12,6 @@ import { erroresDePagina } from './helpers/torneo-por-grupos'
  *
  * Lo que recibiría WhatsApp se lee reemplazando `navigator.share`. Con CAPTURAS=<carpeta> guarda las imágenes.
  */
-const CAPTURAS = process.env.CAPTURAS
 const rondas: string[] = []
 
 interface Escena { formato: string; modo: 'gross' | 'neto'; holes: 9 | 18; jugadores: { nombre: string; indice: number; golpes: number[] }[]; equipos?: { nombre: string; jugadorIndices: number[] }[] }
@@ -49,57 +47,6 @@ async function crear(request: APIRequestContext, e: Escena, terminada: boolean):
   return body.codigo
 }
 
-interface Compartido { text?: string; url?: string; tipo?: string; base64?: string; ancho?: number; alto?: number }
-
-/** Reemplaza la hoja del teléfono por una que anota lo que recibió. */
-async function anotarLoCompartido(page: Page) {
-  await page.addInitScript(() => {
-    const w = window as unknown as { compartido?: unknown }
-    Object.assign(navigator, {
-      canShare: () => true,
-      share: async (d: ShareData) => {
-        const f = d.files?.[0]
-        if (!f) { w.compartido = { text: d.text, url: d.url }; return }
-        const bmp = await createImageBitmap(f)
-        const bytes = new Uint8Array(await f.arrayBuffer())
-        let s = ''
-        for (const b of bytes) s += String.fromCharCode(b)
-        w.compartido = { text: d.text, url: d.url, tipo: f.type, base64: btoa(s), ancho: bmp.width, alto: bmp.height }
-      },
-    })
-  })
-}
-async function loCompartido(page: Page): Promise<Compartido> {
-  await page.waitForFunction(() => !!(window as unknown as { compartido?: unknown }).compartido)
-  return page.evaluate(() => {
-    const w = window as unknown as { compartido?: unknown }
-    const c = w.compartido
-    w.compartido = undefined
-    return c as Compartido
-  })
-}
-const abrirHoja = (page: Page) => page.getByRole('button', { name: /^Compartir/ }).first().click()
-function guardar(nombre: string, datos: Buffer | string) {
-  if (!CAPTURAS) return
-  mkdirSync(CAPTURAS, { recursive: true })
-  writeFileSync(join(CAPTURAS, nombre), datos)
-}
-
-/** Comparte la variante pedida desde la hoja y devuelve lo que le llegó al teléfono. */
-async function compartir(page: Page, codigo: string, variante: 'Resultado' | 'Foto', nombre: string): Promise<Compartido> {
-  const hoja = page.getByRole('dialog')
-  if (!(await hoja.isVisible())) await abrirHoja(page)
-  await expect(hoja.getByRole('button', { name: variante, exact: true }).locator('img')).toBeVisible({ timeout: 20_000 })
-  await hoja.getByRole('button', { name: variante, exact: true }).click()
-  if (CAPTURAS) guardar(`hoja-${nombre}.png`, await page.screenshot())
-  await hoja.getByRole('button', { name: 'Compartir imagen' }).click()
-  const c = await loCompartido(page)
-  expect(c).toMatchObject({ tipo: 'image/jpeg', ancho: 1080, alto: 1350 })
-  expect(c.text).toContain(`/ronda-libre/${codigo}`)
-  guardar(`${nombre}.jpg`, Buffer.from(c.base64!, 'base64'))
-  return c
-}
-
 test.describe('Ronda libre: compartir', () => {
   test.afterAll(async () => { for (const id of rondas) await cleanupRondaFixture(id) })
 
@@ -127,7 +74,8 @@ test.describe('Ronda libre: compartir', () => {
     const codigo = await crear(request, { formato: 'stroke_play', modo: 'neto', holes: 18, jugadores: [J.max, J.juan] }, false)
     await page.goto(`/ronda-libre/${codigo}`)
     await expect(page.getByRole('button', { name: 'Compartir en vivo' })).toBeVisible({ timeout: 20_000 })
-    if (CAPTURAS) guardar('en-juego.png', await page.screenshot({ fullPage: true }))
+    await page.getByRole('button', { name: 'Compartir en vivo' }).scrollIntoViewIfNeeded()
+    if (CAPTURAS) guardar('en-juego.png', await page.screenshot())
     await page.getByRole('button', { name: 'Compartir en vivo' }).click()
     const c = await loCompartido(page)
     expect(c.tipo).toBeUndefined()
@@ -145,6 +93,19 @@ test.describe('Ronda libre: compartir', () => {
     },
     solo: { formato: 'stroke_play', modo: 'gross', holes: 18, jugadores: [J.max] },
   }
+  test('tema oscuro: la hoja con mi foto puesta', async ({ page, request }) => {
+    await page.addInitScript(() => localStorage.setItem('golfers-theme', 'dark'))
+    await anotarLoCompartido(page)
+    const codigo = await crear(request, { formato: 'stroke_play', modo: 'gross', holes: 18, jugadores: [J.max, J.juan] }, true)
+    await page.goto(`/ronda-libre/${codigo}`)
+    await compartir(page, codigo, 'Resultado', 'oscuro-resultado')
+    const hoja = page.getByRole('dialog')
+    if (!(await hoja.isVisible())) await abrirHoja(page)
+    await hoja.getByLabel('Elegir mi foto').setInputFiles('public/eventos/galeria/08-bandera-mar.webp')
+    await expect(hoja.getByRole('button', { name: 'Quitarla' })).toBeVisible()
+    await compartir(page, codigo, 'Foto', 'oscuro-foto-propia')
+  })
+
   for (const [nombre, escena] of Object.entries(CASOS)) {
     test(`terminada (${nombre}): sale la imagen`, async ({ page, request }) => {
       await anotarLoCompartido(page)

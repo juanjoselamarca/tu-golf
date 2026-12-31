@@ -77,8 +77,7 @@ export function buildShareText({
 }: BuildShareTextArgs): string {
   if (!ronda) return 'Sigue la ronda en vivo en Golfers+'
   const mr = buildMatchResult(ronda, parMap, siMap, courseHcpMap)
-  // Un match definido ya terminó, aunque nadie haya cerrado la ronda.
-  if (!isFinished && !mr?.isFinished) return followRoundText(ronda.course_name)
+  if (!isFinished) return followRoundText(ronda.course_name)
   const cancha = ronda.course_name
   const jugadores = ronda.ronda_libre_jugadores
   const llamado = 'Mira la tarjeta'

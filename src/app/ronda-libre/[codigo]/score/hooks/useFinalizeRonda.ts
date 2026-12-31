@@ -59,6 +59,9 @@ function leerRondaParaCierre(supabase: ReturnType<typeof createClient>, codigo: 
   return conTimeout(fetchRondaParaCierre(supabase, codigo), PLAZO_CARGA_SCORER_MS).catch(() => null)
 }
 
+/** La tarjeta tal como quedó en el historial (hoyos estimados incluidos): lo que muestra y comparte la pantalla final. */
+export interface ResultadoFinal { gross: number; totalPar: number; golpes: Record<number, number> }
+
 interface UseFinalizeRondaOptions {
   ronda: RondaLibre | null
   activeJugadorId: string | null
@@ -125,7 +128,7 @@ export interface UseFinalizeRondaResult {
    */
   cierreConfirmado: boolean
   setRoundDone: React.Dispatch<React.SetStateAction<boolean>>
-  finalScore: { gross: number; totalPar: number }
+  finalScore: ResultadoFinal
 }
 
 export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRondaResult {
@@ -137,7 +140,7 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
 
   const [roundDone, setRoundDone] = useState(false)
   const [cierreConfirmado, setCierreConfirmado] = useState(false)
-  const [finalScore, setFinalScore] = useState({ gross: 0, totalPar: 0 })
+  const [finalScore, setFinalScore] = useState<ResultadoFinal>({ gross: 0, totalPar: 0, golpes: {} })
   const [confirmFinalize, setConfirmFinalize] = useState(false)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const [discarding, setDiscarding] = useState(false)
@@ -565,8 +568,12 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
     // Modal final: la misma tarjeta que quedó en el historial (relleno del último
     // hoyo en par y hoyos de match play estimados incluidos).
     let finalTotalPar = 0
-    tarjetaGuardada.hoyos.forEach((h, i) => { if (tarjetaGuardada.scores[i] != null) finalTotalPar += parMap[h] ?? 4 })
-    setFinalScore({ gross: tarjetaGuardada.totalGross, totalPar: finalTotalPar })
+    const golpes: Record<number, number> = {}
+    tarjetaGuardada.hoyos.forEach((h, i) => {
+      const s = tarjetaGuardada.scores[i]
+      if (s != null) { golpes[h] = s; finalTotalPar += parMap[h] ?? 4 }
+    })
+    setFinalScore({ gross: tarjetaGuardada.totalGross, totalPar: finalTotalPar, golpes })
     setRoundDone(true)
     setHasUnsaved(false)
   }

@@ -7,7 +7,7 @@ import { publishRound } from '@/lib/data/rounds'
 import { strokesRecibidosEnHoyo } from '@/golf/core/scoring'
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
 import { hoyosDeLaRonda, hoyosPorNumero, etiquetaDeMitad } from '@/golf/core/hoyos-jugados'
-import { imagenDeMiTarjeta } from '@/lib/ronda/imagen-de-la-ronda'
+import { imagenDelMatch, imagenDeMiTarjeta } from '@/lib/ronda/imagen-de-la-ronda'
 import { fechaDeLaRonda } from '@/lib/ronda/fecha-de-la-ronda'
 import { vsParEnPalabras } from '@/constants/golf'
 import type { MatchResult } from '@/golf/formats/match-play'
@@ -18,10 +18,13 @@ import { buildRoundShare } from '@/golf/share/payload'
 import type { SharePayload } from '@/golf/share/types'
 import { SITE_URL, SITE_DOMAIN } from '@/lib/site-url'
 import { BRAND } from '@/golf/share/copy'
+import type { HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
+import type { ResultadoFinal } from '../hooks/useFinalizeRonda'
 
 interface FinishedRoundViewProps {
   ronda: RondaLibre
-  finalScore: { gross: number; totalPar: number }
+  finalScore: ResultadoFinal
+  hcpAMostrar: HcpAMostrar
   historicalRoundId: string | null
   activeJugadorId: string | null
   jugadores: Jugador[]
@@ -41,7 +44,7 @@ interface FinishedRoundViewProps {
 
 export function FinishedRoundView(props: FinishedRoundViewProps) {
   const {
-    ronda, finalScore, historicalRoundId, activeJugadorId,
+    ronda, finalScore, hcpAMostrar, historicalRoundId, activeJugadorId,
     scores, parMap, playerHcp, holeDataMap, codigo,
     showStableford, soloGross, totalStableford,
     isMatchPlay, matchResult,
@@ -109,10 +112,13 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
       const payload: SharePayload = isStableford
         ? { title: `Mi ronda — ${BRAND}`, text: `Jugué ${totalStableford} pts en ${ronda.course_name}. ${BRAND} — ${SITE_DOMAIN}`, url }
         : buildRoundShare({ gross: finalScore.gross, vsParLabel: vsParStr, courseName: ronda.course_name, url })
+      const base = { ronda, fecha: fechaDeLaRonda(ronda.fecha) }
+      // En match play el resultado es el del match, no los golpes de quien anotó.
+      const delMatch = matchResult && imagenDelMatch({ ...base, hcpAMostrar, jugadores: ronda.ronda_libre_jugadores ?? [], match: matchResult })
       await compartir({
         payload,
-        imagen: imagenDeMiTarjeta({
-          ronda, fecha: fechaDeLaRonda(ronda.fecha), nombre: jugador?.nombre ?? 'Jugador', scores: playerScores, parMap,
+        imagen: delMatch || imagenDeMiTarjeta({
+          ...base, nombre: jugador?.nombre ?? 'Jugador', resultado: finalScore, parMap,
           puntos: isStableford ? totalStableford : null,
           // Sin índice compitió solo en gross: la imagen no dice «Neto» sobre sus golpes.
           modo: soloGross ? 'gross' : ronda.modo_juego,

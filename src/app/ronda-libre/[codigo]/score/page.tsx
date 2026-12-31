@@ -541,6 +541,7 @@ function ScorePageContent() {
         <FinishedRoundView
           ronda={rondaVista ?? ronda}
           finalScore={finalScore}
+          hcpAMostrar={hcpAMostrar}
           historicalRoundId={historicalRoundId}
           activeJugadorId={activeJugadorId}
           jugadores={jugadores}

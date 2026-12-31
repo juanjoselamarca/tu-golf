@@ -229,31 +229,33 @@ export function imagenDelSkins({ cancha, fecha, holes, nombres, hcpAMostrar, tab
 }
 
 /** La tarjeta de un jugador al cerrar su ronda en el scorer: la imagen de «jugué solo», también si jugó con otros. */
-export function imagenDeMiTarjeta({ ronda, fecha, nombre, scores, parMap, puntos, modo }: {
+export function imagenDeMiTarjeta({ ronda, fecha, nombre, resultado, parMap, puntos, modo }: {
   ronda: RondaDeLaImagen
   fecha: string
   nombre: string
-  scores: Readonly<Record<string, number | null | undefined>>
+  /** El mismo de la pantalla: la tarjeta guardada, con sus hoyos estimados. */
+  resultado: { gross: number; totalPar: number; golpes: Readonly<Record<number, number>> }
   parMap: Readonly<Record<number, number>>
   /** Puntos stableford; null fuera de stableford. */
   puntos: number | null
   modo: ModoJuego
 }): ImagenDelResultado {
   const hoyos = hoyosDeLaRonda(ronda.hoyo_inicio, ronda.holes)
-  const jugados = hoyos.filter(h => (scores[String(h)] ?? 0) > 0)
-  const gross = golpesDeLaTarjeta(scores, hoyos)
-  const hayCancha = Object.keys(parMap).length > 0
-  const diff = jugados.reduce((t, h) => t + (scores[String(h)] ?? 0) - (parMap[h] ?? 4), 0)
+  const { gross, totalPar, golpes } = resultado
+  const jugados = hoyos.filter(h => (golpes[h] ?? 0) > 0)
+  // Con un par supuesto no hay «sobre par» que mostrar.
+  const hayPar = jugados.every(h => parMap[h] != null)
+  const diff = gross - totalPar
   return {
     club: ronda.course_name, fecha,
     titulo: jugados.length < hoyos.length ? 'Mi tarjeta' : TITULO_FINAL,
     subtitulo: subtituloDeLaImagen(puntos != null ? formatLabel(ronda.formato_juego, modo) : null, jugados.length),
-    columnas: puntos != null ? ['Gross', 'Puntos'] : hayCancha ? [rotuloVsPar([diff]), 'Gross'] : ['Gross'],
+    columnas: puntos != null ? ['Gross', 'Puntos'] : hayPar ? [rotuloVsPar([diff]), 'Gross'] : ['Gross'],
     filas: [{
       posicion: null, nombres: [nombre], detalle: null, corto: nombresCortos([nombre])[0],
-      valores: puntos != null ? [String(gross), String(puntos)] : hayCancha ? [vsPar(diff), String(gross)] : [String(gross)],
+      valores: puntos != null ? [String(gross), String(puntos)] : hayPar ? [vsPar(diff), String(gross)] : [String(gross)],
       gana: true,
     }],
-    tarjeta: ronda.holes <= 18 ? tarjetaDeLaImagen(scores, hoyos, parMap) : null,
+    tarjeta: ronda.holes <= 18 ? tarjetaDeLaImagen(golpes, hoyos, parMap) : null,
   }
 }

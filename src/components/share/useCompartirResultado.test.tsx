@@ -61,6 +61,16 @@ describe('useCompartirResultado', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('Prueba con otra')
     await listo()
   })
+  it('mi foto abre pero la imagen falla: vuelven las nuestras y lo dice, no desaparecen', async () => {
+    abrir()
+    await listo()
+    m.generar.mockRejectedValueOnce(new Error('memoria'))
+    fireEvent.change(screen.getByLabelText('Elegir mi foto'), { target: { files: [new File(['x'], 'yo.jpg')] } })
+    expect((await screen.findByRole('alert')).textContent).toContain('Prueba con otra')
+    await listo()
+    expect(screen.getByRole('button', { name: 'Resultado' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Quitarla' })).toBeNull()
+  })
   it('sin señal para nuestra foto: la imagen sale igual, sin foto', async () => {
     m.galeria.mockRejectedValueOnce(new Error('offline'))
     abrir()

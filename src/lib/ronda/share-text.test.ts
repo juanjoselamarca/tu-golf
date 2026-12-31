@@ -74,14 +74,15 @@ describe('buildShareText — match play', () => {
     const con = (id: string, nombre: string, s: (i: number) => number) => ({ ...jugador(id, nombre, 0), scores: Object.fromEntries(h.map((x, i) => [x, s(i)])) }) as unknown as Jugador
     return texto([con('a', 'Ana', () => 5), con('b', 'Beto', beto)], { formato: 'match_play', fin })
   }
-  it('definido con la ronda abierta: ganó', () => {
-    expect(match(6, i => i === 0 ? 15 : 4)).toContain('Beto ganó 4&3')
+  it('definido: ganó, pero solo con la ronda cerrada (en juego no lleva marcador)', () => {
+    expect(match(6, i => i === 0 ? 15 : 4, true)).toContain('Beto ganó 4&3')
+    expect(match(6, i => i === 0 ? 15 : 4)).toBe('Ronda en vivo en C.G. Los Leones. Síguela hoyo a hoyo:')
   })
   it('en juego: solo el link, sin decir quién va arriba', () => {
     expect(match(3, i => i === 0 ? 15 : 4)).toBe('Ronda en vivo en C.G. Los Leones. Síguela hoyo a hoyo:')
   })
-  it('empatado tras el último hoyo: ya no está en vivo', () => {
-    expect(match(9, () => 5)).toContain('Match Play: All Square')
+  it('empatado tras el último hoyo y cerrada: All Square', () => {
+    expect(match(9, () => 5, true)).toContain('Match Play: All Square')
   })
 })
 
