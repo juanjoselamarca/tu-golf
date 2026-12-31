@@ -1,10 +1,12 @@
 // Canario: un body malformado se responde con 400, no con 500.
 // `await req.json()` suelto revienta con un JSON cortado, y desestructurar un `null` también: el cliente recibía un
 // 500 y varias rutas dejaban un error falso en `error_logs`. Dos partes: las rutas arregladas, llamadas de verdad, y
-// un escaneo para que no entre otra lectura suelta.
+// un escaneo de las lecturas sin `try` ni `.catch`. El escaneo NO ve un `null` desestructurado fuera del `try` (hoy:
+// `/api/game`, zona crítica, pendiente): eso solo lo cubre llamar a la ruta.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
+import { captureError } from '@/lib/error-tracking'
 
 const admin = vi.hoisted(() => ({ from: vi.fn(), rpc: vi.fn() }))
 vi.mock('@/utils/supabase/server', () => ({
@@ -12,6 +14,7 @@ vi.mock('@/utils/supabase/server', () => ({
 }))
 vi.mock('@/lib/supabaseAdmin', () => ({ createAdminClient: () => admin }))
 vi.mock('@/lib/admin', () => ({ isAdmin: async () => true }))
+vi.mock('@/app/coach/lib/checkCoachAccess', () => ({ canUseCoach: async () => true }))
 vi.mock('@/lib/cerebro/admin-auth', () => ({ isCerebroAdmin: async () => true }))
 vi.mock('@/lib/rate-limit', async original => ({
   ...(await original<object>()), checkRateLimit: () => ({ allowed: true }), rateLimitHeaders: () => ({}),
@@ -34,6 +37,7 @@ const RUTAS: Ruta[] = [
   ['admin/users/[id]', 'PATCH', () => import('@/app/api/admin/users/[id]/route')],
   ['ronda-libre/create', 'POST', () => import('@/app/api/ronda-libre/create/route')],
   ['rounds/import', 'POST', () => import('@/app/api/rounds/import/route')],
+  ['taiger/chat', 'POST', () => import('@/app/api/taiger/chat/route')],
   ['taiger/feedback', 'POST', () => import('@/app/api/taiger/feedback/route')],
   ['taiger/message-feedback', 'POST', () => import('@/app/api/taiger/message-feedback/route')],
 ]
@@ -56,6 +60,16 @@ describe('body malformado → 400 y nada escrito', () => {
   })
 })
 
+it('taiger/followups: body cortado → 200 sin sugerencias (su contrato) y sin error falso en el registro', async () => {
+  vi.clearAllMocks()
+  vi.stubEnv('ANTHROPIC_API_KEY', 'clave-de-prueba')
+  const { POST } = (await import('@/app/api/taiger/followups/route')) as unknown as Record<string, (r: Request) => Promise<Response>>
+  const res = await POST(new Request('http://x/api', { method: 'POST', body: '{"a":' }))
+  expect(res.status).toBe(200)
+  expect(await res.json()).toEqual({ followups: [] })
+  expect(captureError).not.toHaveBeenCalled()
+})
+
 /** Pendientes conocidos: se sacan de acá al arreglarlos. */
 const PENDIENTES = [
   'fedegolf/vincular/route.ts', // la cambia el PR #1265
@@ -70,7 +84,7 @@ function lecturasSueltas(codigo: string): number {
     && !/try \{/.test(l) && !/^\s*try \{\s*$/.test(lineas[i - 1] ?? '')).length
 }
 
-describe('ninguna ruta lee el body suelto', () => {
+describe('ninguna ruta lee el body sin `try` ni `.catch`', () => {
   const api = join(process.cwd(), 'src', 'app', 'api')
   const rutas = (readdirSync(api, { recursive: true }) as string[]).map(r => r.replace(/\\/g, '/')).filter(r => r.endsWith('route.ts'))
 
