@@ -1,5 +1,6 @@
 // ─── Dominio "compartir" · qué dice la imagen del resultado ─────────────────
-// Una sola estructura para todos los formatos: una tabla corta (columnas + filas) y, si jugó solo, su tarjeta. El
+// Una sola estructura para todos los formatos: una tabla corta (columnas + filas) y, si jugó solo, su tarjeta; el match
+// play va cara a cara (`duelo`) en vez de tabla. El
 // dibujo (`src/lib/share-card`) no sabe de golf: pinta esto. Los datos salen de la misma tabla que se ve en la ronda.
 // Diseño aprobado por Juanjo el 31-dic-2026 (#1294). Puro: sin DOM, sin React.
 
@@ -37,6 +38,26 @@ export interface FilaDeLaImagen {
   gana: boolean
 }
 
+export interface LadoDelDuelo {
+  nombre: string
+  /** La letra de sus hoyos en la tira. */
+  inicial: string
+  /** null: en gross no se juega con él, o no se conoce. */
+  hcp: string | null
+  ganados: number
+  /** Ganó o, si el match se cerró sin definirse, iba arriba. */
+  adelante: boolean
+}
+
+/** Match play: uno a cada lado, el resultado al medio y los hoyos jugados en orden de juego. */
+export interface DueloDeLaImagen {
+  lados: readonly [LadoDelDuelo, LadoDelDuelo]
+  /** «3&2», «1 UP», «AS». */
+  marcador: string
+  empates: number
+  hoyos: readonly { numero: number; gana: 'a' | 'b' | null }[]
+}
+
 export interface ImagenDelResultado {
   club: string
   fecha: string
@@ -47,6 +68,8 @@ export interface ImagenDelResultado {
   columnas: string[]
   filas: FilaDeLaImagen[]
   tarjeta: MitadDeLaImagen[] | null
+  /** Solo match play: reemplaza a la tabla (`columnas` y `filas` van vacías). */
+  duelo?: DueloDeLaImagen
 }
 
 export const TITULO_FINAL = 'Resultado final'

@@ -62,8 +62,9 @@ describe('FinishedRoundView — match play neto', () => {
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }))
     compartir([1, 2, 3, 4, 5], false)
     await waitFor(() => expect(generarImagen).toHaveBeenCalled())
-    const { filas } = generarImagen.mock.calls[0][0]
-    expect(filas.map(f => [f.nombres[0], f.gana, f.valores.at(-1)])).toEqual([['Beto', true, '5&4'], ['Ana', false, '']])
+    const { duelo } = generarImagen.mock.calls[0][0]
+    expect(duelo?.marcador).toBe('5&4')
+    expect(duelo?.lados.map(l => [l.nombre, l.adelante])).toEqual([['Ana', false], ['Beto', true]])
     const abrir = vi.spyOn(window, 'open').mockReturnValue(null)
     fireEvent.click(screen.getByRole('button', { name: /WhatsApp/ }))
     await waitFor(() => expect(abrir).toHaveBeenCalled())

@@ -46,6 +46,13 @@ export function golpesDeVentajaEnHoyo(h: Pick<MatchHoleDetail, 'strokesA' | 'str
   return Math.max(0, h.strokesA, h.strokesB)
 }
 
+/** Quién ganó un hoyo del match (también si se lo concedieron); null: empatado o sin jugar. */
+export function ganadorDelHoyo(h: Pick<MatchHoleDetail, 'result'>): 'a' | 'b' | null {
+  if (h.result === 'won_a' || h.result === 'conceded_b') return 'a'
+  if (h.result === 'won_b' || h.result === 'conceded_a') return 'b'
+  return null
+}
+
 export interface MatchResult {
   holes: MatchHoleDetail[]
   /** Hoyos jugados (con score de ambos) */

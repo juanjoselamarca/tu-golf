@@ -1,6 +1,6 @@
 // Strip compacto hoyo-a-hoyo del match play (estilo Ryder Cup). La vista de espectador de match play es la
 // referencia de Juanjo para vistas de juego: la copa Ryder del torneo la reutiliza con los colores de sus equipos.
-import { golpesDeVentajaEnHoyo, type MatchHoleDetail } from '@/golf/formats/match-play'
+import { ganadorDelHoyo, golpesDeVentajaEnHoyo, type MatchHoleDetail } from '@/golf/formats/match-play'
 import { CasillaDeHoyo, type ColoresDelDuelo } from '../CasillaDeHoyo'
 import { LEYENDA_DEL_PUNTO_DE_GOLPE, PuntoDeGolpe } from '../PuntoDeGolpe'
 
@@ -21,12 +21,6 @@ export interface DueloDeEquipos {
   etiquetas: { a: string; b: string }
   /** Nombre de cada equipo, para la leyenda ("Ganó Junior"). */
   nombres: { a: string; b: string }
-}
-
-export function ganadorDelHoyo(h: Pick<HoyoDelDuelo, 'result'>): 'a' | 'b' | null {
-  if (h.result === 'won_a' || h.result === 'conceded_b') return 'a'
-  if (h.result === 'won_b' || h.result === 'conceded_a') return 'b'
-  return null
 }
 
 /**

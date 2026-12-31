@@ -35,14 +35,18 @@ export function recortar(ctx: CanvasRenderingContext2D, texto: string, letra: Le
   return `${letras.join('').trimEnd()}…`
 }
 
+/** Sin el segundo apellido unido («Fernández-Concha» → «Fernández»). */
+export const sinApellidoUnido = (palabra: string): string => palabra.replace(/(.{2})-.+$/u, '$1')
+
 /**
  * Un nombre propio en `ancho`: entero si cabe achicándolo un poco; si no, sin los últimos apellidos («Juan Ignacio
- * Undurraga») antes que cortado con «…».
+ * Undurraga», «Maximiliano Fernández») antes que cortado con «…».
  */
 export function nombreQueCabe(ctx: CanvasRenderingContext2D, nombre: string, letra: Letra, ancho: number): { texto: string; letra: Letra } {
   const minimo = Math.round(letra.px * 0.72)
   const palabras = nombre.trim().split(/\s+/)
   while (palabras.length > 2 && medir(ctx, palabras.join(' '), { ...letra, px: minimo }) > ancho) palabras.pop()
+  if (medir(ctx, palabras.join(' '), { ...letra, px: minimo }) > ancho) palabras.push(sinApellidoUnido(palabras.pop() ?? ''))
   const texto = palabras.join(' ')
   return { texto, letra: letraQueCabe(ctx, texto, letra, ancho, Math.round(letra.px * 0.6)) }
 }

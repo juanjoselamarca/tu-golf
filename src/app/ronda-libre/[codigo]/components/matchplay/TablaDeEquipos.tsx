@@ -2,7 +2,8 @@
 // HOYO | jugador A | MATCH | jugador B. Círculo del color del equipo = ganó el hoyo; pelota dorada bajo el score =
 // recibe golpe (palo), la misma de la tira de hoyos (`PuntoDeGolpe`); nunca un anillo, que se lee como birdie.
 // Hoyo dado: el que lo gana queda con su círculo y el que lo dio, con «—».
-import { ganadorDelHoyo, type DueloDeEquipos, type HoyoDelDuelo } from './MatchStrip'
+import { ganadorDelHoyo } from '@/golf/formats/match-play'
+import type { DueloDeEquipos, HoyoDelDuelo } from './MatchStrip'
 import { FilaDePuntosDeGolpe, PuntoDeGolpe } from '../PuntoDeGolpe'
 
 function Golpes({ h, lado, equipos, nombre }: { h: HoyoDelDuelo; lado: 'a' | 'b'; equipos: DueloDeEquipos; nombre: string }) {

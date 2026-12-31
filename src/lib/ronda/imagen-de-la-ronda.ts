@@ -5,13 +5,13 @@ import { etiquetaDeMitad, hoyosDeLaRonda, hoyosPorNumero } from '@/golf/core/hoy
 import { esPrimerLugar, etiquetasDePosicion } from '@/golf/core/posiciones'
 import { formatearHandicap } from '@/golf/handicap-index-range'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
-import type { MatchResult } from '@/golf/formats/match-play'
+import { ganadorDelHoyo, type MatchResult } from '@/golf/formats/match-play'
 import { juegaContraElPar, posicionesDeEquiposRondaLibre, sinGanadorNeto } from '@/golf/ronda-libre/resultado-de-equipos'
 import { cifraDeSkins, type TablaDelSkins } from '@/golf/ronda-libre/tabla-del-skins'
 import { nombresCortos } from '@/golf/ronda-libre/tabla-del-juego'
 import {
   conMenos, marcaDelHoyo, SIN_DATO, subtituloDeLaImagen, TITULO_FINAL,
-  type FilaDeLaImagen, type HoyoDeLaImagen, type ImagenDelResultado, type MitadDeLaImagen,
+  type FilaDeLaImagen, type HoyoDeLaImagen, type ImagenDelResultado, type LadoDelDuelo, type MitadDeLaImagen,
 } from '@/golf/share/imagen-del-resultado'
 import type { HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
 import { golpesDeLaTarjeta, posicionesDelLeaderboard, type LeaderboardEntry } from '@/lib/ronda/leaderboard'
@@ -121,38 +121,35 @@ export function imagenIndividual({ ronda, fecha, hcpAMostrar, leaderboard, parMa
   }
 }
 
-/** Match play: el resultado va en la fila de quien ganó; empatado, en las dos. */
+/** Match play, cara a cara como la vista del espectador: cada uno en su lado y el resultado al medio. */
 export function imagenDelMatch({ ronda, fecha, hcpAMostrar, jugadores, match }: Base & {
   jugadores: readonly { id: string; nombre: string }[]
   match: MatchResult
 }): ImagenDelResultado | null {
   if (jugadores.length !== 2 || match.holesPlayed === 0) return null
-  const neto = ronda.modo_juego === 'neto'
-  const cortos = nombresCortos(jugadores.map(j => j.nombre))
-  const lados = [
-    { adelante: match.state > 0, gana: match.winner === 'a', ganados: match.holesWonA },
-    { adelante: match.state < 0, gana: match.winner === 'b', ganados: match.holesWonB },
-  ]
-  const empatado = match.state === 0
-  // Cerrada a la fuerza antes de definirse: se dice cómo iba, sin ganador.
-  const resultado = empatado ? 'AS' : match.isFinished ? match.display : `${Math.abs(match.state)} UP`
-  const filas = jugadores.map((j, i): FilaDeLaImagen => ({
-    posicion: null, nombres: [j.nombre], detalle: null, corto: cortos[i],
-    valores: [
-      ...(neto ? [hcpDe(hcpAMostrar, j.id)] : []),
-      String(lados[i].ganados),
-      empatado || lados[i].adelante ? resultado : '',
-    ],
-    gana: match.isFinished && (empatado || lados[i].gana),
-  }))
+  const lado = (i: 0 | 1): LadoDelDuelo => {
+    const { id, nombre } = jugadores[i]
+    const hcp = ronda.modo_juego === 'neto' ? hcpAMostrar(id) : null
+    return {
+      nombre,
+      inicial: [...nombre.trim()][0]?.toUpperCase() ?? 'AB'[i],
+      hcp: typeof hcp === 'number' ? formatearHandicap(hcp) : null,
+      ganados: i === 0 ? match.holesWonA : match.holesWonB,
+      adelante: i === 0 ? match.state > 0 : match.state < 0,
+    }
+  }
   return {
     club: ronda.course_name, fecha,
     titulo: match.isFinished ? TITULO_FINAL : 'Sin definir',
-    // Sin «Neto»: ya lo dice la columna HCP, y no cabe junto a ella.
-    subtitulo: subtituloDeLaImagen(formatLabel(ronda.formato_juego), ronda.holes),
-    columnas: [...(neto ? ['HCP'] : []), 'Ganados', ''],
-    filas: match.state < 0 ? [filas[1], filas[0]] : filas,
-    tarjeta: null,
+    subtitulo: subtituloDeLaImagen(formatLabel(ronda.formato_juego, ronda.modo_juego), ronda.holes),
+    columnas: [], filas: [], tarjeta: null,
+    duelo: {
+      lados: [lado(0), lado(1)],
+      // Cerrada a la fuerza antes de definirse: se dice cómo iba, sin ganador.
+      marcador: match.state === 0 ? 'AS' : match.isFinished ? match.display : `${Math.abs(match.state)} UP`,
+      empates: match.holesHalved,
+      hoyos: match.holes.filter(h => !h.afterMatchEnd && h.result !== 'not_played').map(h => ({ numero: h.numero, gana: ganadorDelHoyo(h) })),
+    },
   }
 }
 

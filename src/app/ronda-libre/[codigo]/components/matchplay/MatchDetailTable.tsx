@@ -1,6 +1,7 @@
 // Tabla detallada hoyo-a-hoyo del match play. Con `equipos` (copa Ryder) va con los colores de cada equipo y a
 // tamaño de cancha: lienzo 10c aprobado por Juanjo.
-import { ganadorDelHoyo, type DueloDeEquipos, type HoyoDelDuelo } from './MatchStrip'
+import { ganadorDelHoyo } from '@/golf/formats/match-play'
+import type { DueloDeEquipos, HoyoDelDuelo } from './MatchStrip'
 import { TablaDeEquipos } from './TablaDeEquipos'
 
 export function MatchDetailTable({ mr, nombreA, nombreB, equipos }: {

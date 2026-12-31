@@ -75,20 +75,30 @@ describe('imagenDelMatch', () => {
     const ronda = rondaDe(jugadores, 'gross', 'match_play')
     return imagenDelMatch({ ronda, fecha: '30 dic', hcpAMostrar, jugadores, match: buildMatchResult(ronda, parMap, siMap, {})! })!
   }
-  it('gana quien ganó más hoyos, aunque lleve más golpes, y va primero', () => {
+  const lados = (i: ReturnType<typeof match>) => i.duelo!.lados.map(l => [l.nombre, l.ganados, l.adelante])
+  it('cada uno en su lado; adelante quien ganó más hoyos, aunque lleve más golpes', () => {
     const i = match(BACK9.slice(0, 6), n => (n === 0 ? 15 : 4))
     expect(i.titulo).toBe('Resultado final')
     expect(i.subtitulo).toBe('Match Play, 9 hoyos')
-    expect(i.filas.map(f => [f.nombres[0], f.valores.at(-1), f.gana])).toEqual([['Beto', '4&3', true], ['Ana', '', false]])
+    expect(i.duelo!.marcador).toBe('4&3')
+    expect(lados(i)).toEqual([['Ana', 1, false], ['Beto', 5, true]])
+    expect(i.duelo!.lados[0].hcp).toBeNull()
   })
   it('cerrado sin definirse: dice cómo iba, sin ganador', () => {
     const i = match(BACK9.slice(0, 3), n => (n === 0 ? 15 : 4))
     expect(i.titulo).toBe('Sin definir')
-    expect(i.filas.some(f => f.gana)).toBe(false)
-    expect(i.filas[0].valores.at(-1)).toBe('1 UP')
+    expect(i.duelo!.marcador).toBe('1 UP')
   })
-  it('empatado: AS en los dos', () => {
-    expect(match(BACK9, () => 5).filas.map(f => [f.valores.at(-1), f.gana])).toEqual([['AS', true], ['AS', true]])
+  it('empatado: AS y nadie adelante', () => {
+    const i = match(BACK9, () => 5)
+    expect(i.duelo!.marcador).toBe('AS')
+    expect(i.duelo!.empates).toBe(9)
+    expect(lados(i)).toEqual([['Ana', 0, false], ['Beto', 0, false]])
+  })
+  it('la tira trae solo los hoyos jugados, en orden de juego, con quién ganó cada uno', () => {
+    const i = match(BACK9, n => (n === 1 ? 5 : 4))
+    expect(i.duelo!.marcador).toBe('5&3')
+    expect(i.duelo!.hoyos).toEqual([{ numero: 10, gana: 'b' }, { numero: 11, gana: null }, ...[12, 13, 14, 15].map(numero => ({ numero, gana: 'b' }))])
   })
 })
 

@@ -19,6 +19,10 @@ export const ALTO_GANADOR_DOBLE = 190
 export const TARJETA = { aire: 22, renglon: 42, score: 84, rotulo: 112 } as const
 /** La franja de los demás en la imagen en que manda la foto. */
 export const ALTO_FRANJA = 104
+/** Match play: la franja de los dos lados (en la imagen de la foto, más baja), y la tira de hoyos. */
+export const DUELO = { alto: 230, altoConFoto: 196, numero: 40, casilla: 68, filaDeHoyos: 128 } as const
+export const ALTO_CUENTAS = 112
+export const HOYOS_POR_FILA = 9
 /** Con muchos jugadores las filas se achican antes que dejar la foto bajo esto. */
 export const FOTO_MINIMA = 250
 
