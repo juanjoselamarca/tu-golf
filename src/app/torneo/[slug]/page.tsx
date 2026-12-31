@@ -92,6 +92,7 @@ import { fetchInscripcionDelVisor, destinoDelScorer, fetchCodigoSiSeAnota, inscr
 import { inscritoAprobado, visorPuedeAnotar, torneoInscribible } from '@/golf/tournament-status'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
 import { canchaDeLaFila } from '@/golf/courses/club-oficial'
+import InvitacionACrear from '@/components/ronda/InvitacionACrear'
 
 export default async function TorneoPage(props: { params: Promise<{ slug: string }> }) {
   const params = await props.params
@@ -576,6 +577,8 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
           <DuplicateTournamentButton tournamentId={tournament.id} />
         </div>
       )}
+
+      <InvitacionACrear />
 
       {/* En un torneo de evento no: «Soy jugador» llevaba a unirse (inscribe el comité) y la hoja tapaba la copa. Quien
           anota llega por «Anotar mi score» (arriba) o por la portada del evento. Sin saber si es de un evento, solo si

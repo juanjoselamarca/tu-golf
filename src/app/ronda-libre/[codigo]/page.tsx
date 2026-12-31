@@ -66,6 +66,7 @@ import { hoyosCerradosDeLaRonda } from '@/golf/ronda-libre/hoyos-cerrados-del-gr
 import { useOfreceAnotarMiEquipo } from './hooks/useOfreceAnotarMiEquipo'
 import { conPuntosPropios, tablaStablefordDeLaRonda } from '@/golf/formats/tabla-stableford'
 import { AYUDA_CREADOR_FALTA_QUE_TERMINEN, textoFaltaQueTerminen } from '@/components/ronda/finalizar-copy'
+import InvitacionACrear from '@/components/ronda/InvitacionACrear'
 
 const SITE_URL = 'https://golfersplus.vercel.app'
 
@@ -497,6 +498,8 @@ function RondaLibrePageContent() {
           <PostRondaLinks isAnonymous={isAnonymous} onRequireAuth={() => requireAuth('Ve tus estadísticas de golf')} />
         )}
       </div>
+
+      <InvitacionACrear />
 
       <PieFijo>
         {isAdmin && isEnCurso && <AdminScoringBar codigo={codigo} />}
