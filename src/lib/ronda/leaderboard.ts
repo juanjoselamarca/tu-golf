@@ -168,14 +168,14 @@ export function mostrarCopiarLink(hayDatos: boolean, tieneCancha: boolean): bool
 }
 
 /**
- * ¿La ronda cerrada ofrece "Ver mis estadísticas →"? Con sesión, solo a quien jugó la ronda: a un espectador
- * (siguió el link del grupo) la ronda no le suma nada a sus estadísticas (QA Timba 17-nov). Sin sesión se ofrece:
- * puede ser un jugador sin cuenta y el botón lo lleva a crearla.
+ * ¿La ronda cerrada ofrece "Ver mis estadísticas →"? Solo con sesión y a quien jugó la ronda: a un espectador
+ * (siguió el link del grupo) la ronda no le suma nada a sus estadísticas (QA Timba 17-nov). Sin sesión no: el pie de
+ * la página ya invita a crear cuenta (`InvitacionACrear`, 30-dic) y dos pedidos de cuenta seguidos competían.
  */
 export function mostrarVerMisEstadisticas(
   currentUserId: string | null | undefined,
   jugadores: ReadonlyArray<{ user_id?: string | null }>,
 ): boolean {
-  if (!currentUserId) return true
+  if (!currentUserId) return false
   return jugadores.some(j => j.user_id === currentUserId)
 }

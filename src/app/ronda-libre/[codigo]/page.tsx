@@ -28,7 +28,6 @@ import { buildLeaderboardShareData, buildShareText } from '@/lib/ronda/share'
 import { RoundHighlights } from '@/components/ronda/RoundHighlights'
 import { HoyosEstimados } from '@/components/ronda/HoyosEstimados'
 // NotifBanner replaced by FollowRoundButton (Sep 2026)
-import { AuthModal } from '@/components/ronda/AuthModal'
 
 import { fechaDeLaRonda } from '@/lib/ronda/fecha-de-la-ronda'
 import { useRondaLibreLive, INTERVALO_EN_VIVO_S } from './hooks/useRondaLibreLive'
@@ -66,6 +65,7 @@ import { hoyosCerradosDeLaRonda } from '@/golf/ronda-libre/hoyos-cerrados-del-gr
 import { useOfreceAnotarMiEquipo } from './hooks/useOfreceAnotarMiEquipo'
 import { conPuntosPropios, tablaStablefordDeLaRonda } from '@/golf/formats/tabla-stableford'
 import { AYUDA_CREADOR_FALTA_QUE_TERMINEN, textoFaltaQueTerminen } from '@/components/ronda/finalizar-copy'
+import InvitacionACrear from '@/components/ronda/InvitacionACrear'
 
 const SITE_URL = 'https://golfersplus.vercel.app'
 
@@ -85,7 +85,7 @@ function RondaLibrePageContent() {
   // Datos + live engine + GWI + identidad del espectador.
   const gwi = useGWI(codigo)
   const live = useRondaLibreLive(codigo, gwi.refetch)
-  const viewer = useViewer()
+  const { isAnonymous, currentUserId } = useViewer()
 
   const {
     ronda: rondaLive, parMap, siMap, courseHcpMap, courseHcpCompletoMap, hcpAMostrar, sinIndice, equipos,
@@ -98,10 +98,6 @@ function RondaLibrePageContent() {
   const ronda = rondaLive && vistaVisor?.soloBruto
     ? { ...rondaLive, modo_juego: vistaVisor.modo, formato_juego: vistaVisor.formato }
     : rondaLive
-  const {
-    isAnonymous, currentUserId,
-    showAuthModal, authModalAction, requireAuth, closeAuthModal,
-  } = viewer
 
   // Track de la ronda activa para el indicador live.
   useEffect(() => {
@@ -494,9 +490,11 @@ function RondaLibrePageContent() {
         )}
 
         {isFinished && mostrarVerMisEstadisticas(isAnonymous ? null : currentUserId, ronda.ronda_libre_jugadores) && (
-          <PostRondaLinks isAnonymous={isAnonymous} onRequireAuth={() => requireAuth('Ve tus estadísticas de golf')} />
+          <PostRondaLinks />
         )}
       </div>
+
+      <InvitacionACrear />
 
       <PieFijo>
         {isAdmin && isEnCurso && <AdminScoringBar codigo={codigo} />}
@@ -516,10 +514,6 @@ function RondaLibrePageContent() {
           : <TeamScoringBar codigo={codigo} />)}
 
       </PieFijo>
-
-      {showAuthModal && (
-        <AuthModal action={authModalAction} codigo={codigo} onClose={closeAuthModal} />
-      )}
 
       <LiveStyles />
     </div>

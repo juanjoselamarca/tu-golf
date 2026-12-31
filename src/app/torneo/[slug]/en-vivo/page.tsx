@@ -24,6 +24,7 @@ import { fetchAnotaLaTarjetaDelTorneo } from '@/lib/data/tournaments/tarjetas-qu
 import { siguientePasoDelAnotador, type SiguientePasoDelAnotador } from '@/lib/torneo/siguiente-del-anotador'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { PARAM_MATCH_DE_LA_COPA, PARAM_TARJETA_DEL_MATCH, tarjetaPedidaDelMatch } from '@/lib/torneo/match-en-la-copa'
+import InvitacionACrear from '@/components/ronda/InvitacionACrear'
 
 export const dynamic = 'force-dynamic'
 
@@ -77,6 +78,7 @@ export default async function LivePage(props: PageProps) {
     return <EnVivoDesdeLive slug={slug} matchAbierto={matchAbierto} tarjetaDelMatch={tarjetaDelMatch} />
   }
   return (
+    <>
     <LiveView
       tournament={data.tournament}
       players={data.players}
@@ -93,6 +95,8 @@ export default async function LivePage(props: PageProps) {
       siguientePaso={siguientePaso}
       tarjetaRegistrada={!!user && vieneDeFinalizar}
     />
+    <InvitacionACrear />
+    </>
   )
 }
 
