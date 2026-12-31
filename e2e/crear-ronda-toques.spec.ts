@@ -163,6 +163,9 @@ for (const ancho of [360, 320]) {
     const altos = await Promise.all(['Stableford', 'Best Ball', 'Foursome'].map(async (n) =>
       (await page.getByRole('button', { name: new RegExp(`^${n}`) }).boundingBox())?.y))
     expect(new Set(altos).size).toBe(1)
+    // Y los «Próximamente» de la última línea no se estiran (a 320 px esa palabra pide unos píxeles más que el tercio).
+    const anchoDe = async (n: RegExp) => (await page.getByRole('button', { name: n }).boundingBox())?.width ?? 0
+    expect(Math.abs(await anchoDe(/^Timba libre/) - await anchoDe(/^Stableford/))).toBeLessThanOrEqual(ancho === 360 ? 1 : 10)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(ancho)
     await juego.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
     await capturar(page, `ronda-juegos-${ancho}`)
