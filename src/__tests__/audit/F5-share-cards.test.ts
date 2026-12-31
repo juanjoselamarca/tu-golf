@@ -105,12 +105,12 @@ describe('Score by format [CRITICAL peso 3]', () => {
       // scoreGross = winner.vsPar (the points value)
       const data: LeaderboardShareData = {
         players: [
-          { nombre: 'Carlos Ruiz', vsPar: 34, holesPlayed: 18, totalHoles: 18, posicion: '1' },
-          { nombre: 'Diego Mora', vsPar: 30, holesPlayed: 18, totalHoles: 18, posicion: '2' },
+          { nombre: 'Carlos Ruiz', vsPar: 34, golpes: 72, holesPlayed: 18, totalHoles: 18, posicion: '1' },
+          { nombre: 'Diego Mora', vsPar: 30, golpes: 72, holesPlayed: 18, totalHoles: 18, posicion: '2' },
         ],
         courseName: COURSE_NAME,
         fecha: '12 abr 2026',
-        rondaCodigo: 'ABC123',
+        rondaCodigo: 'ABC123', texto: '',
         isFinished: true,
         totalHoles: 18,
         formato_juego: 'stableford',
@@ -128,7 +128,7 @@ describe('Score by format [CRITICAL peso 3]', () => {
     })
 
     it('scoreDiff = 0 for stableford (not applicable)', () => {
-      const winner = { nombre: 'Carlos Ruiz', vsPar: 34, holesPlayed: 18, totalHoles: 18, posicion: '1' }
+      const winner = { nombre: 'Carlos Ruiz', vsPar: 34, golpes: 72, holesPlayed: 18, totalHoles: 18, posicion: '1' }
       const isStableford = true
       const scoreDiff = isStableford ? 0 : winner.vsPar
 
@@ -191,12 +191,12 @@ describe('Score by format [CRITICAL peso 3]', () => {
       // by replicating its cardData construction
       const data: LeaderboardShareData = {
         players: [
-          { nombre: 'Player A', vsPar: -2, holesPlayed: 18, totalHoles: 18, posicion: '1' },
-          { nombre: 'Player B', vsPar: 1, holesPlayed: 18, totalHoles: 18, posicion: '2' },
+          { nombre: 'Player A', vsPar: -2, golpes: 72, holesPlayed: 18, totalHoles: 18, posicion: '1' },
+          { nombre: 'Player B', vsPar: 1, golpes: 72, holesPlayed: 18, totalHoles: 18, posicion: '2' },
         ],
         courseName: COURSE_NAME,
         fecha: '12 abr 2026',
-        rondaCodigo: 'DEF456',
+        rondaCodigo: 'DEF456', texto: '',
         isFinished: true,
         totalHoles: 18,
         formato_juego: 'match_play',
@@ -549,10 +549,10 @@ describe('compartirLeaderboard [CRITICAL peso 3]', () => {
   it('passes formato_juego through to card data', () => {
     // Replicate the cardData construction from compartirLeaderboard
     const data: LeaderboardShareData = {
-      players: [{ nombre: 'Test', vsPar: -2, holesPlayed: 18, totalHoles: 18, posicion: '1' }],
+      players: [{ nombre: 'Test', vsPar: -2, golpes: 72, holesPlayed: 18, totalHoles: 18, posicion: '1' }],
       courseName: COURSE_NAME,
       fecha: '12 abr 2026',
-      rondaCodigo: 'XYZ',
+      rondaCodigo: 'XYZ', texto: '',
       isFinished: true,
       totalHoles: 18,
       formato_juego: 'stroke_play',
@@ -607,40 +607,6 @@ describe('compartirLeaderboard [CRITICAL peso 3]', () => {
     expect(ranking[0].diff).toBe(0)   // diff is 0 for stableford (N/A)
   })
 
-  it('Stroke Play: ranking uses gross total (parTotal + vsPar)', () => {
-    const players = [
-      { nombre: 'Player A', vsPar: -3, holesPlayed: 18, totalHoles: 18 },
-      { nombre: 'Player B', vsPar: 0, holesPlayed: 18, totalHoles: 18 },
-    ]
-    const isStableford = false
-
-    const ranking = players.map(p => ({
-      nombre: p.nombre,
-      score: isStableford ? p.vsPar : parTotalEstandar(p.totalHoles) + p.vsPar,
-      diff: isStableford ? 0 : p.vsPar,
-    }))
-
-    expect(ranking[0].score).toBe(69)  // 72 + (-3)
-    expect(ranking[0].diff).toBe(-3)
-    expect(ranking[1].score).toBe(72)  // par
-    expect(ranking[1].diff).toBe(0)
-  })
-
-  it('holesPlayed propagates correctly to card (9-hole leaderboard)', () => {
-    const players = [
-      { nombre: 'Player A', vsPar: -1, holesPlayed: 9, totalHoles: 9 },
-    ]
-    const winner = players[0]
-    const isStableford = false
-    const cardData: Partial<ShareCardRondaLibre> = {
-      holesPlayed: winner.totalHoles,
-      scoreGross: isStableford ? winner.vsPar : parTotalEstandar(winner.totalHoles) + winner.vsPar,
-    }
-
-    expect(cardData.holesPlayed).toBe(9)
-    expect(cardData.scoreGross).toBe(35) // parTotalEstandar(9)=36 + (-1) = 35
-  })
-
   it('AUDIT: Stableford leaderboard winner has higher vsPar (points), not lower', () => {
     // In compartirLeaderboard, players[0] is assumed to be the winner.
     // For Stableford, higher points = winner. The caller (page.tsx line 711+) sorts:
@@ -660,93 +626,6 @@ describe('compartirLeaderboard [CRITICAL peso 3]', () => {
   })
 })
 
-// ─── 6. TEXT FALLBACK (peso 1) ────────────────────────────────────────────────
-
-describe('Text fallback in compartirResultado [peso 1]', () => {
-  it('Stableford text uses "X pts" format', () => {
-    // Replicate the scoreText logic from compartirResultado
-    const scoreGross = 34
-    const scoreDiff = 0
-    const isStab = true
-
-    const scoreText = isStab
-      ? `${scoreGross} pts`
-      : `${scoreGross} (${scoreDiff >= 0 ? '+' : ''}${scoreDiff})`
-
-    expect(scoreText).toBe('34 pts')
-    expect(scoreText).not.toContain('(') // no stroke-play format
-  })
-
-  it('Stroke Play text uses "gross (±diff)" format', () => {
-    const scoreGross = 78
-    const scoreDiff = 6
-    const isStab = false
-
-    const scoreText = isStab
-      ? `${scoreGross} pts`
-      : `${scoreGross} (${scoreDiff >= 0 ? '+' : ''}${scoreDiff})`
-
-    expect(scoreText).toBe('78 (+6)')
-  })
-
-  it('Stroke Play under par uses negative diff', () => {
-    const scoreGross = 69
-    const scoreDiff = -3
-    const isStab = false
-
-    const scoreText = isStab
-      ? `${scoreGross} pts`
-      : `${scoreGross} (${scoreDiff >= 0 ? '+' : ''}${scoreDiff})`
-
-    expect(scoreText).toBe('69 (-3)')
-  })
-
-  it('AUDIT: Match Play text in compartirResultado falls through to stroke-play format', () => {
-    // compartirResultado has no match_play branch for scoreText.
-    // isStab = (formato_juego === 'stableford') → false for match_play
-    // So Match Play share text shows "70 (-2)" instead of "3&2" or "1UP"
-    const card: ShareCardRondaLibre = {
-      tipo: 'ronda_libre',
-      ganador: 'Player A',
-      esEmpate: false,
-      scoreGross: 70,
-      scoreDiff: -2,
-      courseName: COURSE_NAME,
-      fecha: '12 abr 2026',
-      birdies: 0,
-      eagles: 0,
-      scoresByHole: {},
-      parsByHole: {},
-      holesPlayed: 18,
-      formato_juego: 'match_play',
-      modo_juego: 'neto',
-    }
-
-    // compartirResultado: isStab = (data.formato_juego === 'stableford') → false
-    const isStab = card.formato_juego === 'stableford'
-    const scoreText = isStab
-      ? `${card.scoreGross} pts`
-      : `${card.scoreGross} (${(card.scoreDiff ?? 0) >= 0 ? '+' : ''}${card.scoreDiff})`
-
-    // AUDIT: shows stroke play format, not match result like "3&2" or "1UP"
-    expect(scoreText).toBe('70 (-2)') // wrong for match play — no "3&2" text
-    expect(scoreText).not.toMatch(/\d+&\d+/) // no match play result format
-    expect(scoreText).not.toMatch(/\dUP/)     // no "1UP" etc.
-  })
-
-  it('Stroke Play par score uses "+0" format', () => {
-    const scoreGross = 72
-    const scoreDiff = 0
-    const isStab = false
-
-    const scoreText = isStab
-      ? `${scoreGross} pts`
-      : `${scoreGross} (${scoreDiff >= 0 ? '+' : ''}${scoreDiff})`
-
-    expect(scoreText).toBe('72 (+0)')
-  })
-})
-
 // ─── 7. parTotalEstandar correctness ─────────────────────────────────────────
 
 describe('parTotalEstandar helper', () => {
@@ -756,16 +635,5 @@ describe('parTotalEstandar helper', () => {
 
   it('returns 72 for 18-hole round', () => {
     expect(parTotalEstandar(18)).toBe(72)
-  })
-
-  it('compartirLeaderboard uses parTotalEstandar, not hardcoded 72', () => {
-    // For a 9-hole leaderboard with vsPar = -1:
-    // scoreGross should be 36 + (-1) = 35, not 72 + (-1) = 71
-    const winner = { nombre: 'Test', vsPar: -1, holesPlayed: 9, totalHoles: 9 }
-    const isStableford = false
-    const scoreGross = isStableford ? winner.vsPar : parTotalEstandar(winner.totalHoles) + winner.vsPar
-
-    expect(scoreGross).toBe(35) // 36 - 1
-    expect(scoreGross).not.toBe(71) // 72 - 1 would be wrong for 9 holes
   })
 })

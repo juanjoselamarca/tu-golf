@@ -12,7 +12,7 @@ import { posicionesDelLeaderboard, type LeaderboardEntry } from '@/lib/ronda/lea
 import type { Equipo } from '@/app/ronda-libre/[codigo]/types'
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { esPrimerLugar } from '@/golf/core/posiciones'
-import { equiposEnElPrimerLugar, juegaContraElPar, nombrarEquipos } from '@/golf/ronda-libre/resultado-de-equipos'
+import { COPY_SIN_GANADOR_NETO, equiposEnElPrimerLugar, juegaContraElPar, nombrarEquipos, sinGanadorNeto } from '@/golf/ronda-libre/resultado-de-equipos'
 import { formatOverUnder } from '@/constants/golf'
 import { etiquetaDeModalidad } from '@/golf/ronda-libre/etiqueta-modalidad'
 import { NOMBRE_FORMATO_PERSONALIZADO, esFormatoPersonalizado } from '@/golf/formats/personalizado'
@@ -41,10 +41,25 @@ export function buildLeaderboardShareData({
   // En neto, el jugador sin índice va al final, sin puesto y con su gross rotulado: igual que en la tabla.
   // Timba libre y Skins: la imagen no ordena jugadores por golpes ni por neto (su resultado vive en `GET /juego`).
   const juegoPropio = esJuegoConPlata(ronda.formato_juego)
+  // Formatos por equipo: ranking de equipos para la card.
+  const teams = isTeamFormat(ronda.formato_juego) && equipos.length > 0 && Object.keys(parMap).length > 0
+    ? rankTeams({
+        equipos,
+        jugadores: ronda.ronda_libre_jugadores,
+        parMap, siMap, courseHcpMap,
+        holes: ronda.holes,
+        hoyoInicio: ronda.hoyo_inicio,
+        formato: ronda.formato_juego,
+        modo: ronda.modo_juego,
+      })
+    : undefined
   const shareData: LeaderboardShareData = {
+    texto: buildShareText({ ronda, leaderboard, equipos: teams ?? [], parMap, siMap, courseHcpMap, isFinished }),
     players: juegoPropio ? [] : leaderboard.flatMap((j, i) => j.holesPlayed > 0 ? [{
       nombre: j.nombre,
       vsPar: isStableford && !j.sinIndice ? j.stablefordPts : j.vsPar,
+      // Los golpes anotados (en neto, menos los que recibió en esos hoyos): nunca un par supuesto más el vs par.
+      golpes: golpesDeLaRonda(j, ronda) + (j.vsPar - j.vsParGross),
       holesPlayed: j.holesPlayed,
       totalHoles: ronda.holes,
       posicion: posiciones[i],
@@ -67,18 +82,7 @@ export function buildLeaderboardShareData({
     shareData.matchWinner = mr.winner === 'a' ? jug[0].nombre : mr.winner === 'b' ? jug[1].nombre : undefined
   }
 
-  // Formatos por equipo: ranking de equipos para la card.
-  if (isTeamFormat(ronda.formato_juego) && equipos.length > 0 && Object.keys(parMap).length > 0) {
-    shareData.teams = rankTeams({
-      equipos,
-      jugadores: ronda.ronda_libre_jugadores,
-      parMap, siMap, courseHcpMap,
-      holes: ronda.holes,
-      hoyoInicio: ronda.hoyo_inicio,
-      formato: ronda.formato_juego,
-      modo: ronda.modo_juego,
-    })
-  }
+  if (teams) shareData.teams = teams
 
   return shareData
 }
@@ -98,16 +102,18 @@ export interface BuildShareTextArgs {
 /** El primer lugar de la tabla: quién (o quiénes, si empatan), con qué resultado y si compite contra alguien. */
 interface PrimerLugar {
   nombres: string[]
-  resultado: string
+  /** null: empatan en la tabla, pero sin cancha no hay un número que compartan. */
+  resultado: string | null
   hayRival: boolean
 }
 
 function primerLugarDeEquipos(ronda: RondaLibre, equipos: readonly TeamShareRow[]): PrimerLugar | null {
+  const neto = ronda.modo_juego === 'neto'
   // Con un equipo sin su hándicap en neto no se nombra a nadie: ese hándicap puede dar vuelta el resultado.
-  if (ronda.modo_juego === 'neto' && equipos.some(e => e.sinHandicap && e.holesPlayed > 0)) return null
+  if (neto && sinGanadorNeto(equipos)) return null
   const primeros = equiposEnElPrimerLugar(equipos)
   if (primeros.length === 0) return null
-  const rotulo = ronda.modo_juego === 'neto' ? ' neto' : ''
+  const rotulo = !neto ? '' : primeros[0].sinHandicap ? ' gross' : ' neto'
   return {
     nombres: primeros.map(e => e.nombre),
     resultado: `${formatOverUnder(primeros[0].diff)}${rotulo}`,
@@ -126,7 +132,7 @@ function primerLugarIndividual(
   const mismosGolpes = primeros.every(j => golpesDeLaRonda(j, ronda) === total)
   const resultado = ronda.formato_juego === 'stableford' ? `${lider.stablefordPts} pts`
     : ronda.modo_juego === 'neto' ? `${formatOverUnder(lider.vsPar)} neto`
-      : !hayCancha ? `${total} golpes`
+      : !hayCancha ? (mismosGolpes ? `${total} golpes` : null)
         // Empatados en vs par con distinta cantidad de hoyos no tienen los mismos golpes: va solo lo que comparten.
         : mismosGolpes ? `${total} (${formatOverUnder(lider.vsPar)})` : formatOverUnder(lider.vsPar)
   return { nombres: primeros.map(j => j.nombre), resultado, hayRival: leaderboard.length > 1 }
@@ -163,6 +169,9 @@ export function buildShareText({
     return `Match Play${isFinished ? '' : ' en vivo'}: ${mr.display} en ${cancha} — ${llamado}`
   }
 
+  if (isFinished && isTeamFormat(ronda.formato_juego) && ronda.modo_juego === 'neto' && sinGanadorNeto(equipos)) {
+    return `${COPY_SIN_GANADOR_NETO} en ${cancha} — ${llamado}`
+  }
   const primero = isTeamFormat(ronda.formato_juego)
     ? primerLugarDeEquipos(ronda, equipos)
     : primerLugarIndividual(ronda, leaderboard, Object.keys(parMap).length > 0)
@@ -171,7 +180,7 @@ export function buildShareText({
   const { nombres, resultado, hayRival } = primero
   if (nombres.length > 1) {
     const quienes = nombres.length <= 3 ? nombrarEquipos(nombres) : `${nombres.length} en el primer lugar`
-    return `Empate en ${resultado}: ${quienes}. ${cancha} — ${llamado}`
+    return `Empate${resultado ? ` en ${resultado}` : ''}: ${quienes}. ${cancha} — ${llamado}`
   }
   const verbo = !isFinished ? (ronda.formato_juego === 'stableford' ? 'lleva' : 'va') : hayRival ? 'ganó con' : 'hizo'
   return `${nombres[0]} ${verbo} ${resultado} en ${cancha} — ${llamado}`

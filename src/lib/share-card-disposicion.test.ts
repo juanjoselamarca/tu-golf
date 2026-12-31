@@ -3,7 +3,7 @@
 // la fila 1 (el GANADOR, en blanco) quedaba blanco sobre blanco. Y sin golpes (equipos) pintaba la
 // tarjeta vacía con un TOTAL «0 −72» falso. Canarios sobre el dibujo real, con un canvas que anota.
 import { describe, it, expect } from 'vitest'
-import { dibujarRondaLibre, dibujarTorneo, scoreDelTextoParaCompartir, tarjetaDeEquipos, type LeaderboardShareData, type ShareCardRondaLibre } from './share-card'
+import { dibujarRondaLibre, dibujarTorneo, tarjetaDeEquipos, type LeaderboardShareData, type ShareCardRondaLibre } from './share-card'
 
 type Caja = { top: number; bottom: number }
 
@@ -36,7 +36,7 @@ function canvasQueAnota() {
 const W = 1080, H = 1920
 
 const equipos = (n: number, empate = false): LeaderboardShareData => ({
-  players: [], courseName: 'Los Leones', fecha: '28 nov 2026', rondaCodigo: 'ABC123', isFinished: true,
+  players: [], courseName: 'Los Leones', fecha: '28 nov 2026', rondaCodigo: 'ABC123', texto: '', isFinished: true,
   totalHoles: 18, formato_juego: 'scramble', modo_juego: 'neto',
   teams: Array.from({ length: n }, (_, i) => ({
     nombre: `Equipo ${i + 1}`, jugadores: ['Ana', 'Beto'], score: 65 + (empate && i === 1 ? 0 : i), diff: -7 + (empate && i === 1 ? 0 : i), holesPlayed: 18,
@@ -93,7 +93,6 @@ describe('imagen de compartir — equipos en ronda neta', () => {
     expect(t).toContain('-7')
     expect(t).toContain('neto')
     expect(t).not.toContain('65')
-    expect(scoreDelTextoParaCompartir(tarjeta)).toBe('-7 neto')
   })
   it('empate neto: también dice «neto»', () => {
     const { ctx, textos } = canvasQueAnota()

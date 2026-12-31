@@ -57,6 +57,10 @@ describe('buildShareText — el líder es el primero de la tabla (#1277)', () =>
   it('neto con todos sin índice: no nombra a nadie', () => {
     expect(texto(dos, { modo: 'neto', sinIndice: ['ana', 'beto'] })).toBe('Ronda en vivo en C.G. Los Leones — Golfers+')
   })
+  it('sin cancha y con distintos hoyos: empatan sin un número que no comparten', () => {
+    const parcial = { ...jugador('b', 'Beto', 36), scores: { 1: 4 } } as unknown as Jugador
+    expect(texto([jugador('a', 'Ana', 36), parcial], { sinCancha: true })).toContain('Empate: Ana y Beto.')
+  })
   it('sin cancha en el catálogo: golpes, sin un vs par inventado', () => {
     expect(texto(dos, { sinCancha: true })).toBe('Ana va 37 golpes en C.G. Los Leones — Síguela en vivo')
   })
@@ -82,6 +86,9 @@ describe('buildShareText — por equipos', () => {
   })
   it('a un equipo le falta el hándicap: no se corona a nadie', () => {
     const equipos = [equipo('Uno', -7), equipo('Dos', 2, { sinHandicap: true })]
-    expect(texto(j, { formato: 'scramble', modo: 'neto', equipos, fin: true })).toBe('Ronda en C.G. Los Leones — Mira la tarjeta')
+    expect(texto(j, { formato: 'scramble', modo: 'neto', equipos, fin: true })).toBe('Sin ganador neto (falta un hándicap) en C.G. Los Leones — Mira la tarjeta')
+  })
+  it('un equipo solo sin hándicap: juega contra el par, con su gross rotulado', () => {
+    expect(texto(j, { formato: 'scramble', modo: 'neto', equipos: [equipo('Uno', 2, { sinHandicap: true })], fin: true })).toContain('Uno hizo +2 gross')
   })
 })
