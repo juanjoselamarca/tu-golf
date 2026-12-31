@@ -20,7 +20,7 @@ export async function PATCH(request: NextRequest) {
   if (!(await isAdmin(user?.id, supabase))) return NextResponse.json({ error: 'No tienes permisos para acceder a este recurso' }, { status: 403 })
 
   const admin = createAdminClient()
-  const raw = await request.json()
+  const raw = await request.json().catch(() => null)
   const parsed = patchSchema.safeParse(raw)
   if (!parsed.success) {
     return NextResponse.json({ error: 'Datos inválidos', details: parsed.error.flatten().fieldErrors }, { status: 400 })

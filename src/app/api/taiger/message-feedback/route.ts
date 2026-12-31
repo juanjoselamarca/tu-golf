@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const rawBody = await req.json()
+    const rawBody = await req.json().catch(() => null)
     const parsed = msgFeedbackSchema.safeParse(rawBody)
     if (!parsed.success) {
       return NextResponse.json(

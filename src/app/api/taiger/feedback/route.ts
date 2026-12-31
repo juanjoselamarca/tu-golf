@@ -25,7 +25,7 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const rawBody = await req.json()
+    const rawBody = await req.json().catch(() => null)
     const parsed = feedbackSchema.safeParse(rawBody)
     if (!parsed.success) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Datos inválidos' }, { status: 400 })

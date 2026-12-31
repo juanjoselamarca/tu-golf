@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Servicio no configurado' }, { status: 503 })
     }
 
-    const rawBody = await req.json()
+    const rawBody = await req.json().catch(() => null)
     const parsed = chatInputSchema.safeParse(rawBody)
     if (!parsed.success) {
       return NextResponse.json({ error: 'Input inválido', details: parsed.error.issues[0]?.message }, { status: 400 })

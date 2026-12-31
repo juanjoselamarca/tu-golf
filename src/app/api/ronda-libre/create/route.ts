@@ -122,10 +122,13 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    const rawBody = await req.json()
+    const rawBody = await req.json().catch(() => null)
     const parsed = createSchema.safeParse(rawBody)
     if (!parsed.success) {
-      const msg = parsed.error.issues[0]?.message || 'Datos inválidos'
+      // Body ilegible: sin esto la pantalla mostraría el mensaje de zod en inglés.
+      const msg = rawBody === null
+        ? 'No pudimos leer los datos de la ronda. Intenta de nuevo.'
+        : parsed.error.issues[0]?.message || 'Datos inválidos'
       return NextResponse.json({ error: msg, details: parsed.error.issues }, { status: 400 })
     }
 
