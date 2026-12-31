@@ -309,7 +309,8 @@ describe('GET /api/torneo/[slug]/live', () => {
     })
   })
 
-  it('#813 si el estado WD/DQ no se puede leer, el board sale igual (sin pie) y queda reportado', async () => {
+  // Fable vuelta 2 (espectador torneo): "nadie fuera" devolvía al WD/DQ al ranking en un 200 cacheable.
+  it('#813 si el estado WD/DQ no se puede leer, /live responde 503 sin caché (el WD/DQ no vuelve al ranking)', async () => {
     errorEn = 'players'
     tablas = {
       ...tablas,
@@ -318,11 +319,9 @@ describe('GET /api/torneo/[slug]/live', () => {
       rondas_libres: [{ id: 'rl1', course_id: 'cancha-1', holes: 9, recorridos: null, tees: 'azul' }],
     }
     const res = await pedir()
-    expect(res.status).toBe(200)
-    const json = await res.json()
-    expect(json.players).toHaveLength(2)
-    expect(json.fuera).toBeUndefined()
-    expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'inscritos-fuera.leerEstadosFuera' }))
+    expect(res.status).toBe(503)
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store')
+    expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'api.torneo.live' }))
   })
 
   it('#813 Stableford: el pie muestra PUNTOS, no vs par', async () => {

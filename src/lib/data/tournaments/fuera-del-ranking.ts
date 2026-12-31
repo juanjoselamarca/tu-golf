@@ -18,7 +18,6 @@ import {
   type InscritoFuera,
 } from '@/golf/leaderboard/fuera-del-ranking'
 import { totalEnPuntos } from '@/golf/leaderboard/board-rules'
-import { captureError } from '@/lib/error-tracking'
 import { boardPublicoRondaLibre, type VistaPublica } from './vista-publica'
 import { leerEstadosFuera } from './inscritos-fuera'
 import { nombresFaltantes, type Client } from './leaderboard'
@@ -33,28 +32,22 @@ interface InscritoFueraConNombre {
 
 /**
  * Pie de la tabla del camino LEGACY: el nombre sale de la inscripción
- * (no hay tarjeta) y el pie va sin score. Si la lectura falla se reporta y el pie
- * queda vacío: el board legacy ya excluye a los WD/DQ por su cuenta
- * (`fetchLegacyPlayers`), así que no se rankea a nadie de más.
+ * (no hay tarjeta) y el pie va sin score. Si la lectura falla LANZA (Fable vuelta 2, espectador torneo): un pie
+ * vacío saldría como 200 cacheable en /live; el board legacy ya excluye a los WD/DQ (`fetchLegacyPlayers`, que
+ * también lanza), pero el WD desaparecería de la tabla sin decirlo.
  */
 export async function fetchWithdrawnPlayers(
   supabase: Client,
   tournamentId: string,
   leerNombres: LeerNombresDePerfil,
 ): Promise<WithdrawnEntry[]> {
-  let raw: InscritoFueraConNombre[]
-  try {
-    const { data, error } = await supabase
-      .from('players')
-      .select('user_id, status, status_reason, player_name, profiles(name)')
-      .eq('tournament_id', tournamentId)
-      .in('status', [...JUGADOR_FUERA_STATUSES])
-    if (error) throw error
-    raw = ((data as unknown as InscritoFueraConNombre[] | null) ?? []).filter((p) => jugadorFueraDelTorneo(p.status))
-  } catch (e) {
-    void captureError(e, { context: 'fuera-del-ranking.fetchWithdrawnPlayers', meta: { tournamentId } })
-    return []
-  }
+  const { data, error } = await supabase
+    .from('players')
+    .select('user_id, status, status_reason, player_name, profiles(name)')
+    .eq('tournament_id', tournamentId)
+    .in('status', [...JUGADOR_FUERA_STATUSES])
+  if (error) throw error
+  const raw = ((data as unknown as InscritoFueraConNombre[] | null) ?? []).filter((p) => jugadorFueraDelTorneo(p.status))
   // Sin esto, un WD con cuenta desaparecía del footer para el visor anónimo: su
   // nombre quedaba en null y la fila se filtraba en silencio.
   const nombres = await nombresFaltantes(raw, leerNombres)
@@ -69,8 +62,8 @@ export async function fetchWithdrawnPlayers(
 /**
  * Camino de RONDA LIBRE: separa las tarjetas que compiten de las del pie. Lo que
  * devuelve `enRanking` es lo ÚNICO que entra al motor del board (ranking, podio,
- * resultados del cierre y GWI). Si el estado no se pudo leer, nadie sale (y quedó
- * reportado): la tabla no se cae. `porTarjeta` se reusa para los equipos: el
+ * resultados del cierre y GWI). Si el estado no se pudo leer, LANZA (`leerEstadosFuera`): un WD/DQ no
+ * vuelve al ranking en un 200 cacheable. `porTarjeta` se reusa para los equipos: el
  * estado se lee UNA vez por armado del board.
  */
 export async function separarTarjetasFueraDelRanking(
