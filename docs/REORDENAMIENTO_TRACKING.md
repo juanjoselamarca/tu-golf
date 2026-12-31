@@ -745,7 +745,7 @@ tener `console.*` y lógica embebida.
 
 | Item | Detalle |
 |---|---|
-| Contexto BASE de la ronda 1 armado a mano en 6 lugares | GWI, `torneo/[slug]/page.tsx`, `en-vivo/page.tsx`, `TVBoard.tsx`, `useScoringData.ts`, `scoring.ts` componen `fetchCourseHoles` + `hoyosDeLaVuelta` + `parDeLaRondaDelTorneo` + `fetchLegacyHcpContext` por su cuenta. Extraer `baseRoundContext(supabase, tournament)` en `lib/data/tournaments/leaderboard.ts` y que `fetchRoundContexts` la reuse; un solo lugar. |
+| Contexto BASE de la ronda 1 armado a mano en 6 lugares | GWI, `torneo/[slug]/page.tsx`, `en-vivo/page.tsx`, `TVBoard.tsx`, `useScoringData.ts`, `scoring.ts` componen `fetchCourseHolesOLanza` + `hoyosDeLaVuelta` + `parDeLaRondaDelTorneo` + `fetchLegacyHcpContext` por su cuenta. Extraer `baseRoundContext(supabase, tournament)` en `lib/data/tournaments/leaderboard.ts` y que `fetchRoundContexts` la reuse; un solo lugar. |
 | `TournamentDraftEditor.tsx:312` ante 409 `in_progress` | Hoy muestra el error; debería reintentar solo tras 2-3 s. El archivo lo refactorizó #419 — hacerlo ahí, no en esta rama. |
 
 **`src/app/api/game/actions.ts` (657 LOC, en lista de sucios) — NO se refactorizó en este PR** para no ensanchar el riesgo del write-path de scoring en una rama que ya toca el motor. Plan (PR propio, con el canario de conducta de `upsert_score`):

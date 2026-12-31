@@ -37,7 +37,7 @@ import {
   type RatingsResueltos,
 } from '@/lib/data/ajuste-whs-fila'
 import { actualizarNivelDelJugador, recalcularIndiceGolfers } from '@/lib/data/ronda-libre-finalizar'
-import { fetchCourseHoles, fetchLegacyHcpContext, type Client } from './leaderboard'
+import { fetchCourseHolesOLanza, fetchLegacyHcpContext, type Client } from './leaderboard'
 import { fetchRoundPlayConfig } from './rounds'
 
 export interface TarjetaDeTorneo {
@@ -103,7 +103,7 @@ type TorneoRow = {
  * no tiene cuenta, no hace nada. Una ronda que el jugador nunca finalizó (la
  * cerró el cierre del torneo, `closed_at` null) entra sólo completa o con la ida o
  * la vuelta exacta; si no, no entra y la fila que tenga queda como está. Lanza si
- * una lectura de la ronda, del torneo, del jugador, de su tee o de sus golpes falla: una lectura fallida no puede pasar por
+ * una lectura de la ronda, del torneo, del jugador, de la cancha, de sus hoyos, de su tee o de sus golpes falla: una lectura fallida no puede pasar por
  * "no afecta estadísticas" y perder la tarjeta en silencio. También lanza si falla la escritura del historial, para
  * que el paso del cierre la reintente. Quien llama decide
  * (la finalización no se bloquea por esto). Devuelve las cuentas cuya fila cambió y, salvo con
@@ -158,9 +158,10 @@ async function escribirEnElHistorial(svc: SupabaseClient, roundId: string): Prom
   const ronda = await fetchRoundPlayConfig(svc, torneo, round.round_number ?? 1)
   const courseId = ronda.courseId ?? null
   const roundHoles = ronda.holeCount
-  const { data: courseRow } = courseId
+  const { data: courseRow, error: canchaError } = courseId
     ? await svc.from('courses').select('nombre').eq('id', courseId).maybeSingle()
-    : { data: null }
+    : { data: null, error: null }
+  if (canchaError) throw canchaError
   const cancha = courseRow as { nombre: string } | null
 
   const { data: holeScores, error: golpesError } = await svc
@@ -181,7 +182,7 @@ async function escribirEnElHistorial(svc: SupabaseClient, roundId: string): Prom
   const svcLb = svc as unknown as Client
   const [ctx, catalogo] = await Promise.all([
     fetchLegacyHcpContext(svcLb, torneo.id, ronda),
-    courseId ? fetchCourseHoles(svcLb, courseId) : Promise.resolve([]),
+    courseId ? fetchCourseHolesOLanza(svcLb, courseId) : Promise.resolve([]),
   ])
   const r = ratingsDeLaRondaDelJugador(
     { tee_id: jugador?.tee_id ?? null, categories: jugador?.categories ?? null, genero: jugador?.genero ?? null },

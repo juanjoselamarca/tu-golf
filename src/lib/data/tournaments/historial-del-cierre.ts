@@ -20,6 +20,20 @@ export async function historialDelReclamo(playerId: string): Promise<void> {
   await guardarRondasDelReclamo(playerId)
 }
 
+/**
+ * Una tarjeta que se finalizó pero no llegó al historial. Workflow durable: el cierre del torneo no la recoge (solo
+ * toma las que nadie finalizó), así que sin esto la ronda y su diferencial se perdían.
+ */
+export async function historialDeLaTarjeta(roundId: string): Promise<void> {
+  'use workflow'
+  await guardarTarjeta(roundId)
+}
+
+/** Finalizar la llama directo, después de responder y sin reintentos, cuando el workflow no arranca. */
+export async function guardarTarjeta(roundId: string): Promise<void> {
+  await guardarRondas([roundId])
+}
+
 /** El reclamo la llama directo, después de responder y sin reintentos, cuando el workflow no arranca. */
 export async function guardarRondasDelReclamo(playerId: string): Promise<void> {
   let cerradas: string[]

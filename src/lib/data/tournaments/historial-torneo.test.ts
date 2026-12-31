@@ -556,13 +556,22 @@ describe('guardarRondaDeTorneoEnHistorial — CR/slope del tee del jugador (#525
     expect(sb.insertados[0]).toMatchObject({ formato_juego: 'scramble', diferencial: null })
   })
 
-  it('si falla la lectura del torneo o del jugador, lanza en vez de perder la tarjeta en silencio', async () => {
+  // `course_holes` y `courses` (#1292): sin ellas se guardaba el diferencial con un par de respaldo, o «Torneo» de cancha.
+  it.each(['tournaments', 'players', 'courses', 'course_holes'])('si falla la lectura de %s, lanza y no escribe nada', async (tabla) => {
     const caida = { code: '57014', message: 'canceling statement due to statement timeout' }
-    for (const t of ['tournaments', 'players']) {
-      const sb = fake(tablas({ [t]: { data: null, error: caida } }))
+    for (const previa of [undefined, { id: 'h1', user_id: 'u1', played_at: '2026-10-01', created_at: '2026-10-01T15:00:00Z' }]) {
+      const sb = fake(tablas({ historical_rounds: { count: 3, data: previa }, [tabla]: { data: null, error: caida } }))
       await expect(guardarRondaDeTorneoEnHistorial(sb as never, 'r1')).rejects.toBe(caida)
       expect(sb.insertados).toHaveLength(0)
+      expect(sb.actualizados).toHaveLength(0)
+      expect(sb.borrados).toHaveLength(0)
     }
+  })
+
+  it('una cancha sin hoyos cargados (sin error) no es una caída: la tarjeta entra igual', async () => {
+    const sb = fake(tablas({ course_holes: { data: [] } }))
+    await guardarRondaDeTorneoEnHistorial(sb as never, 'r1')
+    expect(sb.insertados).toHaveLength(1)
   })
 })
 

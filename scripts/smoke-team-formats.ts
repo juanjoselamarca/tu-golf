@@ -17,7 +17,7 @@ import { createClient } from '@supabase/supabase-js'
 import { handicapDeEquipo } from '../src/golf/formats/team-handicap'
 import { fetchScrambleTeams } from '../src/lib/data/tournaments/teamLeaderboard'
 import { computeScrambleStandings, computeFoursomeStandings } from '../src/golf/leaderboard/team-standings'
-import { fetchCourseHoles } from '../src/lib/data/tournaments/leaderboard'
+import { fetchCourseHolesOLanza } from '../src/lib/data/tournaments/leaderboard'
 import { hoyosDeLaVuelta } from '../src/golf/courses/vueltas'
 import type { FormatoJuego, ModoJuego } from '../src/golf/core/rules'
 
@@ -33,7 +33,7 @@ function assert(cond: boolean, msg: string) {
 }
 
 async function holesFor(courseId: string, holeCount: number) {
-  const real = await fetchCourseHoles(supabase, courseId)
+  const real = await fetchCourseHolesOLanza(supabase, courseId)
   return hoyosDeLaVuelta(real, holeCount)
 }
 

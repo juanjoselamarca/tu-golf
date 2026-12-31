@@ -17,7 +17,7 @@ const ctxWhs: LegacyHcpContext = {
 let catalogoDeLaCancha: Array<{ numero: number; par: number }> = []
 let ctxDeLaCancha: LegacyHcpContext = ctxWhs
 vi.mock('./leaderboard', () => ({
-  fetchCourseHoles: async () => catalogoDeLaCancha,
+  fetchCourseHolesOLanza: async () => catalogoDeLaCancha,
   fetchLegacyHcpContext: async () => ctxDeLaCancha,
 }))
 

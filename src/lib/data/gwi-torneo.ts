@@ -26,7 +26,7 @@ import {
   type JugadorGWIInput,
 } from '@/golf/stats/gwi'
 import { historialGWI, patronesGWI } from '@/golf/stats/gwi-historial'
-import { fetchCourseHoles, fetchLegacyHcpContext, fetchRoundContexts } from './tournaments/leaderboard'
+import { fetchCourseHolesOLanza, fetchLegacyHcpContext, fetchRoundContexts } from './tournaments/leaderboard'
 import { HCP_PCT_DEFAULT } from '@/golf/core/playing-handicap'
 import { fetchDatosPrivadosGWI } from './gwi'
 
@@ -87,10 +87,10 @@ export async function gwiDeTorneo(
   const meta = { totalHoyos, modoJuego: modo, formatoJuego: formato }
 
   // ── Contexto de la ronda 1 (base) + el de las rondas en otra cancha. ──
-  // EXACTAMENTE lo mismo que arma /torneo: `fetchCourseHoles` +
+  // EXACTAMENTE lo mismo que arma /torneo: `fetchCourseHolesOLanza` +
   // `fetchLegacyHcpContext` + `fetchRoundContexts`.
   const [catalogo, hcpCtx, roundContexts] = await Promise.all([
-    t.course_id ? fetchCourseHoles(supabase, t.course_id) : Promise.resolve([]),
+    t.course_id ? fetchCourseHolesOLanza(supabase, t.course_id) : Promise.resolve([]),
     fetchLegacyHcpContext(supabase, t.id),
     fetchRoundContexts(supabase, t),
   ])
