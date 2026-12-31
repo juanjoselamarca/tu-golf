@@ -165,7 +165,8 @@ export function useFinalizeRonda(opts: UseFinalizeRondaOptions): UseFinalizeRond
   /**
    * La pantalla toma las tarjetas frescas de los demás (las que terminan el match). Con la ronda abierta, lo que este
    * teléfono tiene sin subir de cada uno va encima, hoyo por hoyo como al cargar: pisarlo borraba golpes (Fable v4 P2-c).
-   * Con la ronda cerrada manda la base: es el resultado oficial, y el respaldo sigue guardado aparte.
+   * Con la ronda cerrada, la de los demás es la de la base (resultado oficial) y el respaldo sigue guardado aparte. La
+   * propia es siempre la local, la misma que va al historial.
    */
   const mezclarTarjetasFrescas = (jugadores: ReadonlyArray<{ id: string; scores?: unknown }>, activeJugadorId: string, cerrada = false) =>
     setScores(prev => ({ ...prev, ...Object.fromEntries(jugadores
