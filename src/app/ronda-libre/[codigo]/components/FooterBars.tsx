@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import Link from 'next/link'
 import { ClipboardList } from '@/components/icons'
 import { BOTTOM_ANCHOR_ATTR } from '@/hooks/useBottomAnchors'
+import { FONT_SIZE } from '@/lib/font-size'
 
 /** Banner informativo cuando un admin lleva el score del grupo. */
 export function AdminInfoBanner({ adminPlayerName }: { adminPlayerName: string }) {
@@ -23,32 +24,19 @@ export function AdminInfoBanner({ adminPlayerName }: { adminPlayerName: string }
   )
 }
 
-/** Links post-ronda (ver estadísticas) — para rondas finalizadas. */
-export function PostRondaLinks({ isAnonymous, onRequireAuth }: { isAnonymous: boolean; onRequireAuth: () => void }) {
+/** Links post-ronda (ver estadísticas): ronda finalizada, con sesión y a quien la jugó (`mostrarVerMisEstadisticas`). */
+export function PostRondaLinks() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px', marginTop: '8px', paddingBottom: '24px' }}>
-      {isAnonymous ? (
-        <button
-          onClick={onRequireAuth}
-          style={{
-            background: 'none', border: 'none',
-            color: 'var(--brand-on-bg)', textDecoration: 'none', fontSize: '15px',
-            fontWeight: 600, cursor: 'pointer',
-          }}
-        >
-          Ver mis estadísticas →
-        </button>
-      ) : (
-        <Link
-          href="/perfil/stats"
-          style={{
-            color: 'var(--brand-on-bg)', textDecoration: 'none', fontSize: '15px',
-            fontWeight: 600,
-          }}
-        >
-          Ver mis estadísticas →
-        </Link>
-      )}
+      <Link
+        href="/perfil/stats"
+        style={{
+          color: 'var(--brand-on-bg)', textDecoration: 'none', fontSize: FONT_SIZE.body,
+          fontWeight: 600,
+        }}
+      >
+        Ver mis estadísticas →
+      </Link>
     </div>
   )
 }

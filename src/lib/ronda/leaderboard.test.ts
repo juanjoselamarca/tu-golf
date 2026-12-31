@@ -215,7 +215,7 @@ describe('mostrarVerMisEstadisticas', () => {
     expect(mostrarVerMisEstadisticas('u1', jugadores)).toBe(true)
     expect(mostrarVerMisEstadisticas('u-espectador', jugadores)).toBe(false)
   })
-  it('sin sesión: se ofrece (puede ser un jugador sin cuenta)', () => {
-    expect(mostrarVerMisEstadisticas(null, jugadores)).toBe(true)
+  it('sin sesión: no se ofrece (la invitación del pie ya pide la cuenta; dos pedidos competían)', () => {
+    expect(mostrarVerMisEstadisticas(null, jugadores)).toBe(false)
   })
 })

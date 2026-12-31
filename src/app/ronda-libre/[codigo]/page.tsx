@@ -495,7 +495,7 @@ function RondaLibrePageContent() {
         )}
 
         {isFinished && mostrarVerMisEstadisticas(isAnonymous ? null : currentUserId, ronda.ronda_libre_jugadores) && (
-          <PostRondaLinks isAnonymous={isAnonymous} onRequireAuth={() => requireAuth('Ve tus estadísticas de golf')} />
+          <PostRondaLinks />
         )}
       </div>
 

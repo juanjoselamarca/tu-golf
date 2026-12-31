@@ -3,7 +3,8 @@
 // ─── Hook de identidad del espectador ──────────────────────────────────────
 // Extraído del componente monolítico [codigo]/page.tsx (job "Resultados v2").
 // Maneja: sesión auth (anónimo / userId) y el modal de auth que abre el usuario
-// al tocar algo que pide cuenta (requireAuth). Sin banners de registro.
+// al tocar algo que pide cuenta (requireAuth). La invitación a crear cuenta del pie (InvitacionACrear, 30-dic) no
+// vive acá: la decide AuthContext.
 
 import { useCallback, useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase'

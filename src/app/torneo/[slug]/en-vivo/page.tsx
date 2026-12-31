@@ -75,7 +75,7 @@ export default async function LivePage(props: PageProps) {
   } catch (err) {
     if (user) throw err
     void captureError(err, { context: 'torneo.en-vivo.render-anonimo', meta: { slug } })
-    return <><EnVivoDesdeLive slug={slug} matchAbierto={matchAbierto} tarjetaDelMatch={tarjetaDelMatch} /><InvitacionACrear /></>
+    return <EnVivoDesdeLive slug={slug} matchAbierto={matchAbierto} tarjetaDelMatch={tarjetaDelMatch} />
   }
   return (
     <>

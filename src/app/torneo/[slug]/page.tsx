@@ -578,7 +578,8 @@ export default async function TorneoPage(props: { params: Promise<{ slug: string
         </div>
       )}
 
-      <InvitacionACrear />
+      {/* Con inscripciones abiertas el visor es un invitado a jugar: su camino es «Unirme», no crear una ronda. */}
+      {!canJoin && <InvitacionACrear />}
 
       {/* En un torneo de evento no: «Soy jugador» llevaba a unirse (inscribe el comité) y la hoja tapaba la copa. Quien
           anota llega por «Anotar mi score» (arriba) o por la portada del evento. Sin saber si es de un evento, solo si
