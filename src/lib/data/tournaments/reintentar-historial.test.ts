@@ -5,10 +5,10 @@ const after = vi.hoisted(() => vi.fn((f: () => unknown) => { void f() }))
 vi.mock('workflow/api', () => ({ start }))
 vi.mock('next/server', () => ({ after }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn(async () => undefined) }))
-vi.mock('./historial-del-cierre', () => ({ historialDeLaTarjeta: vi.fn(), guardarTarjeta: vi.fn(async () => undefined) }))
+vi.mock('./historial-del-cierre', () => ({ historialDeLaTarjeta: vi.fn(), guardarHistorialDeLaTarjeta: vi.fn(async () => undefined) }))
 
 import { captureError } from '@/lib/error-tracking'
-import { guardarTarjeta, historialDeLaTarjeta } from './historial-del-cierre'
+import { guardarHistorialDeLaTarjeta, historialDeLaTarjeta } from './historial-del-cierre'
 import { reintentarHistorialDeLaTarjeta } from './reintentar-historial'
 
 beforeEach(() => { vi.clearAllMocks() })
@@ -18,13 +18,20 @@ describe('reintentarHistorialDeLaTarjeta', () => {
     start.mockResolvedValue({})
     await reintentarHistorialDeLaTarjeta('r1')
     expect(start).toHaveBeenCalledWith(historialDeLaTarjeta, ['r1'])
-    expect(guardarTarjeta).not.toHaveBeenCalled()
+    expect(guardarHistorialDeLaTarjeta).not.toHaveBeenCalled()
   })
 
   it('si el workflow no arranca, lo reporta y guarda después de responder, sin lanzar', async () => {
     start.mockRejectedValue(new Error('sin workflow'))
     await expect(reintentarHistorialDeLaTarjeta('r1')).resolves.toBeUndefined()
     expect(captureError).toHaveBeenCalled()
-    expect(guardarTarjeta).toHaveBeenCalledWith('r1')
+    expect(guardarHistorialDeLaTarjeta).toHaveBeenCalledWith('r1')
+  })
+
+  it('si tampoco se puede dejar para después de responder, lo reporta y no lanza', async () => {
+    start.mockRejectedValue(new Error('sin workflow'))
+    after.mockImplementationOnce(() => { throw new Error('fuera de una petición') })
+    await expect(reintentarHistorialDeLaTarjeta('r1')).resolves.toBeUndefined()
+    expect(captureError).toHaveBeenCalledTimes(2)
   })
 })

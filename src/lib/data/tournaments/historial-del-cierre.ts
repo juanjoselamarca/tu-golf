@@ -26,11 +26,11 @@ export async function historialDelReclamo(playerId: string): Promise<void> {
  */
 export async function historialDeLaTarjeta(roundId: string): Promise<void> {
   'use workflow'
-  await guardarTarjeta(roundId)
+  await guardarHistorialDeLaTarjeta(roundId)
 }
 
 /** Finalizar la llama directo, después de responder y sin reintentos, cuando el workflow no arranca. */
-export async function guardarTarjeta(roundId: string): Promise<void> {
+export async function guardarHistorialDeLaTarjeta(roundId: string): Promise<void> {
   await guardarRondas([roundId])
 }
 
