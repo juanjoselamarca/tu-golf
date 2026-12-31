@@ -36,6 +36,8 @@ interface Props<T extends string> {
  * de la fila y se partía en «Scrambl / e» (reporte del 30-dic). La que no cabe pasa a la línea siguiente.
  */
 export function OpcionesEnFila<T extends string>({ tituloId, opciones, valor, onElegir, onDeshabilitada, columnas }: Props<T>) {
+  // `maxWidth`: la última línea incompleta conserva las columnas (el `min-content` del botón le gana si no cabe).
+  const ancho = columnas ? `calc((100% - ${GAP * (columnas - 1)}px) / ${columnas})` : null
   return (
     <div
       role="group"
@@ -53,7 +55,7 @@ export function OpcionesEnFila<T extends string>({ tituloId, opciones, valor, on
             onClick={() => (o.deshabilitada ? onDeshabilitada?.(o.valor) : onElegir(o.valor))}
             style={{
               ...opcionSueltaStyle(elegida, o.deshabilitada),
-              ...(columnas ? { flex: `1 1 calc((100% - ${GAP * (columnas - 1)}px) / ${columnas})` } : {}),
+              ...(ancho ? { flex: `1 1 ${ancho}`, maxWidth: ancho } : {}),
               padding: '6px 4px',
               fontSize: FONT_SIZE.body,
               lineHeight: 1.2,

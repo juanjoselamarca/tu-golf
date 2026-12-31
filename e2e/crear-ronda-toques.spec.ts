@@ -159,6 +159,10 @@ for (const ancho of [360, 320]) {
       [...g.querySelectorAll('button')]
         .filter((b) => b.getBoundingClientRect().right > g.getBoundingClientRect().right + 1).map((b) => b.textContent)))
     expect(salidas).toEqual([])
+    // Los de «Más» van de a tres por línea.
+    const altos = await Promise.all(['Stableford', 'Best Ball', 'Foursome'].map(async (n) =>
+      (await page.getByRole('button', { name: new RegExp(`^${n}`) }).boundingBox())?.y))
+    expect(new Set(altos).size).toBe(1)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(ancho)
     await juego.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
     await capturar(page, `ronda-juegos-${ancho}`)
