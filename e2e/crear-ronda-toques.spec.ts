@@ -140,6 +140,9 @@ for (const ancho of [360, 320]) {
     await expect(page.getByTestId('nueva-ronda-club')).toBeVisible({ timeout: 30_000 })
     const juego = page.getByRole('group', { name: 'Juego' }).first()
     await expect(juego).toBeVisible()
+    // Con «Más» abierto están los ocho juegos, también los que van de a tres.
+    await juego.getByRole('button', { name: /^Más/ }).click()
+    await expect(page.getByRole('button', { name: /^Stableford/ })).toBeVisible()
     // Una palabra partida ocupa dos rectángulos: cada palabra de cada opción tiene que medir uno solo.
     const partidas = await page.evaluate(() => [...document.querySelectorAll('[role="group"] button span')].flatMap((el) => {
       const nodo = [...el.childNodes].find((n) => n.nodeType === Node.TEXT_NODE)
@@ -151,18 +154,26 @@ for (const ancho of [360, 320]) {
       })
     }))
     expect(partidas).toEqual([])
+    // Ni se sale del borde de su fila (el margen de la página lo escondería del chequeo de scroll).
+    const salidas = await page.evaluate(() => [...document.querySelectorAll('[role="group"]')].flatMap((g) =>
+      [...g.querySelectorAll('button')]
+        .filter((b) => b.getBoundingClientRect().right > g.getBoundingClientRect().right + 1).map((b) => b.textContent)))
+    expect(salidas).toEqual([])
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(ancho)
-    await juego.scrollIntoViewIfNeeded()
+    await juego.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
     await capturar(page, `ronda-juegos-${ancho}`)
 
     await page.getByRole('button', { name: /^Cambiar la cancha/ }).click()
     const buscador = page.getByLabel('Buscar cancha')
     await expect(buscador).toBeFocused()
+    await page.waitForTimeout(600)
+    await capturar(page, `ronda-cambiar-${ancho}`)
     await buscador.fill('leones')
     // El teclado del celular del reporte parte a 386 px de la parte de arriba de la página.
-    const TECLADO = 386
+    // Menos 44 px de la barra de sugerencias que algunos teclados agregan encima.
+    const TECLADO = 386 - 44
     await expect(async () => {
-      const caja = await page.getByText('Resultados').locator('..').getByText(/leones/i).first().boundingBox()
+      const caja = await page.getByText('Resultados').locator('..').getByText('C.G. Los Leones').first().boundingBox()
       expect(caja && caja.y + caja.height).toBeLessThan(TECLADO)
     }).toPass({ timeout: 20_000 })
     await capturar(page, `ronda-buscar-${ancho}`)

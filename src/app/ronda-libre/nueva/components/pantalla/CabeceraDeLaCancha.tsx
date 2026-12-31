@@ -47,10 +47,10 @@ export function CabeceraDeLaCancha({ cancha, cargando, setup, onElegirCancha, ro
     <div
       id="nueva-ronda-cancha"
       ref={raiz}
-      // Con el cursor en el buscador, el teclado tapa media pantalla: el buscador sube bajo la barra de arriba y los
-      // resultados quedan a la vista (reporte del 30-dic: se veía el campo y ningún resultado).
+      // Con el cursor en el buscador, el teclado tapa media pantalla: el buscador sube bajo la barra de arriba (su alto ya lo
+      // descuenta `scroll-padding-top` en globals.css) y los resultados quedan a la vista (reporte del 30-dic).
       onFocus={e => { if (e.target instanceof HTMLInputElement) raiz.current?.scrollIntoView?.({ block: 'start' }) }}
-      style={{ display: 'flex', flexDirection: 'column', gap: 10, scrollMarginTop: 72 }}
+      style={{ display: 'flex', flexDirection: 'column', gap: 10, scrollMarginTop: 8 }}
     >
       {abierto ? (
         <>

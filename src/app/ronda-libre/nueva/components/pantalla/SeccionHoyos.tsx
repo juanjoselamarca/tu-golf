@@ -60,7 +60,6 @@ export function SeccionHoyos(p: Props) {
           <h3 id="nueva-ronda-recorrido" style={{ ...tituloDeGrupoStyle, marginTop: 4 }}>Recorrido</h3>
           <OpcionesEnFila
             tituloId="nueva-ronda-recorrido"
-            columnas={Math.min(p.loops.length, 4)}
             opciones={p.loops.map(l => ({
               valor: l.recorrido,
               texto: l.recorrido,

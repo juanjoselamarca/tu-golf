@@ -15,6 +15,8 @@ export interface OpcionEnFila<T extends string> {
   marca?: ReactNode
 }
 
+const GAP = 8
+
 interface Props<T extends string> {
   /** Id del título del grupo (`aria-labelledby`). */
   tituloId: string
@@ -23,7 +25,7 @@ interface Props<T extends string> {
   valor: T | null | readonly T[]
   onElegir: (valor: T) => void
   onDeshabilitada?: (valor: T) => void
-  /** Columnas fijas (las opciones de una fila miden lo mismo). Por defecto, una por opción. */
+  /** Cuántas por línea si caben; en una pantalla angosta bajan antes que salirse del borde. Sin esto, todas en una. */
   columnas?: number
 }
 
@@ -38,9 +40,7 @@ export function OpcionesEnFila<T extends string>({ tituloId, opciones, valor, on
     <div
       role="group"
       aria-labelledby={tituloId}
-      style={columnas
-        ? { display: 'grid', gridTemplateColumns: `repeat(${columnas}, minmax(min-content, 1fr))`, gap: 8 }
-        : { display: 'flex', flexWrap: 'wrap', gap: 8 }}
+      style={{ display: 'flex', flexWrap: 'wrap', gap: GAP }}
     >
       {opciones.map(o => {
         const elegida = !o.deshabilitada && (Array.isArray(valor) ? valor.includes(o.valor) : o.valor === valor)
@@ -53,6 +53,7 @@ export function OpcionesEnFila<T extends string>({ tituloId, opciones, valor, on
             onClick={() => (o.deshabilitada ? onDeshabilitada?.(o.valor) : onElegir(o.valor))}
             style={{
               ...opcionSueltaStyle(elegida, o.deshabilitada),
+              ...(columnas ? { flex: `1 1 calc((100% - ${GAP * (columnas - 1)}px) / ${columnas})` } : {}),
               padding: '6px 4px',
               fontSize: FONT_SIZE.body,
               lineHeight: 1.2,
