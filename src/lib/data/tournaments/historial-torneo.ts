@@ -27,6 +27,7 @@ import { captureError } from '@/lib/error-tracking'
 import { diferencialDeTarjeta } from '@/lib/indice-golfers'
 import { esTarjetaCompletaOMitad, hoyosConGolpes } from '@/golf/core/hoyos-jugados'
 import { esModoHcpWhs, ratingsDeLaRondaDelJugador } from '@/golf/core/compute-player-course-hcp'
+import { playerGenderOf } from '@/golf/courses/resolve-player-tee'
 import { parDeLaRondaDelTorneo } from '@/golf/core/course-handicap'
 import { torneoCuentaParaEstadisticas } from '@/golf/torneo/cuenta-para-estadisticas'
 import { fechaDeJuegoDeLaRonda } from '@/golf/tournament-live-status'
@@ -36,6 +37,7 @@ import {
   metadataConAjusteWHS,
   type RatingsResueltos,
 } from '@/lib/data/ajuste-whs-fila'
+import { leerGeneroDelPerfil } from '@/lib/data/perfil'
 import { actualizarNivelDelJugador, recalcularIndiceGolfers } from '@/lib/data/ronda-libre-finalizar'
 import { fetchCourseHoles, fetchLegacyHcpContext, type Client } from './leaderboard'
 import { fetchRoundPlayConfig } from './rounds'
@@ -103,7 +105,7 @@ type TorneoRow = {
  * no tiene cuenta, no hace nada. Una ronda que el jugador nunca finalizó (la
  * cerró el cierre del torneo, `closed_at` null) entra sólo completa o con la ida o
  * la vuelta exacta; si no, no entra y la fila que tenga queda como está. Lanza si
- * una lectura de la ronda, del torneo, del jugador, de su tee o de sus golpes falla: una lectura fallida no puede pasar por
+ * una lectura de la ronda, del torneo, del jugador, de su género, de su tee o de sus golpes falla: una lectura fallida no puede pasar por
  * "no afecta estadísticas" y perder la tarjeta en silencio. También lanza si falla la escritura del historial, para
  * que el paso del cierre la reintente. Quien llama decide
  * (la finalización no se bloquea por esto). Devuelve las cuentas cuya fila cambió y, salvo con
@@ -145,6 +147,10 @@ async function escribirEnElHistorial(svc: SupabaseClient, roundId: string): Prom
   const jugador = player as unknown as JugadorRow | null
   const userId = jugador?.user_id
   if (!userId) return []
+  // Un invitado se inscribe sin género; si después reclamó su jugador con una cuenta, lo dice su perfil. Sin esto una
+  // jugadora sumaba con el rating de varones (la primera fila del tee). Solo para su historial: no se escribe en
+  // `players.genero`, que mueve el neto del torneo. Una lectura fallida lanza: «no pude leer» no es «sin género».
+  const genero = playerGenderOf(jugador) ?? await leerGeneroDelPerfil(svc, userId, { lanzarSiFalla: true })
   // El índice con que se jugó: el registrado al inscribirse (el que usó el scorer
   // para su handicap de juego), pero sólo en torneos WHS: en raw/legacy/null ese
   // número es un course handicap ya convertido, no un índice. Sin él, el del
@@ -177,14 +183,15 @@ async function escribirEnElHistorial(svc: SupabaseClient, roundId: string): Prom
 
   // CR/slope: los del tee del jugador en la cancha de esta ronda, resueltos por
   // la misma función que usa el board (`ratingsDeLaRondaDelJugador`) sobre el
-  // mismo contexto (`fetchLegacyHcpContext`) y el mismo par de la ronda.
+  // mismo contexto (`fetchLegacyHcpContext`) y el mismo par de la ronda. Única diferencia, a propósito: sin género en
+  // la inscripción ni en la categoría, el board usa la primera fila del tee y el historial la del género del perfil.
   const svcLb = svc as unknown as Client
   const [ctx, catalogo] = await Promise.all([
     fetchLegacyHcpContext(svcLb, torneo.id, ronda),
     courseId ? fetchCourseHoles(svcLb, courseId) : Promise.resolve([]),
   ])
   const r = ratingsDeLaRondaDelJugador(
-    { tee_id: jugador?.tee_id ?? null, categories: jugador?.categories ?? null, genero: jugador?.genero ?? null },
+    { tee_id: jugador?.tee_id ?? null, categories: jugador?.categories ?? null, genero },
     { tees: ctx.tees, courses: ctx.course },
     ctx.courseTees,
     parDeLaRondaDelTorneo(catalogo, roundHoles, ctx.course?.par_total),

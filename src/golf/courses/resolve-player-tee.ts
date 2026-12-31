@@ -158,7 +158,8 @@ export interface PlayerGenderSources {
  * FUENTE ÚNICA del género de un jugador de torneo para elegir tee: primero el
  * congelado en la inscripción, después la categoría. Null si ninguno lo dice —
  * y entonces el resolver no desambigua. NUNCA `profiles`: no es legible por
- * anon y el handicap del board no puede depender de quién mira.
+ * anon y el handicap del board no puede depender de quién mira. (El historial del
+ * jugador, que se escribe en el servidor, sí cae al perfil: `historial-torneo.ts`.)
  */
 export function playerGenderOf(player: PlayerGenderSources): CourseGender | null {
   return normalizeGender(player.genero) ?? normalizeGender(player.categories?.gender)
