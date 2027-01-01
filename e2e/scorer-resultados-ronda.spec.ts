@@ -2,9 +2,9 @@
  * Scorer Resultados Ronda — /ronda-libre/[codigo]
  *
  * Verifica la página de resultados/leaderboard de una ronda libre:
- * 1. Header muestra estado correcto (En vivo vs Finalizada)
+ * 1. Header muestra estado correcto (En vivo vs Resultado final)
  * 2. IndividualLeaderboard muestra jugador con score y hoyos correctos
- * 3. WinnerCelebration aparece en rondas finalizadas
+ * 3. El primero de la tabla sale destacado en rondas finalizadas, con «Compartir resultado»
  * 4. Formatos distintos muestran etiquetas correctas (Stroke Play Gross, Stableford)
  * 5. Ronda 9 hoyos muestra badge "9h"
  * 6. Sin errores de cliente en ningún caso
@@ -165,7 +165,7 @@ test.describe('Scorer Resultados Ronda — /ronda-libre/[codigo]', () => {
     }
   })
 
-  test('ronda finalizada muestra "Resultado final" y badge Finalizada', async ({ page }) => {
+  test('ronda finalizada muestra "Resultado final", el club oficial y la foto', async ({ page }) => {
     const pageErrors: string[] = []
     page.on('pageerror', err => pageErrors.push(err.message))
 
@@ -179,12 +179,8 @@ test.describe('Scorer Resultados Ronda — /ronda-libre/[codigo]', () => {
     const h1 = page.locator('h1')
     await expect(h1).toContainText('Resultado final')
 
-    // Badge Finalizada visible
-    const badge = page.getByText('Finalizada', { exact: true })
-    await expect(badge).toBeVisible()
-
-    // Course name visible (exact match — avoids title tag and composite text)
-    await expect(page.getByText(DEFAULT_COURSE_NAME, { exact: true })).toBeVisible()
+    await expect(page.getByText('C.G. Los Leones', { exact: true })).toBeVisible()
+    await expect.poll(() => page.locator('main img, img').first().evaluate(i => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
 
     expect(pageErrors).toEqual([])
   })
@@ -215,8 +211,8 @@ test.describe('Scorer Resultados Ronda — /ronda-libre/[codigo]', () => {
     await expect(expandBtn).toBeVisible()
 
     // The score should show +18 (bogey on every hole = 18 over par)
-    // formatOverUnder(18) → "+18" — appears in winner card + leaderboard row
-    await expect(page.getByText('+18').first()).toBeVisible()
+    await expect(expandBtn).toContainText('+18')
+    await expect(expandBtn).toContainText('90')
 
     // Format label: "Stroke Play Gross"
     const bodyText = await page.locator('body').innerText()
@@ -245,17 +241,14 @@ test.describe('Scorer Resultados Ronda — /ronda-libre/[codigo]', () => {
     const bodyText = await page.locator('body').innerText()
     expect(bodyText).toContain('Stableford')
 
-    // Column header should say "PTS" not "Gross" or "Neto"
-    const ptsHeader = page.getByText('PTS', { exact: true })
-    await expect(ptsHeader).toBeVisible()
-
-    // Score should show "pts" suffix — appears in winner card + leaderboard
-    await expect(page.getByText(/\d+ pts/).first()).toBeVisible()
+    // 18 bogeys gross = 18 puntos, bajo la columna «Puntos».
+    await expect(page.getByTestId('columnas-del-resultado')).toContainText('Puntos')
+    await expect(page.getByTestId('fila-del-resultado').getByTestId('principal')).toHaveText('18')
 
     expect(pageErrors).toEqual([])
   })
 
-  test('ronda 9 hoyos muestra badge 9h y datos correctos', async ({ page }) => {
+  test('ronda 9 hoyos dice 9 hoyos y datos correctos', async ({ page }) => {
     const pageErrors: string[] = []
     page.on('pageerror', err => pageErrors.push(err.message))
 
@@ -273,9 +266,8 @@ test.describe('Scorer Resultados Ronda — /ronda-libre/[codigo]', () => {
     // Header shows "Resultado final"
     await expect(page.locator('h1')).toContainText('Resultado final')
 
-    // Badge shows 9H (uppercase via text-transform)
     const bodyText = await page.locator('body').innerText()
-    expect(bodyText).toContain('9H')
+    expect(bodyText).toContain('9 hoyos')
 
     // Player visible with score — 9 bogeys = +9
     await expect(page.getByText('+9').first()).toBeVisible()
@@ -286,7 +278,7 @@ test.describe('Scorer Resultados Ronda — /ronda-libre/[codigo]', () => {
     expect(pageErrors).toEqual([])
   })
 
-  test('winner celebration aparece en ronda finalizada', async ({ page }) => {
+  test('una sola tarjeta: contra el par, con «Compartir resultado»', async ({ page }) => {
     const pageErrors: string[] = []
     page.on('pageerror', err => pageErrors.push(err.message))
 
@@ -301,15 +293,10 @@ test.describe('Scorer Resultados Ronda — /ronda-libre/[codigo]', () => {
     await page.goto(`/ronda-libre/${ronda.codigo}`, { waitUntil: 'domcontentloaded' })
     await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {})
 
-    // WinnerCelebration should show the winner name (use expand button as unique selector)
     const expandBtn = page.getByRole('button', { name: /expandir scorecard de E2E Test/i })
     await expect(expandBtn).toBeVisible()
 
-    // Share button should exist (part of winner card or standalone)
-    const shareButton = page.getByRole('button', { name: /compartir/i })
-    // Winner card always has a share button
-    const shareCount = await shareButton.count()
-    expect(shareCount).toBeGreaterThanOrEqual(1)
+    await expect(page.getByRole('button', { name: 'Compartir resultado' })).toBeVisible()
 
     expect(pageErrors).toEqual([])
   })

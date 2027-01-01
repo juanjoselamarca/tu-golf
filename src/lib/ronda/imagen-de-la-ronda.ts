@@ -100,6 +100,7 @@ export function imagenIndividual({ ronda, fecha, hcpAMostrar, leaderboard, parMa
     return String(gross(j) + j.vsPar - j.vsParGross)
   }
   const filas = jugaron.map(({ j, posicion }, i): FilaDeLaImagen => ({
+    id: j.id,
     posicion: solo ? null : posicion,
     nombres: [j.nombre],
     detalle: null,
@@ -174,6 +175,7 @@ export function imagenDeEquipos({ ronda, fecha, equipos }: Omit<Base, 'hcpAMostr
   const filas = jugaron.map(({ e, posicion }): FilaDeLaImagen => {
     const nombrados = e.jugadores.length === 1 || e.jugadores.length === 2
     return {
+      id: e.id,
       posicion: unoSolo || sinGanador ? null : posicion,
       nombres: nombrados ? e.jugadores : [e.nombre],
       // También el de club, que llega sin integrantes.
@@ -217,6 +219,7 @@ export function imagenDelSkins({ cancha, fecha, holes, nombres, hcpAMostrar, tab
     subtitulo: subtituloDeLaImagen(null, holes),
     columnas: [...(neto ? ['HCP'] : []), 'Skins'],
     filas: tabla.filas.map((f, i): FilaDeLaImagen => ({
+      id: f.jugadorId,
       posicion: hayGanador ? posiciones[i] : null,
       nombres: [nombres[f.jugadorId] ?? ''],
       detalle: null,
@@ -252,7 +255,7 @@ export function imagenDeMiTarjeta({ ronda, fecha, nombre, resultado, parMap, pun
     subtitulo: subtituloDeLaImagen(puntos != null ? formatLabel(ronda.formato_juego, modo) : null, jugados.length),
     columnas: puntos != null ? ['Gross', 'Puntos'] : hayPar ? [rotuloVsPar([diff]), 'Gross'] : ['Gross'],
     filas: [{
-      posicion: null, nombres: [nombre], detalle: null, corto: nombresCortos([nombre])[0],
+      id: 'mi-tarjeta', posicion: null, nombres: [nombre], detalle: null, corto: nombresCortos([nombre])[0],
       valores: puntos != null ? [String(gross), String(puntos)] : hayPar ? [vsPar(diff), String(gross)] : [String(gross)],
       gana: true,
     }],

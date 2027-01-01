@@ -24,6 +24,8 @@ export interface MitadDeLaImagen {
 }
 
 export interface FilaDeLaImagen {
+  /** De quién es (jugador o equipo): con él la página abre su tarjeta. El dibujo no lo usa. */
+  id: string
   /** «1», «T2»… null: no compite por un puesto (jugó solo, match, sin hándicap). */
   posicion: string | null
   /** Una línea por nombre: dos en una pareja. */

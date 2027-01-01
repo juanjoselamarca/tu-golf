@@ -1,6 +1,7 @@
 // Ranking de equipos (best_ball / scramble / foursome). Consolida los 3 bloques
 // casi-duplicados del monolito en un componente con switch por formato. Verbatim
 // en la construcción de cada formato.
+import type { ReactNode } from 'react'
 import { DESEMPATE_DE_RONDA_LIBRE } from '@/golf/core/desempate'
 import TeamLeaderboard from '@/components/TeamLeaderboard'
 import { GwiScramble } from './GwiScramble'
@@ -9,7 +10,7 @@ import {
   calcularBestBall, ordenarEquiposBestBall,
   calcularScramble, ordenarEquiposScramble,
   calcularFoursome, ordenarEquiposFoursome,
-  teePlayerEnHoyo, hoyosDelMotor,
+  hoyosDelMotor,
 } from '@/golf/formats'
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
 import { nombreDelModo } from '@/golf/core/rules'
@@ -17,6 +18,12 @@ import type { BestBallPlayer, ScrambleTeam, FoursomeTeam } from '@/golf/formats'
 import type { RondaLibre } from '@/types/ronda'
 import type { Equipo } from '@/app/ronda-libre/[codigo]/types'
 import type { HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
+import { conMenos, SIN_DATO, type ImagenDelResultado } from '@/golf/share/imagen-del-resultado'
+import { formatOverUnder } from '@/golf/core/rules'
+import { formatearHandicap } from '@/golf/handicap-index-range'
+import { COPY_SIN_GANADOR_NETO, etiquetaDelResultadoDeEquipos } from '@/golf/ronda-libre/resultado-de-equipos'
+import type { TeamEntry } from '@/components/TeamLeaderboard'
+import { TablaDelResultado, type FilaDelResultado } from './TablaDelResultado'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
 import { equiposSinHandicapDeClub, faltaHandicapDeClub, integrantesQueSeMuestran } from '@/golf/ronda-libre/equipos-de-club'
 
@@ -32,11 +39,13 @@ export interface TeamLeaderboardsProps {
   /** Expand de tarjeta de equipo (fix 126): best ball, scramble y foursome. */
   expandedTeam: string | null
   onToggleTeam: (teamId: string) => void
-  /** Ronda en juego: muestra el % de ganar del scramble (al terminar, el ganador lo dice el cuadro de arriba). */
+  /** Ronda en juego: muestra el % de ganar del scramble (al terminar, el ganador lo dice la tabla). */
   enVivo?: boolean
+  /** Ronda cerrada: la imagen que se comparte (`imagenDeEquipos`), de donde salen columnas, lugares y números. */
+  resultado?: ImagenDelResultado | null
 }
 
-export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, hcpAMostrar, fechaDisplay, expandedTeam, onToggleTeam, enVivo = false }: TeamLeaderboardsProps) {
+export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, hcpAMostrar, fechaDisplay, expandedTeam, onToggleTeam, enVivo = false, resultado = null }: TeamLeaderboardsProps) {
   // Timba libre: sin ranking genérico (spec, "Para el PR C").
   // Timba libre: la página muestra `TimbaEnVivo` (puntos de GET /juego); esta tabla por golpes daría un ganador falso.
   if (esJuegoConPlata(ronda.formato_juego)) return null
@@ -49,6 +58,8 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
   // Fix 126: al expandir un equipo en best ball se muestran las tarjetas
   // (Scorecard estándar) de cada miembro — igual que al tocar un jugador individual.
   const modoSuffix = nombreDelModo(ronda.modo_juego)
+  // En la tabla del resultado el fondo lo pone la fila abierta.
+  const fondoDelDetalle = resultado ? undefined : { background: 'var(--bg)', padding: '4px 0 8px' }
   const renderTeamDetail = (teamId: string) => {
     const eq = equipos.find(e => e.id === teamId)
     if (!eq) return null
@@ -56,10 +67,12 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
       .map(jid => ronda.ronda_libre_jugadores.find(j => j.id === jid))
       .filter((m): m is NonNullable<typeof m> => !!m)
     return (
-      <div style={{ background: 'var(--bg)', padding: '4px 0 8px' }}>
+      <div style={fondoDelDetalle}>
         {members.map(m => (
+          <div key={m.id}>
+          {resultado && <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text)', padding: '8px 0 4px' }}>{m.nombre}</div>}
           <Scorecard
-            key={m.id}
+            rotulos={!!resultado}
             holes={holeData}
             scores={m.scores}
             courseHandicap={courseHcpMap[m.id] ?? Math.round(m.handicap ?? 0)}
@@ -71,6 +84,7 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
             date={fechaDisplay}
             formatLabel={`Best Ball ${modoSuffix}`}
           />
+          </div>
         ))}
       </div>
     )
@@ -91,6 +105,64 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
     return integrantesQueSeMuestran(
       equipo,
       equipo.jugadorIds.map(jid => ronda.ronda_libre_jugadores.find(j => j.id === jid)?.nombre || '').filter(Boolean),
+    )
+  }
+
+  /** La tabla de los tres formatos: en vivo (vs par y Thru) o, cerrada, la del resultado. */
+  const tabla = (
+    formato: 'best_ball' | 'scramble' | 'foursome', teams: TeamEntry[], detalle: (teamId: string) => ReactNode,
+  ) => {
+    if (!resultado) {
+      return (
+        <TeamLeaderboard
+          teams={teams}
+          modoJuego={ronda.modo_juego}
+          formatoJuego={ronda.formato_juego}
+          totalHoles={ronda.holes}
+          formato={formato}
+          expandedTeamId={expandedTeam}
+          onToggleTeam={onToggleTeam}
+          renderTeamDetail={detalle}
+        />
+      )
+    }
+    const { columnas } = resultado
+    const porId = new Map(resultado.filas.map(f => [f.id, f]))
+    const filas = teams.map((t): FilaDelResultado => {
+      const f = porId.get(t.teamId)
+      // Con distinta cantidad de hoyos no hay columna Gross: en neto va en esta línea.
+      const gross = f && ronda.modo_juego === 'neto' && !columnas.includes('Gross') ? ` ${conMenos(formatOverUnder(t.overUnderGross))}` : ''
+      const hcp = t.sinHandicap
+        ? `Sin HCP · gross${gross}`
+        : [t.teamHandicap != null ? `HCP ${formatearHandicap(t.teamHandicap)}` : '', gross && `Gross${gross}`].filter(Boolean).join(' · ')
+      return {
+        id: t.teamId,
+        posicion: f ? f.posicion : SIN_DATO,
+        nombre: t.teamNombre,
+        detalle: (t.jugadores.length > 0 || hcp !== '') && (
+          <>
+            {t.jugadores.length > 0 && <span style={{ display: 'block' }}>{t.jugadores.join(' · ')}</span>}
+            {hcp && <span style={{ whiteSpace: 'nowrap' }}>{hcp}</span>}
+          </>
+        ),
+        celdas: columnas.map((_, i) => f?.valores[i] ?? SIN_DATO),
+        gana: !!f?.gana,
+        conTarjeta: !!f,
+      }
+    })
+    const ganadores = filas.filter(f => f.gana).length
+    const etiqueta = etiquetaDelResultadoDeEquipos(filas.length, ganadores > 1, ganadores === 0)
+    return (
+      <TablaDelResultado
+        quien="Equipo"
+        // El ganador ya se ve destacado.
+        nota={etiqueta === 'Equipo ganador' ? undefined : etiqueta === 'Sin ganador neto' ? COPY_SIN_GANADOR_NETO : etiqueta}
+        columnas={columnas}
+        filas={filas}
+        abierta={expandedTeam}
+        onAbrir={onToggleTeam}
+        renderTarjeta={detalle}
+      />
     )
   }
 
@@ -116,28 +188,17 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
     }))
     const results = teams.map(t => calcularBestBall(t, holeData, parTotal))
     const sorted = ordenarEquiposBestBall(results, ronda.formato_juego, ronda.modo_juego, DESEMPATE_DE_RONDA_LIBRE)
-    return (
-      <TeamLeaderboard
-        teams={sorted.map(r => ({
-          teamId: r.teamId,
-          teamNombre: r.teamNombre,
-          totalGross: r.totalGross,
-          totalNeto: r.totalNeto,
-          totalStableford: r.totalStableford,
-          overUnderGross: r.overUnderGross,
-          overUnderNeto: r.overUnderNeto,
-          holesPlayed: r.holesPlayed,
-          jugadores: nombresDe(r.teamId),
-        }))}
-        modoJuego={ronda.modo_juego}
-        formatoJuego={ronda.formato_juego}
-        totalHoles={ronda.holes}
-        formato="best_ball"
-        expandedTeamId={expandedTeam}
-        onToggleTeam={onToggleTeam}
-        renderTeamDetail={renderTeamDetail}
-      />
-    )
+    return tabla('best_ball', sorted.map(r => ({
+      teamId: r.teamId,
+      teamNombre: r.teamNombre,
+      totalGross: r.totalGross,
+      totalNeto: r.totalNeto,
+      totalStableford: r.totalStableford,
+      overUnderGross: r.overUnderGross,
+      overUnderNeto: r.overUnderNeto,
+      holesPlayed: r.holesPlayed,
+      jugadores: nombresDe(r.teamId),
+    })), renderTeamDetail)
   }
 
   if (ronda.formato_juego === 'scramble') {
@@ -158,8 +219,9 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
       const eq = equipos.find(e => e.id === teamId)
       if (!eq) return null
       return (
-        <div style={{ background: 'var(--bg)', padding: '4px 0 8px' }}>
+        <div style={fondoDelDetalle}>
           <Scorecard
+            rotulos={!!resultado}
             holes={holeData}
             scores={eq.scores}
             courseHandicap={0}
@@ -185,8 +247,7 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
       && equiposSinHandicapDeClub(equipos, ronda.modo_juego).length === 0
     return (
       <>
-      <TeamLeaderboard
-        teams={sorted.map(r => ({
+      {tabla('scramble', sorted.map(r => ({
           teamId: r.teamId,
           teamNombre: r.teamNombre,
           totalGross: r.totalGross,
@@ -198,15 +259,7 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
           jugadores: nombresDe(r.teamId),
           teamHandicap: hcpGuardadoDe(r.teamId),
           sinHandicap: sinHandicapDe(r.teamId),
-        }))}
-        modoJuego={ronda.modo_juego}
-        formatoJuego={ronda.formato_juego}
-        totalHoles={ronda.holes}
-        formato="scramble"
-        expandedTeamId={expandedTeam}
-        onToggleTeam={onToggleTeam}
-        renderTeamDetail={renderScrambleDetail}
-      />
+        })), renderScrambleDetail)}
       {conGwi && (
         <GwiScramble
           totalHoyos={holeData.length}
@@ -244,88 +297,49 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
     const results = teams.map(t => calcularFoursome(t, holeData, parTotal))
     const sorted = ordenarEquiposFoursome(results, ronda.formato_juego, ronda.modo_juego, DESEMPATE_DE_RONDA_LIBRE)
 
-    // Expandable detail: scorecard with A/B tee-off indicators per hole.
+    // La tarjeta del equipo, con quién sale en cada hoyo.
     const resultsByTeam = new Map(sorted.map(r => [r.teamId, r]))
     const renderFoursomeDetail = (teamId: string) => {
       const res = resultsByTeam.get(teamId)
-      if (!res) return null
+      const eq = equipos.find(e => e.id === teamId)
+      if (!res || !eq) return null
       return (
-        <div style={{ background: 'var(--bg)', padding: '8px 12px 12px' }}>
-          {/* Mini grid showing score + who teed off */}
-          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(ronda.holes, 9)}, 1fr)`, gap: '2px', fontSize: '13px' }}>
-            {/* Hole numbers */}
-            {res.holes.slice(0, Math.min(ronda.holes, 9)).map(h => (
-              <div key={`h-${h.numero}`} style={{ textAlign: 'center', color: 'var(--text-3)', fontWeight: 600 }}>{h.numero}</div>
-            ))}
-            {/* Scores */}
-            {res.holes.slice(0, Math.min(ronda.holes, 9)).map(h => (
-              <div key={`s-${h.numero}`} style={{ textAlign: 'center', fontWeight: 700, color: 'var(--text)', fontVariantNumeric: 'tabular-nums lining-nums' }}>
-                {h.gross ?? '—'}
-              </div>
-            ))}
-            {/* A/B indicator */}
-            {res.holes.slice(0, Math.min(ronda.holes, 9)).map(h => (
-              <div key={`t-${h.numero}`} style={{
-                textAlign: 'center', fontWeight: 600, fontSize: '13px',
-                color: h.teePlayer === res.nombreA ? 'var(--brand-on-bg)' : 'var(--text-3)',
-              }}>
-                {h.teePlayer === res.nombreA ? 'A' : 'B'}
-              </div>
-            ))}
-          </div>
-          {/* Back 9 if 18 holes */}
-          {ronda.holes > 9 && (
-            <div style={{ display: 'grid', gridTemplateColumns: `repeat(9, 1fr)`, gap: '2px', fontSize: '13px', marginTop: '6px' }}>
-              {res.holes.slice(9, 18).map(h => (
-                <div key={`h2-${h.numero}`} style={{ textAlign: 'center', color: 'var(--text-3)', fontWeight: 600 }}>{h.numero}</div>
-              ))}
-              {res.holes.slice(9, 18).map(h => (
-                <div key={`s2-${h.numero}`} style={{ textAlign: 'center', fontWeight: 700, color: 'var(--text)', fontVariantNumeric: 'tabular-nums lining-nums' }}>
-                  {h.gross ?? '—'}
-                </div>
-              ))}
-              {res.holes.slice(9, 18).map(h => (
-                <div key={`t2-${h.numero}`} style={{
-                  textAlign: 'center', fontWeight: 600, fontSize: '13px',
-                  color: h.teePlayer === res.nombreA ? 'var(--brand-on-bg)' : 'var(--text-3)',
-                }}>
-                  {h.teePlayer === res.nombreA ? 'A' : 'B'}
-                </div>
-              ))}
-            </div>
-          )}
-          {/* Legend */}
-          <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', marginTop: '6px', fontSize: '13px', color: 'var(--text-3)' }}>
-            <span><span style={{ color: 'var(--brand-on-bg)', fontWeight: 700 }}>A</span> {res.nombreA}</span>
-            <span><span style={{ color: 'var(--text-3)', fontWeight: 700 }}>B</span> {res.nombreB}</span>
+        <div style={resultado ? undefined : { background: 'var(--bg)', padding: '8px 12px 12px' }}>
+          <Scorecard
+            rotulos
+            salidas={Object.fromEntries(res.holes.map(h => [h.numero, h.teePlayer === res.nombreA ? 'A' : 'B']))}
+            holes={holeData}
+            scores={eq.scores}
+            courseHandicap={0}
+            displayHandicap={null}
+            modo="gross"
+            formato="foursome"
+            playerName={eq.nombre}
+            sinInicial
+            courseName={ronda.course_name}
+            date={fechaDisplay}
+            formatLabel="Foursome · golpes del equipo"
+          />
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', marginTop: '8px', fontSize: '13px', color: 'var(--text-2)' }}>
+            <span><b>A</b> {res.nombreA}</span>
+            <span><b>B</b> {res.nombreB}</span>
           </div>
         </div>
       )
     }
 
-    return (
-      <TeamLeaderboard
-        teams={sorted.map(r => ({
-          teamId: r.teamId,
-          teamNombre: r.teamNombre,
-          totalGross: r.totalGross,
-          totalNeto: r.totalNeto,
-          totalStableford: r.totalStableford,
-          overUnderGross: r.overUnderGross,
-          overUnderNeto: r.overUnderNeto,
-          holesPlayed: r.holesPlayed,
-          jugadores: [r.nombreA, r.nombreB],
-          teamHandicap: hcpGuardadoDe(r.teamId),
-        }))}
-        modoJuego={ronda.modo_juego}
-        formatoJuego={ronda.formato_juego}
-        totalHoles={ronda.holes}
-        formato="foursome"
-        expandedTeamId={expandedTeam}
-        onToggleTeam={onToggleTeam}
-        renderTeamDetail={renderFoursomeDetail}
-      />
-    )
+    return tabla('foursome', sorted.map(r => ({
+      teamId: r.teamId,
+      teamNombre: r.teamNombre,
+      totalGross: r.totalGross,
+      totalNeto: r.totalNeto,
+      totalStableford: r.totalStableford,
+      overUnderGross: r.overUnderGross,
+      overUnderNeto: r.overUnderNeto,
+      holesPlayed: r.holesPlayed,
+      jugadores: [r.nombreA, r.nombreB],
+      teamHandicap: hcpGuardadoDe(r.teamId),
+    })), renderFoursomeDetail)
   }
 
   return null

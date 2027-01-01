@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext } from '@playwright/test'
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 import { adminClient, cleanupRondaFixture, DEFAULT_COURSE_ID, sinError } from './helpers/ronda-fixture'
 import { abrirHoja, anotarLoCompartido, CAPTURAS, compartir, guardar, loCompartido } from './helpers/compartir-imagen'
 import { erroresDePagina } from './helpers/torneo-por-grupos'
@@ -51,6 +51,23 @@ async function crear(request: APIRequestContext, e: Escena, terminada: boolean):
   return body.codigo
 }
 
+/** La página que abre el link: la tabla cabe a lo ancho y el «+» abre la tarjeta con hoyo y par. */
+async function retratarLaTabla(page: Page, nombre: string) {
+  const pantalla = page.viewportSize()!
+  if (CAPTURAS) await page.setViewportSize({ ...pantalla, height: 1900 })
+  const primera = page.getByTestId('fila-del-resultado').first()
+  await expect(primera).toBeVisible({ timeout: 20_000 })
+  await expect.poll(() => page.locator('img').first().evaluate(i => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  if (CAPTURAS) guardar(`pagina-${nombre}.png`, await page.screenshot())
+  await primera.getByRole('button').first().click()
+  await expect(primera.getByText('Hoyo', { exact: true }).first()).toBeVisible()
+  await expect(primera.getByText('Par', { exact: true }).first()).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'sin scroll hacia el lado').toBeLessThanOrEqual(0)
+  if (CAPTURAS) guardar(`pagina-${nombre}-abierta.png`, await page.screenshot())
+  await primera.getByRole('button').first().click()
+  if (CAPTURAS) await page.setViewportSize(pantalla)
+}
+
 test.describe('Ronda libre: compartir', () => {
   test.afterAll(async () => { for (const id of rondas) await cleanupRondaFixture(id) })
 
@@ -59,6 +76,7 @@ test.describe('Ronda libre: compartir', () => {
     await anotarLoCompartido(page)
     const codigo = await crear(request, { formato: 'stroke_play', modo: 'neto', holes: 18, jugadores: [J.max, J.juan, J.pedro, J.ana] }, true)
     await page.goto(`/ronda-libre/${codigo}`)
+    await retratarLaTabla(page, 'cuatro')
     const tabla = await compartir(page, codigo, 'Resultado', 'cuatro-resultado')
     const foto = await compartir(page, codigo, 'Foto', 'cuatro-foto')
     expect(foto.base64).not.toBe(tabla.base64)
@@ -86,7 +104,7 @@ test.describe('Ronda libre: compartir', () => {
     expect(c.url).toContain(`/ronda-libre/${codigo}`)
     expect(c.text).toContain(`en ${CLUB}.`)
     // La vista previa que arma el chat con el link, también.
-    await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', `En vivo — ${CLUB}`)
+    await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', `En vivo · ${CLUB}`)
     expect(c.text).not.toMatch(/Max|Juan|\d/)
   })
 
@@ -116,6 +134,7 @@ test.describe('Ronda libre: compartir', () => {
     await anotarLoCompartido(page)
     const codigo = await crear(request, { formato: 'stroke_play', modo: 'gross', holes: 18, jugadores: [J.max, J.juan] }, true)
     await page.goto(`/ronda-libre/${codigo}`)
+    await retratarLaTabla(page, 'oscuro')
     await compartir(page, codigo, 'Resultado', 'oscuro-resultado')
     const hoja = page.getByRole('dialog')
     if (!(await hoja.isVisible())) await abrirHoja(page)
@@ -129,6 +148,7 @@ test.describe('Ronda libre: compartir', () => {
       await anotarLoCompartido(page)
       const codigo = await crear(request, escena, true)
       await page.goto(`/ronda-libre/${codigo}`)
+      if (escena.formato !== 'match_play') await retratarLaTabla(page, nombre)
       // Texto e imagen quedan fijos al abrir la hoja: el club tiene que estar desde el primer toque.
       expect((await compartir(page, codigo, 'Resultado', `${nombre}-resultado`)).text).toContain(CLUB)
       await compartir(page, codigo, 'Foto', `${nombre}-foto`)

@@ -8,7 +8,7 @@ import { fotoDeLaRonda } from './foto'
 import { nombreQueCabe } from './texto'
 
 const fila = (i: number, gana: boolean): FilaDeLaImagen => ({
-  posicion: String(i + 1), nombres: [`Maximiliano Fernández-Concha Errázuriz ${i}`], detalle: null, corto: `Max ${i}`, valores: ['18', '92', '74'], gana,
+  id: String(i), posicion: String(i + 1), nombres: [`Maximiliano Fernández-Concha Errázuriz ${i}`], detalle: null, corto: `Max ${i}`, valores: ['18', '92', '74'], gana,
 })
 const mitad = (desde: number) => ({
   rotulo: 'OUT' as const, par: 36, score: 40,
@@ -126,7 +126,7 @@ describe('match play cara a cara', () => {
   })
   it('un equipo no pierde palabras ni jugadores', () => {
     const filas = ['Norte', 'Sur'].map((n, i): FilaDeLaImagen => ({
-      posicion: 'T1', nombres: [`Constructora Andes Equipo ${n}`], esEquipo: true, detalle: i ? null : 'Max, Juan, Ana, Pedro', corto: n, valores: ['70', '60'], gana: true,
+      id: n, posicion: 'T1', nombres: [`Constructora Andes Equipo ${n}`], esEquipo: true, detalle: i ? null : 'Max, Juan, Ana, Pedro', corto: n, valores: ['70', '60'], gana: true,
     }))
     const { ctx, textos } = canvasQueAnota()
     dibujarResultado(ctx, { ...imagen(2), columnas: ['Gross', 'Neto'], filas }, null, 'tarjeta')
@@ -157,5 +157,25 @@ describe('fotoDeLaRonda', () => {
     expect(fotoDeLaRonda('ABC123')).toBe(fotoDeLaRonda('ABC123'))
     const usadas = new Set(Array.from({ length: 200 }, (_, i) => fotoDeLaRonda(`R${i}X`).src))
     expect(usadas.size).toBe(GALERIA_DE_PORTADA.length)
+  })
+})
+
+describe('la franja de la versión con foto', () => {
+  const franja = (cortos: string[]) => {
+    const { ctx, textos } = canvasQueAnota()
+    const otros = cortos.map((corto, i) => ({ ...fila(i + 1, false), corto }))
+    dibujarResultado(ctx, { ...imagen(1), filas: [fila(0, true), ...otros] }, null, 'foto')
+    return textos.map(x => x.t)
+  }
+  it('dos equipos de nombre parecido que se cortarían igual: se muestra uno y cuántos faltan', () => {
+    const largo = 'Constructora Inmobiliaria Santo Domingo del Mar y Rocas'
+    const t = franja([`${largo} Norte`, `${largo} Sur`])
+    expect(t.filter(x => x.startsWith('Constructora'))).toHaveLength(1)
+    expect(t).toContain('y 1 más')
+  })
+  it('nombres que caben: salen todos', () => {
+    const t = franja(['Juan', 'Ana', 'Pedro'])
+    expect(t).toEqual(expect.arrayContaining(['Juan', 'Ana', 'Pedro']))
+    expect(t.some(x => x.startsWith('y '))).toBe(false)
   })
 })

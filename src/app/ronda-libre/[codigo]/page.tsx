@@ -42,7 +42,7 @@ import { useViewer } from './hooks/useViewer'
 import { LoadingView, FetchErrorView, NotFoundView } from './components/RondaStates'
 import { RondaHeader } from './components/RondaHeader'
 import { MatchPlayWinner } from './components/MatchPlayWinner'
-import { WinnerCelebration } from './components/WinnerCelebration'
+import { Button } from '@/components/ui/Button'
 import { MatchPlayCard } from './components/MatchPlayCard'
 // CourseInfoCard eliminado — su info ahora vive en RondaHeader (fix inbox cd5583d9)
 import { TeamLeaderboards } from './components/TeamLeaderboards'
@@ -233,13 +233,16 @@ function RondaLibrePageContent() {
   }
   // En juego se manda solo el link (los scores de una imagen quedan viejos); terminada, además la imagen.
   const compartirEnVivo = () => compartir({ payload: { title: LIVE_ROUND_TITLE, text: shareText, url: shareUrl }, imagen: null })
+  // La imagen y la tabla del resultado salen de acá. En juego no hay: con `?finished=true` (cerré mi tarjeta) los demás
+  // pueden seguir jugando.
+  const base = { ronda: rondaACompartir, fecha: fechaDisplay, hcpAMostrar }
+  const resultadoIndividual = isEnCurso || mr ? null : imagenIndividual({ ...base, leaderboard, parMap })
+  const resultadoDeEquipos = isEnCurso || !isTeamFormat ? null : imagenDeEquipos({ ...base, equipos: teamRanking })
   const compartirResultado = () => {
-    // `?finished=true` (cerré mi tarjeta) muestra el cuadro final aunque los demás sigan jugando: todavía no hay resultado.
     if (isEnCurso) return compartirEnVivo()
-    const base = { ronda: rondaACompartir, fecha: fechaDisplay, hcpAMostrar }
     const imagen = mr
       ? imagenDelMatch({ ...base, jugadores: ronda.ronda_libre_jugadores, match: mr })
-      : isTeamFormat ? imagenDeEquipos({ ...base, equipos: teamRanking }) : imagenIndividual({ ...base, leaderboard, parMap })
+      : isTeamFormat ? resultadoDeEquipos : resultadoIndividual
     return compartir({ payload: { title: `${cancha} — Golfers+`, text: shareText, url: shareUrl }, imagen })
   }
 
@@ -247,6 +250,7 @@ function RondaLibrePageContent() {
   const timbaFinalizada = esRondaCerrada(ronda.estado)
   // Timba o Skins: su resultado es propio (`esJuegoConPlata`); ningún ranking, ganador ni momento de golpes va.
   const juegoPropio = timba.esTimba || timba.esSkins
+  const hayTabla = !!(isTeamFormat ? resultadoDeEquipos : resultadoIndividual) && !juegoPropio
   const vistaSkins = timba.juegoSkins.estado === 'ok' ? timba.juegoSkins.vista : null
   const skinsEnVivo = timba.esSkins && (
     <SkinsEnVivo
@@ -292,12 +296,67 @@ function RondaLibrePageContent() {
     />
   )
 
+  const resumenDeMiRonda = (
+    <>
+      {/* RoundHighlights — solo para el jugador autenticado */}
+      {/* Total y tira con la tarjeta como va al historial (hoyos estimados WHS incluidos y
+          rayados); mejor/peor y desglose, sólo con los hoyos realmente jugados. */}
+      {/* Skins: con X la tarjeta no tiene golpes en todos los hoyos (y no va al historial): un total diría otra cosa. */}
+      {isFinished && myHighlights && !timba.esSkins && (
+        <RoundHighlights
+          data={myHighlights.data}
+          scores={guardarHistorial.vistaPrevia?.scores ?? myHighlights.scores}
+          parMap={parMap}
+          totalHoles={ronda.holes}
+          hoyos={hoyosDeLaRonda(ronda.hoyo_inicio, ronda.holes)}
+          hoyosEstimados={guardarHistorial.vistaPrevia?.estimados.map(e => e.hoyo)}
+        />
+      )}
+
+      {/* Ya en el historial: los hoyos estimados se ven solos, con el enlace para corregirlos allá. */}
+      {isFinished && myHighlights && guardarHistorial.vistaPrevia && guardarHistorial.estado === 'guardado' && (
+        <HoyosEstimados
+          estimados={guardarHistorial.vistaPrevia.estimados}
+          scores={guardarHistorial.vistaPrevia.scores}
+          parMap={parMap}
+          correcciones={guardarHistorial.vistaPrevia.correcciones}
+          editable={false}
+          onCorregir={guardarHistorial.corregir}
+          historialHref="/perfil/historial"
+        />
+      )}
+    </>
+  )
+  const guardarMiRonda = (
+    <>
+      {/* Pegado a "tu ronda": si queda abajo del feed nadie lo ve y la ronda "desaparece" del historial.
+          Los hoyos estimados van DENTRO de la misma superficie: corregir y guardar son una unidad. */}
+      {isFinished && (
+        <GuardarEnMiHistorial estado={guardarHistorial.estado} onGuardar={() => { void guardarHistorial.guardar() }}>
+          {myHighlights && guardarHistorial.vistaPrevia && (
+            <HoyosEstimados
+              incrustado
+              estimados={guardarHistorial.vistaPrevia.estimados}
+              scores={guardarHistorial.vistaPrevia.scores}
+              parMap={parMap}
+              correcciones={guardarHistorial.vistaPrevia.correcciones}
+              editable={guardarHistorial.estado === 'disponible'}
+              onCorregir={guardarHistorial.corregir}
+              historialHref={null}
+            />
+          )}
+        </GuardarEnMiHistorial>
+      )}
+    </>
+  )
+
   return (
     <div style={{ background: 'var(--bg)', flex: '1 0 auto', fontFamily: 'DM Sans, sans-serif' }}>
       <RondaHeader
+        codigo={codigo}
         isFinished={isFinished}
         isEnCurso={isEnCurso}
-        courseName={ronda.course_name}
+        courseName={cancha}
         fechaDisplay={fechaDisplay}
         holes={ronda.holes}
         timeSinceUpdate={timeSinceUpdate}
@@ -309,9 +368,10 @@ function RondaLibrePageContent() {
         participantes={participantesDeLaRonda(ronda.ronda_libre_jugadores.map(j => j.id), equipos)}
       />
 
-      <div style={{ maxWidth: '640px', margin: '0 auto', padding: '20px 16px' }}>
+      {/* Cerrada, la tabla va pegada al encabezado. */}
+      <div style={{ maxWidth: '640px', margin: '0 auto', padding: `${hayTabla && !vistaVisor?.soloBruto ? 0 : 20}px 16px 20px` }}>
 
-        {isAdminRound && !isAdmin && currentUserId && adminPlayerName && (
+        {!hayTabla && isAdminRound && !isAdmin && currentUserId && adminPlayerName && (
           <AdminInfoBanner adminPlayerName={adminPlayerName} />
         )}
 
@@ -322,65 +382,7 @@ function RondaLibrePageContent() {
           <MatchPlayWinner ronda={ronda} mr={mr} onShare={() => { void compartirResultado() }} shareVariant={shareVariant} />
         )}
 
-        {/* RoundHighlights — solo para el jugador autenticado */}
-        {/* Total y tira con la tarjeta como va al historial (hoyos estimados WHS incluidos y
-            rayados); mejor/peor y desglose, sólo con los hoyos realmente jugados. */}
-        {/* Skins: con X la tarjeta no tiene golpes en todos los hoyos (y no va al historial): un total diría otra cosa. */}
-        {isFinished && myHighlights && !timba.esSkins && (
-          <RoundHighlights
-            data={myHighlights.data}
-            scores={guardarHistorial.vistaPrevia?.scores ?? myHighlights.scores}
-            parMap={parMap}
-            totalHoles={ronda.holes}
-            hoyos={hoyosDeLaRonda(ronda.hoyo_inicio, ronda.holes)}
-            hoyosEstimados={guardarHistorial.vistaPrevia?.estimados.map(e => e.hoyo)}
-          />
-        )}
-
-        {/* Ya en el historial: los hoyos estimados se ven solos, con el enlace para corregirlos allá. */}
-        {isFinished && myHighlights && guardarHistorial.vistaPrevia && guardarHistorial.estado === 'guardado' && (
-          <HoyosEstimados
-            estimados={guardarHistorial.vistaPrevia.estimados}
-            scores={guardarHistorial.vistaPrevia.scores}
-            parMap={parMap}
-            correcciones={guardarHistorial.vistaPrevia.correcciones}
-            editable={false}
-            onCorregir={guardarHistorial.corregir}
-            historialHref="/perfil/historial"
-          />
-        )}
-
-        {/* Pegado a "tu ronda": si queda abajo del feed nadie lo ve y la ronda "desaparece" del historial.
-            Los hoyos estimados van DENTRO de la misma superficie: corregir y guardar son una unidad. */}
-        {isFinished && (
-          <GuardarEnMiHistorial estado={guardarHistorial.estado} onGuardar={() => { void guardarHistorial.guardar() }}>
-            {myHighlights && guardarHistorial.vistaPrevia && (
-              <HoyosEstimados
-                incrustado
-                estimados={guardarHistorial.vistaPrevia.estimados}
-                scores={guardarHistorial.vistaPrevia.scores}
-                parMap={parMap}
-                correcciones={guardarHistorial.vistaPrevia.correcciones}
-                editable={guardarHistorial.estado === 'disponible'}
-                onCorregir={guardarHistorial.corregir}
-                historialHref={null}
-              />
-            )}
-          </GuardarEnMiHistorial>
-        )}
-
-        {isFinished && ronda.formato_juego !== 'match_play' &&
-          (isTeamFormat ? teamRanking.length > 0 : leaderboard.length > 0) &&
-          hayDatos && (
-          <WinnerCelebration
-            ronda={ronda}
-            leaderboard={leaderboard}
-            fechaDisplay={fechaDisplay}
-            onShare={() => { void compartirResultado() }}
-            shareVariant={shareVariant}
-            teams={isTeamFormat ? teamRanking : undefined}
-          />
-        )}
+        {!hayTabla && <>{resumenDeMiRonda}{guardarMiRonda}</>}
 
         {isEnCurso && role === 'espectador' && (
           <div style={{ marginBottom: '12px' }}>
@@ -422,6 +424,7 @@ function RondaLibrePageContent() {
             // En vivo y con el neto a la vista: si este visor ve la ronda en bruto (`vistaVisor.soloBruto`), un % del
             // gross de una competencia neta diría otro ganador (revisión Fable #894).
             enVivo={!isFinished && !vistaVisor?.soloBruto}
+            resultado={resultadoDeEquipos}
           />
         )}
 
@@ -441,8 +444,19 @@ function RondaLibrePageContent() {
             fechaDisplay={fechaDisplay}
             expanded={expanded}
             onToggleExpand={(id) => setExpanded(prev => prev === id ? null : id)}
+            resultado={resultadoIndividual}
+            destacaAlGanador={!isTeamFormat}
           />
         )}
+
+        {/* Cerrada, la tabla va primero (es lo que abre el link); lo propio, pegado debajo y antes del feed. */}
+        {hayTabla && (<>
+          <div style={{ marginBottom: '12px' }}>
+            <Button variant={shareVariant} fullWidth onClick={() => { void compartirResultado() }}>Compartir resultado</Button>
+          </div>
+          {guardarMiRonda}
+          {resumenDeMiRonda}
+        </>)}
         </>)}
 
         {/* Scramble: el % de ganar es el propio de equipos (GwiScramble, en la tabla; solo con 2 equipos). */}
@@ -467,8 +481,8 @@ function RondaLibrePageContent() {
 
         {!isFinished && <RefreshStatus countdown={countdown} maxCountdown={INTERVALO_EN_VIVO_S} onRefresh={retry} />}
 
-        {/* UN primario + ghost "Copiar link". Finalizada, el primario vive en el cuadro ganador. */}
-        {!isFinished && <CompartirEnVivo onCompartir={() => { void compartirEnVivo() }} />}
+        {/* UN primario + ghost "Copiar link". Cerrada, se comparte desde la tabla del resultado (o el cuadro del match). */}
+        {isEnCurso && !(isFinished && mr) && <CompartirEnVivo onCompartir={() => { void compartirEnVivo() }} />}
 
         {mostrarCopiarLink(hayDatos, hasCourse) && (
           <button

@@ -1,6 +1,6 @@
 // Cuadro ganador de match play (finalizada). Héroe editorial puro: el VS + el
 // detalle hoyo-a-hoyo viven UNA sola vez en MatchPlayCard, abajo.
-import { Trophy, Handshake } from '@/components/icons'
+import { Trophy, Handshake, Flag } from '@/components/icons'
 import { Button } from '@/components/ui/Button'
 import type { MatchResult } from '@/golf/formats/match-play'
 import type { RondaLibre } from '@/types/ronda'
@@ -9,7 +9,7 @@ export interface MatchPlayWinnerProps {
   ronda: RondaLibre
   mr: MatchResult
   onShare: () => void
-  /** Ver WinnerCelebration: `nav` cuando otra acción de la vista es la principal. */
+  /** `nav` cuando otra acción de la vista es la principal (DESIGN.md §5: un dorado sólido por vista). */
   shareVariant?: 'commit' | 'nav'
 }
 
@@ -30,9 +30,7 @@ export function MatchPlayWinner({ ronda, mr, onShare, shareVariant = 'commit' }:
       <div style={{
         background: 'var(--bg-surface)', borderRadius: '16px',
         border: '2px solid var(--brand)', overflow: 'hidden',
-        boxShadow: '0 4px 24px rgba(196,153,42,0.15)',
       }}>
-        <div style={{ height: '4px', background: 'linear-gradient(90deg, var(--brand), #d4a843, var(--brand))' }} />
         <div style={{ display: 'flex', justifyContent: 'center', padding: '14px 20px 0' }}>
           <span style={{
             padding: '4px 12px', background: 'rgba(196,153,42,0.1)', color: 'var(--brand-on-bg)',
@@ -42,7 +40,7 @@ export function MatchPlayWinner({ ronda, mr, onShare, shareVariant = 'commit' }:
         </div>
         <div style={{ padding: '18px 20px 20px', textAlign: 'center' }}>
           <div style={{ display: 'flex', justifyContent: 'center', color: 'var(--brand-on-bg)', marginBottom: '8px' }}>
-            {isAllSquare ? <Handshake size={34} /> : <Trophy size={34} />}
+            {isAllSquare ? <Handshake size={34} /> : ganador ? <Trophy size={34} /> : <Flag size={34} />}
           </div>
           <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--brand-on-bg)', marginBottom: '6px' }}>
             {etiqueta}

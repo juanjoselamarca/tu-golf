@@ -95,7 +95,7 @@ function filaDe(page: Page, nombre: string): Locator {
 async function resumenFila(fila: Locator): Promise<string[]> {
   const [pos = '', jugador = '', hcp = '', score = '', thru = ''] = await fila.locator(':scope > *').allInnerTexts()
   const [principal = '', secundario = ''] = score.split('\n').map(x => x.trim())
-  return [pos.trim(), jugador.replace(/[▲▼]/g, '').trim(), hcp.trim(), principal, secundario, thru.trim()]
+  return [pos.trim(), jugador.trim(), hcp.trim(), principal, secundario, thru.trim()]
 }
 
 test.describe('Ronda libre Stroke Play neto — clasificación', () => {

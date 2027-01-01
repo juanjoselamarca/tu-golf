@@ -113,7 +113,7 @@ describe('imagenDelMatch', () => {
 
 describe('imagenDeEquipos', () => {
   const equipo = (nombre: string, diff: number, o: Partial<TeamShareRow> = {}): TeamShareRow => ({
-    nombre, jugadores: ['Ana Vial', 'Beto Ruiz'], score: 72 + diff, gross: 75 + diff, diff, diffGross: diff + 3, holesPlayed: 18, sinHandicap: false, ...o,
+    id: nombre, nombre, jugadores: ['Ana Vial', 'Beto Ruiz'], score: 72 + diff, gross: 75 + diff, diff, diffGross: diff + 3, holesPlayed: 18, sinHandicap: false, ...o,
   })
   const imagen = (equipos: TeamShareRow[], modo: ModoJuego = 'gross') =>
     imagenDeEquipos({ ronda: { ...rondaDe([], modo, 'scramble'), holes: 18, hoyo_inicio: 1 }, fecha: '28 nov', equipos })

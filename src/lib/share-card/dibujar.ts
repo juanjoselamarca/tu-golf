@@ -130,26 +130,41 @@ function dibujarMitad(ctx: Ctx, m: MitadDeLaImagen, y: number) {
   escribir(ctx, String(m.score), centroDe(9), yScore, { px: 38, peso: 700, color: COLOR.texto }, 'center')
 }
 
+/** La franja con los primeros `n`: cada nombre ya medido para su parte del ancho. */
+function repartirFranja(ctx: Ctx, todas: readonly FilaDeLaImagen[], n: number) {
+  const ancho = (ANCHO - MARGEN * 2) / (n + (n < todas.length ? 1 : 0))
+  return {
+    ancho,
+    filas: todas.slice(0, n).map(f => {
+      // Uno solo tiene toda la franja: va con su nombre completo.
+      const quien = todas.length === 1 ? f.nombres.join(' y ') : f.corto
+      const numero = f.valores[f.valores.length - 1]
+      const libre = ancho - 28 - (numero ? medir(ctx, numero, NUMERO_DE_LA_FRANJA) + 14 : 0)
+      const letra = letraQueCabe(ctx, quien, { px: 38, peso: 500, color: COLOR.gris }, libre, 24)
+      const nombre = recortar(ctx, quien, letra, libre)
+      return { nombre, cortado: nombre !== quien, numero, letra }
+    }),
+  }
+}
+const NUMERO_DE_LA_FRANJA: Letra = { px: 42, peso: 700, color: COLOR.texto }
+
 /** Los que no ganaron, repartidos en una línea: nombre corto y su número. */
 function dibujarFranja(ctx: Ctx, todas: readonly FilaDeLaImagen[], y: number) {
   const centro = y + ALTO_FRANJA / 2
   // Más de cuatro no caben legibles: los tres primeros y cuántos faltan (la tabla entera va en la otra imagen).
-  const filas = todas.length > 4 ? todas.slice(0, 3) : todas
-  const ancho = (ANCHO - MARGEN * 2) / (filas.length + (filas.length < todas.length ? 1 : 0))
-  if (filas.length < todas.length) {
-    escribir(ctx, `y ${todas.length - filas.length} más`, MARGEN + ancho * filas.length, centro, { px: 38, peso: 500, color: COLOR.gris })
+  let n = todas.length > 4 ? 3 : todas.length
+  let franja = repartirFranja(ctx, todas, n)
+  // Dos nombres parecidos cortados en el mismo punto se leen como el mismo: se muestran menos, con más espacio.
+  const seConfunden = () => franja.filas.some((f, i) => f.cortado && franja.filas.some((g, j) => j !== i && g.nombre === f.nombre))
+  while (n > 1 && seConfunden()) franja = repartirFranja(ctx, todas, --n)
+
+  if (n < todas.length) {
+    escribir(ctx, `y ${todas.length - n} más`, MARGEN + franja.ancho * n, centro, { px: 38, peso: 500, color: COLOR.gris })
   }
-  filas.forEach((f, i) => {
-    // Uno solo tiene toda la franja: va con su nombre completo.
-    const quien = filas.length === 1 ? f.nombres.join(' y ') : f.corto
-    const x = MARGEN + ancho * i
-    const numero = f.valores[f.valores.length - 1]
-    const letraNumero: Letra = { px: 42, peso: 700, color: COLOR.texto }
-    const libre = ancho - 28 - (numero ? medir(ctx, numero, letraNumero) + 14 : 0)
-    const letra = letraQueCabe(ctx, quien, { px: 38, peso: 500, color: COLOR.gris }, libre, 24)
-    const nombre = recortar(ctx, quien, letra, libre)
-    escribir(ctx, nombre, x, centro, letra)
-    if (numero) escribir(ctx, numero, x + medir(ctx, nombre, letra) + 14, centro, letraNumero)
+  franja.filas.forEach((f, i) => {
+    const x = MARGEN + franja.ancho * i
+    escribir(ctx, f.nombre, x, centro, f.letra)
+    if (f.numero) escribir(ctx, f.numero, x + medir(ctx, f.nombre, f.letra) + 14, centro, NUMERO_DE_LA_FRANJA)
   })
 }
 
