@@ -35,6 +35,7 @@ import { configParaEnviar } from './hooks/timba-del-formulario'
 import { useCreadorDeRonda, recordarUltimaCancha } from './hooks/useCreadorDeRonda'
 import { destinoAlCrear } from './hooks/destino-al-crear'
 import { useCrearRonda, jugadoresDeLaRonda } from './hooks/useCrearRonda'
+import { useEmbudoDeNuevaRonda } from './hooks/useEmbudoDeNuevaRonda'
 import { useEquiposDeClub } from './hooks/useEquiposDeClub'
 import { teeDelRival, useFormularioDeRonda } from './hooks/useFormularioDeRonda'
 import { useHandicapDeCancha } from './hooks/useHandicapDeCancha'
@@ -54,6 +55,10 @@ export default function NuevaRondaLibrePage() {
   const router = useRouter()
   const creador = useCreadorDeRonda()
   const form = useFormularioDeRonda()
+  const embudo = useEmbudoDeNuevaRonda({
+    userId: creador.userId, lista: creador.cargado, tieneRecientes: creador.rondasRecientes.length > 0,
+    hayCancha: !!form.cancha, hayOtroJugador: form.hayGente,
+  })
   // Timba libre y Skins: una sola pregunta del permiso (`puedeCrearJuegoPersonalizado`); cada juego, su interruptor.
   const estadoDelPermiso = useEstadoDelPermisoDeJuegosDeLaRonda()
   const permisoDeJuego = estadoDelPermiso === 'si'
@@ -85,6 +90,7 @@ export default function NuevaRondaLibrePage() {
     precargada.current = true
     if (form.courseId) return
     const precarga = queSePrecarga(creador.rondasRecientes[0] ?? null, creador.ultimaCancha)
+    if (precarga) embudo.marcarCanchaPrecargada()
     if (precarga && 'ronda' in precarga) form.precargarUltimaRonda(precarga.ronda)
     else if (precarga) form.elegirCancha(precarga.cancha)
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -188,6 +194,7 @@ export default function NuevaRondaLibrePage() {
     quienAnotaEquiposDeClub: club.quienAnotaParaEnviar,
     anotarDrivesEquiposDeClub: club.anotarDrivesParaEnviar,
     drivesMinimoEquiposDeClub: club.drivesMinimoParaEnviar,
+    datosDelEmbudo: embudo.datosDelEmbudo,
   })
   const problemaDeNueves: ProblemaDeLaRonda | null = faltanNueves === 0 ? null : faltanNueves === 1
     ? { titulo: 'Falta un nueve', detalle: 'Toca el otro nueve que juegan.' }

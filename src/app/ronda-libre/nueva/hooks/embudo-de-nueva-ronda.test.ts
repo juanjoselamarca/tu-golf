@@ -1,0 +1,60 @@
+import { describe, it, expect } from 'vitest'
+import { avanzarEmbudo, datosParaRondaCreada, embudoNuevo, type FotoDeLaPantalla } from './embudo-de-nueva-ronda'
+
+const foto = (over: Partial<FotoDeLaPantalla> = {}): FotoDeLaPantalla => ({
+  lista: true, tieneRecientes: false, hayCancha: false, canchaPrecargada: false, hayOtroJugador: false, ...over,
+})
+const T0 = 1_000_000
+const abierto = () => avanzarEmbudo(embudoNuevo('v1'), foto(), T0).estado
+
+describe('avanzarEmbudo', () => {
+  it('mientras carga no hay eventos ni corre el tiempo', () => {
+    const r = avanzarEmbudo(embudoNuevo('v1'), foto({ lista: false }), T0)
+    expect(r.eventos).toEqual([])
+    expect(r.estado.abiertaEn).toBeNull()
+  })
+
+  it('al quedar usable: abierta, con la visita y si trae recientes', () => {
+    const r = avanzarEmbudo(embudoNuevo('v1'), foto({ tieneRecientes: true }), T0)
+    expect(r.eventos).toEqual([{ nombre: 'nueva_ronda_abierta', datos: { visita_id: 'v1', tiene_recientes: true } }])
+  })
+
+  it('cancha elegida por el usuario: precargada false y los segundos desde abrir', () => {
+    const r = avanzarEmbudo(abierto(), foto({ hayCancha: true }), T0 + 12_400)
+    expect(r.eventos).toEqual([{ nombre: 'nueva_ronda_cancha_elegida', datos: { visita_id: 'v1', precargada: false, segundos: 12 } }])
+  })
+
+  it('cancha puesta por la pantalla: precargada true', () => {
+    const r = avanzarEmbudo(abierto(), foto({ hayCancha: true, canchaPrecargada: true }), T0 + 20)
+    expect(r.eventos[0].datos).toEqual({ visita_id: 'v1', precargada: true, segundos: 0 })
+  })
+
+  it('primer jugador además del creador: sus segundos', () => {
+    const r = avanzarEmbudo(abierto(), foto({ hayOtroJugador: true }), T0 + 30_000)
+    expect(r.eventos).toEqual([{ nombre: 'nueva_ronda_jugador_agregado', datos: { visita_id: 'v1', segundos: 30 } }])
+  })
+
+  it('cada paso una sola vez, aunque se borre y se vuelva a poner', () => {
+    let { estado } = avanzarEmbudo(abierto(), foto({ hayCancha: true, hayOtroJugador: true }), T0 + 1000)
+    const despues = [foto(), foto({ hayCancha: true }), foto({ hayOtroJugador: true }), foto({ lista: false })]
+    for (const f of despues) {
+      const r = avanzarEmbudo(estado, f, T0 + 2000)
+      expect(r.eventos).toEqual([])
+      estado = r.estado
+    }
+  })
+
+  it('el reloj del teléfono corregido hacia atrás no da segundos negativos', () => {
+    const r = avanzarEmbudo(abierto(), foto({ hayCancha: true }), T0 - 60_000)
+    expect(r.eventos[0].datos.segundos).toBe(0)
+  })
+})
+
+describe('datosParaRondaCreada', () => {
+  it('la visita y los segundos desde abrir', () => {
+    expect(datosParaRondaCreada(abierto(), T0 + 45_000)).toEqual({ visita_id: 'v1', segundos_desde_abrir: 45 })
+  })
+  it('sin haber abierto: segundos null', () => {
+    expect(datosParaRondaCreada(embudoNuevo('v1'), T0)).toEqual({ visita_id: 'v1', segundos_desde_abrir: null })
+  })
+})
