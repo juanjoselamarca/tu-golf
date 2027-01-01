@@ -5,6 +5,7 @@ import { fedegolfPageLogin } from '@/lib/fedegolf/page-login'
 import { fedegolfLogin } from '@/lib/fedegolf/client'
 import { fedegolfGetTarjetasIndice } from '@/lib/fedegolf/tarjetas'
 import { capturarTarjetas } from '@/lib/fedegolf/capturar-tarjetas'
+import { persistenciaIndice } from '@/lib/fedegolf/persistencia-indice'
 import { captureError } from '@/lib/error-tracking'
 import { sincronizarTarjetas, type ResultadoSyncTarjetas } from '@/lib/fedegolf/sincronizar-tarjetas'
 
@@ -71,13 +72,7 @@ export async function POST() {
       },
       pageLogin: fedegolfPageLogin,
       verificarClave: fedegolfLogin,
-      marcarClaveRechazada: async (passwordEncrypted) => {
-        const { error } = await credenciales()
-          .update({ activo: false })
-          .eq('user_id', user.id)
-          .eq('password_encrypted', passwordEncrypted)
-        if (error) reportar(error, 'marcar_clave_rechazada')
-      },
+      marcarClaveRechazada: persistenciaIndice(supabase, user.id, reportar).marcarClaveRechazada,
       getTarjetas: async (session) => (await fedegolfGetTarjetasIndice(session)).tarjetas,
       capturar: async (tarjetas) => (await capturarTarjetas(supabase, user.id, tarjetas)).total,
       reportar,

@@ -47,8 +47,7 @@ export default function FedegolfSync() {
           recordarNoVinculado(user.id)
           return
         }
-        // Clave cambiada en fedegolf.cl: el índice sigue (es por RUT), pero las
-        // tarjetas necesitan la clave → no se piden hasta que reconecte.
+        // Clave cambiada en fedegolf.cl: ni el índice ni las tarjetas se piden hasta que reconecte.
         if (!data?.requiere_reconexion) syncTarjetas()
         // Avisar el último cambio de índice UNA vez por dispositivo, lo haya
         // detectado este request, el cron de la madrugada u otro dispositivo.

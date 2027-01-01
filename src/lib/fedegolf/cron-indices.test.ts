@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { correrCronIndices, ordenarParaCron, esFallaMasiva, type DepsCronIndices, type FilaCron } from './cron-indices'
+import { correrCronIndices, ordenarParaCron, esFallaMasiva, textoFallaMasiva, type DepsCronIndices, type FilaCron } from './cron-indices'
 import type { ResultadoSyncIndice } from './sincronizar-indice'
 
 const fila = (id: string, ultimo_sync: string | null): FilaCron => ({ id, user_id: `u-${id}`, ultimo_sync })
@@ -32,8 +32,8 @@ describe('ordenarParaCron', () => {
 })
 
 describe('esFallaMasiva', () => {
-  const r = (procesados: number, degradados: number, fallidos = 0, sin_indice = 0) =>
-    ({ total: procesados, procesados, cambiados: 0, avisados: 0, degradados, sin_indice, fallidos, pendientes: 0, cortado_por_fedegolf: false })
+  const r = (procesados: number, degradados: number, fallidos = 0, sin_indice = 0, claves_rechazadas = 0) =>
+    ({ total: procesados, procesados, cambiados: 0, avisados: 0, degradados, sin_indice, por_reconectar: 0, claves_rechazadas, fallidos, pendientes: 0, cortado_por_fedegolf: false })
   it.each([
     [r(10, 5), true],
     [r(10, 3, 2), true],
@@ -50,6 +50,13 @@ describe('esFallaMasiva', () => {
     [r(1, 0, 0, 1), false],
     [r(10, 3, 0, 3), true],
     [r(10, 4, 0, 2), true],
+    // Clave rechazada: una suelta es del socio; varias a la vez es FedeGolf.
+    [r(1, 0, 0, 0, 1), false],
+    [r(3, 0, 0, 0, 1), false],
+    [r(3, 2, 0, 0, 1), true],
+    [r(3, 0, 0, 0, 3), true],
+    [r(10, 0, 0, 0, 2), false],
+    [r(10, 0, 0, 0, 5), true],
   ])('%o → %s', (resumen, esperado) => expect(esFallaMasiva(resumen)).toBe(esperado))
 })
 
@@ -60,7 +67,7 @@ describe('correrCronIndices', () => {
         .mockResolvedValueOnce(sync(true)).mockResolvedValueOnce(sync(false)).mockResolvedValueOnce(sync(true)),
     })
     expect(await correrCronIndices(d)).toEqual({
-      total: 3, procesados: 3, cambiados: 2, avisados: 2, degradados: 0, sin_indice: 0, fallidos: 0, pendientes: 0,
+      total: 3, procesados: 3, cambiados: 2, avisados: 2, degradados: 0, sin_indice: 0, por_reconectar: 0, claves_rechazadas: 0, fallidos: 0, pendientes: 0,
       cortado_por_fedegolf: false,
     })
     // Solo los cambios avisan, con el índice nuevo y el anterior.
@@ -128,6 +135,48 @@ describe('correrCronIndices', () => {
     expect(await correrCronIndices(d, { concurrencia: 1, maxCaidasSeguidas: 2 })).toMatchObject({
       procesados: 3, degradados: 2, sin_indice: 1, cortado_por_fedegolf: false,
     })
+  })
+
+  it('las claves ya rechazadas no cuentan como falla: el único que respondió bien no dispara la alarma', async () => {
+    const reconectar: ResultadoSyncIndice = { estado: 'requiere_reconexion', indice: 8.3, reconectar: true }
+    const d = deps([fila('a', null), fila('b', null), fila('c', null)], {
+      sincronizarUsuario: vi.fn().mockResolvedValueOnce(reconectar).mockResolvedValueOnce(reconectar).mockResolvedValueOnce(sync(false)),
+    })
+    const r = await correrCronIndices(d, { concurrencia: 1 })
+    expect(r).toMatchObject({ total: 3, procesados: 1, por_reconectar: 2, degradados: 0, pendientes: 0 })
+    expect(esFallaMasiva(r)).toBe(false)
+  })
+
+  it('el aviso de falla masiva dice cuántos fallaron', async () => {
+    const d = deps([fila('a', null), fila('b', null), fila('c', null)], { sincronizarUsuario: vi.fn().mockResolvedValue(caido) })
+    const r = await correrCronIndices(d)
+    expect(esFallaMasiva(r)).toBe(true)
+    expect(textoFallaMasiva(r)).toContain('De 3 consultados, 3 volvieron sin dato')
+  })
+
+  const rechazada: ResultadoSyncIndice = { estado: 'degradado', indice: 8.3, motivo: 'credenciales', reconectar: true }
+
+  it('un socio que cambió su clave no es una falla de FedeGolf', async () => {
+    const r = await correrCronIndices(deps([fila('a', null)], { sincronizarUsuario: vi.fn().mockResolvedValue(rechazada) }))
+    expect(r).toMatchObject({ procesados: 1, claves_rechazadas: 1, degradados: 0 })
+    expect(esFallaMasiva(r)).toBe(false)
+  })
+
+  it('todas las claves rechazadas el mismo día → avisa ese día y dice por qué', async () => {
+    const d = deps([fila('a', null), fila('b', null), fila('c', null)], { sincronizarUsuario: vi.fn().mockResolvedValue(rechazada) })
+    const r = await correrCronIndices(d)
+    expect(esFallaMasiva(r)).toBe(true)
+    expect(textoFallaMasiva(r)).toContain('rechazó 3 de 3 claves')
+  })
+
+  it('el aviso no mezcla claves rechazadas con caídas', async () => {
+    const correr = (...rs: ResultadoSyncIndice[]) => {
+      const sincronizarUsuario = vi.fn()
+      rs.forEach(x => sincronizarUsuario.mockResolvedValueOnce(x))
+      return correrCronIndices(deps(rs.map((_, i) => fila(String(i), null)), { sincronizarUsuario }), { concurrencia: 1 })
+    }
+    expect(textoFallaMasiva(await correr(rechazada, caido, caido))).toContain('De 2 consultados, 2 volvieron sin dato')
+    expect(textoFallaMasiva(await correr(rechazada, rechazada, caido))).toContain('Además, consultas fallidas: 1')
   })
 
   it('sin vinculados → resumen vacío', async () => {

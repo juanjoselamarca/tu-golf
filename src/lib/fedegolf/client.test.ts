@@ -72,51 +72,65 @@ describe('fedegolfLogin', () => {
   })
 })
 
+const SESION = { cookie: 'PHPSESSID=pagina' }
+
 describe('fedegolfGetIndice', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('parsea el índice (302 real del endpoint público)', async () => {
+  it('parsea el índice (302 real con JSON)', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(res(302, { indice: '8.3' })))
-    await expect(fedegolfGetIndice('1-9')).resolves.toEqual({ rut: '1-9', indice: 8.3 })
+    await expect(fedegolfGetIndice(SESION, '1-9')).resolves.toEqual({ rut: '1-9', indice: 8.3 })
   })
 
-  it('es público: no manda cookie de sesión', async () => {
+  it('manda la cookie de la sesión del socio', async () => {
     const f = vi.fn().mockResolvedValue(res(302, { indice: '8.3' }))
     vi.stubGlobal('fetch', f)
-    await fedegolfGetIndice('1-9')
-    expect((f.mock.calls[0][1] as RequestInit).headers).not.toHaveProperty('Cookie')
+    await fedegolfGetIndice(SESION, '1-9')
+    expect((f.mock.calls[0][1] as RequestInit).headers).toHaveProperty('Cookie', SESION.cookie)
+  })
+
+  it('regresión 18-dic-2026: 302 a ?redirect= con cuerpo vacío → lo nombra como sesión, no como JSON inválido', async () => {
+    // Respuesta real del 27-dic-2026 sin sesión.
+    const guard = new Response(null, {
+      status: 302,
+      headers: { location: 'https://www.fedegolf.cl?redirect=/sistema/publico/modVeinteMejoresPalos/json.php' },
+    })
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(guard))
+    const err = await fedegolfGetIndice(SESION, '1-9').catch((e) => e)
+    expect(esFedegolfError(err, 'respuesta_inesperada')).toBe(true)
+    expect(err.message).toContain('iniciar sesión')
   })
 
   it('RUT no encontrado (400 real, body con el RUT) → respuesta_inesperada sin el RUT', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(res(400, { error: 'usario no encontrado para el rut: 12345678-5' })))
-    const err = await fedegolfGetIndice('12345678-5').catch((e) => e)
+    const err = await fedegolfGetIndice(SESION, '12345678-5').catch((e) => e)
     expect(esFedegolfError(err, 'respuesta_inesperada')).toBe(true)
     expect(err.message).not.toContain('12345678')
   })
 
   it('JSON inválido → respuesta_inesperada', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(res(200, '__invalid__')))
-    const err = await fedegolfGetIndice('1-9').catch((e) => e)
+    const err = await fedegolfGetIndice(SESION, '1-9').catch((e) => e)
     expect(esFedegolfError(err, 'respuesta_inesperada')).toBe(true)
   })
 
   it('respuesta real de un RUT sin índice ({"indice":"100.0"}) → indice null', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(res(302, { indice: '100.0' })))
-    await expect(fedegolfGetIndice('1-9')).resolves.toEqual({ rut: '1-9', indice: null })
+    await expect(fedegolfGetIndice(SESION, '1-9')).resolves.toEqual({ rut: '1-9', indice: null })
   })
 
   it.each([{}, null, [], { handicap: '8.3' }, { error: 'x' }, 'texto'])(
     'cuerpo sin el campo indice (%o) → respuesta_inesperada, nunca "sin índice"',
     async (cuerpo) => {
       vi.stubGlobal('fetch', vi.fn().mockResolvedValue(res(302, cuerpo)))
-      const err = await fedegolfGetIndice('1-9').catch((e) => e)
+      const err = await fedegolfGetIndice(SESION, '1-9').catch((e) => e)
       expect(esFedegolfError(err, 'respuesta_inesperada')).toBe(true)
     },
   )
 
   it('4xx → respuesta_inesperada sin RUT en el mensaje', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(res(400, null)))
-    const err = await fedegolfGetIndice('12345678-9').catch((e) => e)
+    const err = await fedegolfGetIndice(SESION, '12345678-9').catch((e) => e)
     expect(esFedegolfError(err, 'respuesta_inesperada')).toBe(true)
     expect(err.message).not.toContain('12345678')
   })

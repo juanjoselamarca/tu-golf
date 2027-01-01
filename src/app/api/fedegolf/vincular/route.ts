@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
-import { fedegolfLogin, fedegolfGetIndice, fedegolfGetUsuario } from '@/lib/fedegolf/client'
+import { fedegolfLogin, fedegolfGetUsuario } from '@/lib/fedegolf/client'
+import { fedegolfGetIndiceConClave } from '@/lib/fedegolf/indice-con-clave'
 import { encrypt } from '@/lib/fedegolf/crypto'
 import { vincularFedegolf } from '@/lib/fedegolf/vincular'
 import { persistenciaIndice } from '@/lib/fedegolf/persistencia-indice'
@@ -64,7 +65,7 @@ export async function POST(request: Request) {
       {
         ...persistenciaIndice(supabase, user.id, reportar),
         login: fedegolfLogin,
-        getIndice: fedegolfGetIndice,
+        getIndice: fedegolfGetIndiceConClave,
         getUsuario: fedegolfGetUsuario,
         encrypt,
         reportar,

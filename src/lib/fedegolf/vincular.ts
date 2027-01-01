@@ -14,7 +14,7 @@ import { esCambioDeIndice, type DepsSyncIndice } from './sincronizar-indice'
 export interface DepsVincular
   extends Pick<DepsSyncIndice, 'leerCredenciales' | 'guardarSync' | 'registrarIndice' | 'sellarSinIndice' | 'reportar'> {
   login: (rut: string, password: string) => Promise<FedegolfSession>
-  getIndice: (rut: string) => Promise<FedegolfIndice>
+  getIndice: (rut: string, password: string) => Promise<FedegolfIndice>
   getUsuario: (session: FedegolfSession, rut: string) => Promise<FedegolfPerfil>
   encrypt: (valor: string) => string
   /**
@@ -55,7 +55,7 @@ export async function vincularFedegolf(
   let indice: number | null = null
   let respondio = false
   try {
-    indice = (await deps.getIndice(rut)).indice
+    indice = (await deps.getIndice(rut, password)).indice
     respondio = true
   } catch (err) {
     // Se vincula igual: el próximo sync (o el cron) trae el índice.

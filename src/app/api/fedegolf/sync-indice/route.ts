@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
-import { fedegolfGetIndice } from '@/lib/fedegolf/client'
+import { fedegolfLogin } from '@/lib/fedegolf/client'
+import { fedegolfGetIndiceConClave } from '@/lib/fedegolf/indice-con-clave'
 import { decrypt } from '@/lib/fedegolf/crypto'
 import { captureError } from '@/lib/error-tracking'
 import { checkRateLimitPersistente } from '@/lib/rate-limit'
@@ -27,7 +28,7 @@ const REINTENTO_FEDEGOLF_MS = 15 * 60 * 1000
 function aRespuesta(r: ResultadoSyncIndice, ultimoCambio: CambioIndice | null) {
   if (r.estado === 'no_vinculado') return { ok: false, linked: false, error: MENSAJE_NO_VINCULADO }
 
-  // Vinculado (aunque la clave haya cambiado: el índice es por RUT y sigue).
+  // Vinculado, aunque la clave haya cambiado (`requiere_reconexion`): se muestra el último índice conocido.
   const comun = {
     ok: true,
     linked: true,
@@ -43,6 +44,7 @@ function aRespuesta(r: ResultadoSyncIndice, ultimoCambio: CambioIndice | null) {
       return { ...comun, indice: r.indice, indice_anterior: null, cambio: false, cached: true, sin_indice: r.sinIndice }
     case 'sin_indice':
       return { ...comun, indice: r.indice, indice_anterior: null, cambio: false, cached: false, sin_indice: true }
+    case 'requiere_reconexion':
     case 'degradado':
       return { ...comun, indice: r.indice, indice_anterior: null, cambio: false, cached: true, degradado: true }
     case 'sincronizado':
@@ -84,7 +86,8 @@ export async function POST() {
       puedeConsultarFedegolf: async () =>
         (await checkRateLimitPersistente(`fedegolf-sync-indice:${user.id}`, 1, REINTENTO_FEDEGOLF_MS)).allowed,
       decrypt,
-      getIndice: fedegolfGetIndice,
+      getIndice: fedegolfGetIndiceConClave,
+      verificarClave: fedegolfLogin,
       reportar,
       ahora: () => Date.now(),
     })

@@ -2,13 +2,15 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { captureError } from '@/lib/error-tracking'
 import { esCronAutorizado } from '@/lib/secrets'
-import { fedegolfGetIndice } from '@/lib/fedegolf/client'
+import { fedegolfLogin } from '@/lib/fedegolf/client'
+import { fedegolfGetIndiceConClave } from '@/lib/fedegolf/indice-con-clave'
 import { decrypt } from '@/lib/fedegolf/crypto'
 import { esFedegolfError } from '@/lib/fedegolf/http'
 import { sincronizarIndice } from '@/lib/fedegolf/sincronizar-indice'
 import { persistenciaIndice } from '@/lib/fedegolf/persistencia-indice'
-import { correrCronIndices, esFallaMasiva, type FilaCron } from '@/lib/fedegolf/cron-indices'
+import { correrCronIndices, esFallaMasiva, textoFallaMasiva, type FilaCron } from '@/lib/fedegolf/cron-indices'
 import { depsAvisoIndice, notificarCambioIndice } from '@/lib/push/indice'
+import { sendMessage } from '@/lib/telegram-inbox'
 import { ventanaActiva } from '../../../../../scripts/ci/evento-en-vivo.mjs'
 import eventosEnVivo from '../../../../../config/eventos-en-vivo.json'
 
@@ -75,7 +77,8 @@ export async function GET(request: NextRequest) {
             ...persistenciaIndice(admin, userId, reportar),
             puedeConsultarFedegolf: async () => true,
             decrypt,
-            getIndice: fedegolfGetIndice,
+            getIndice: fedegolfGetIndiceConClave,
+            verificarClave: fedegolfLogin,
             reportar,
             ahora: () => Date.now(),
           },
@@ -99,6 +102,10 @@ export async function GET(request: NextRequest) {
       reportes.push(captureError(new Error('cron fedegolf-indices: falla masiva'), {
         context: 'cron/fedegolf-indices', level: 'error', meta: { paso: 'resumen', ...resumen },
       }))
+      // error_logs no lo mira nadie a diario: del 18 al 26-dic-2026 esta alarma sonó 9 días sin que se supiera.
+      // El cron corre una vez al día, así que es a lo más un aviso diario.
+      const chatId = Number(process.env.TELEGRAM_ALLOWED_CHAT_ID)
+      if (chatId) reportes.push(sendMessage(chatId, textoFallaMasiva(resumen)))
     }
     await Promise.allSettled(reportes)
     return NextResponse.json(resumen)

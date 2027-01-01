@@ -331,13 +331,13 @@ export function parseIndiceFedegolf(valor: unknown): number | null {
 }
 
 /**
- * Consulta el índice de handicap de un jugador por RUT.
- * Endpoint PÚBLICO: modVeinteMejoresPalos/json.php responde igual sin cookie, con
- * cookie anónima o con sesión (verificado 19-oct-2026), así que NO necesita login
- * ni la clave del usuario. RUT inexistente → 400 cuyo body trae el RUT (nunca se
- * propaga el body: el RUT es dato personal).
+ * Consulta el índice de handicap del socio de la sesión, por RUT.
+ * Necesita sesión de PÁGINA (`fedegolfPageLogin`). Hasta el 17-dic-2026 el endpoint
+ * era público; desde el 18-dic, sin sesión, responde 302 a `/?redirect=…` con el
+ * cuerpo vacío. RUT inexistente → 400 cuyo body trae el RUT (nunca se propaga el
+ * body: el RUT es dato personal).
  */
-export async function fedegolfGetIndice(rut: string): Promise<FedegolfIndice> {
+export async function fedegolfGetIndice(session: FedegolfSession, rut: string): Promise<FedegolfIndice> {
   const body = new URLSearchParams({
     action: 'get_indice_rut',
     rut,
@@ -350,11 +350,18 @@ export async function fedegolfGetIndice(rut: string): Promise<FedegolfIndice> {
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
         'User-Agent': FEDEGOLF_USER_AGENT,
+        Cookie: session.cookie,
       },
       body: body.toString(),
       redirect: 'manual',
     }
   )
+
+  // El 302 con JSON es una respuesta sana de este endpoint; el que manda a
+  // `?redirect=` es el guard de FedeGolf: la sesión no está autenticada.
+  if (res.status === 302 && /[?&]redirect=/.test(res.headers.get('location') ?? '')) {
+    throw new FedegolfError('respuesta_inesperada', 'get_indice_rut pide iniciar sesión')
+  }
 
   // Sin el RUT en el mensaje: es dato personal y el error viaja a los logs.
   if (!res.ok && res.status !== 302) {

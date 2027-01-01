@@ -12,12 +12,12 @@ export function persistenciaIndice(
   supabase: SupabaseClient,
   userId: string,
   reportar: Reportar,
-): Pick<DepsSyncIndice, 'leerCredenciales' | 'guardarSync' | 'registrarIndice' | 'sellarSinIndice'> {
+): Pick<DepsSyncIndice, 'leerCredenciales' | 'guardarSync' | 'registrarIndice' | 'sellarSinIndice' | 'marcarClaveRechazada'> {
   return {
     leerCredenciales: async () => {
       const { data, error } = await supabase
         .from('fedegolf_credentials')
-        .select('rut_encrypted, activo, ultimo_sync, ultimo_indice, sin_indice_desde')
+        .select('rut_encrypted, password_encrypted, activo, ultimo_sync, ultimo_indice, sin_indice_desde')
         .eq('user_id', userId)
         .maybeSingle()
       if (error) throw error
@@ -50,6 +50,14 @@ export function persistenciaIndice(
         .from('indice_historial')
         .insert({ user_id: userId, indice, fuente: 'fedegolf_sync' })
       if (error) reportar(error, 'insert_historial')
+    },
+    marcarClaveRechazada: async (passwordEncrypted) => {
+      const { error } = await supabase
+        .from('fedegolf_credentials')
+        .update({ activo: false })
+        .eq('user_id', userId)
+        .eq('password_encrypted', passwordEncrypted)
+      if (error) reportar(error, 'marcar_clave_rechazada')
     },
     sellarSinIndice: async (desde) => {
       const ahora = new Date().toISOString()
