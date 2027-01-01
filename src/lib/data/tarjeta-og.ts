@@ -9,6 +9,9 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { inferHoles, type ParPerHoleInput } from '@/golf/core/holes'
+import { nombreDeLaCanchaDeLaRonda } from '@/golf/courses/club-oficial'
+import { FICHA_DE_LA_TARJETA } from '@/lib/data/tarjeta-guardada'
+import { unoODeLista } from '@/lib/data/postgrest-embebido'
 import { resolveParTotal, computeVsParGross, formatVsParLabel } from '@/golf/share/vs-par'
 
 /** Las lee el bot del preview, sin sesión: cada una necesita el GRANT de anon (migración 20261025000000). */
@@ -18,6 +21,7 @@ export interface TarjetaOgData {
   playerName: string
   gross: number
   holesPlayed: number
+  /** El club con su nombre oficial: el mismo que dice la tarjeta al abrir el link. */
   courseName: string
   /** Etiqueta vs-par contra par real: `'Par'`, `'+3'`, `'-2'`. */
   vsParLabel: string
@@ -31,7 +35,7 @@ export async function loadTarjetaOgData(
 ): Promise<TarjetaOgData | null> {
   const { data: round } = await supabase
     .from('historical_rounds')
-    .select(COLUMNAS_OG)
+    .select(`${COLUMNAS_OG}, ${FICHA_DE_LA_TARJETA}`)
     .eq('id', id)
     .single()
 
@@ -58,7 +62,7 @@ export async function loadTarjetaOgData(
     playerName: profile?.name ?? (await nombrePublico?.(id)) ?? 'Jugador',
     gross,
     holesPlayed,
-    courseName: round.course_name,
+    courseName: nombreDeLaCanchaDeLaRonda(round.course_name, unoODeLista(round.ficha)),
     vsParLabel: formatVsParLabel(computeVsParGross(gross, parTotal)),
   }
 }

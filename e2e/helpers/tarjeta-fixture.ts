@@ -7,6 +7,8 @@
 import { adminClient, DEFAULT_COURSE_ID } from './ronda-fixture'
 
 export const TARJETA_COURSE_NAME = 'Los Leones'
+/** Lo que se lee en pantalla y en el preview: el nombre oficial del club, no el guardado. */
+export const TARJETA_CLUB = 'C.G. Los Leones'
 export const TARJETA_COURSE_ID = DEFAULT_COURSE_ID
 
 /** Golpes realistas de 18 hoyos (total = 82). */

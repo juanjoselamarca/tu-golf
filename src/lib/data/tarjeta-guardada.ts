@@ -9,6 +9,8 @@ import type { ParPerHoleInput } from '@/golf/core/holes'
 import type { HoyoDeCatalogo } from '@/golf/courses/vueltas'
 import { captureError } from '@/lib/error-tracking'
 import { isStablefordFormat } from '@/golf/formats'
+import { nombreDeLaCanchaDeLaRonda, type FichaDeLaRonda } from '@/golf/courses/club-oficial'
+import { unoODeLista } from '@/lib/data/postgrest-embebido'
 
 /**
  * Columnas que viajan a cualquiera que tenga el link. SIN `notes`: son privadas
@@ -19,9 +21,16 @@ import { isStablefordFormat } from '@/golf/formats'
 export const COLUMNAS_PUBLICAS =
   'id, user_id, course_name, course_id, total_gross, holes_played, played_at, tee_color, scores, par_per_hole, formato_juego, modo_juego'
 
+/**
+ * La cancha enlazada a la ronda guardada (`courses`, de lectura pública), en la misma lectura: con ella la tarjeta y el
+ * preview del link dicen el club oficial. Va aparte de las columnas propias, que son las que cubre el GRANT de anon.
+ */
+export const FICHA_DE_LA_TARJETA = 'ficha:courses!historical_rounds_course_id_fkey(nombre, fedegolf_club_id)'
+
 export interface TarjetaGuardada {
   id: string
   user_id: string
+  /** El club con su nombre oficial (`nombreDeLaCanchaDeLaRonda`), no el literal guardado. */
   course_name: string
   course_id: string | null
   total_gross: number | null
@@ -74,7 +83,7 @@ export async function cargarTarjetaGuardada(
 
     const { data: r, error } = await supabase
       .from('historical_rounds')
-      .select(COLUMNAS_PUBLICAS)
+      .select(`${COLUMNAS_PUBLICAS}, ${FICHA_DE_LA_TARJETA}`)
       .eq('id', id)
       .single()
 
@@ -85,7 +94,8 @@ export async function cargarTarjetaGuardada(
     }
     if (!r) return { estado: 'no_existe' }
 
-    const ronda = r as unknown as Omit<TarjetaGuardada, 'notes'>
+    const { ficha, ...guardada } = r as unknown as Omit<TarjetaGuardada, 'notes'> & { ficha?: FichaDeLaRonda | FichaDeLaRonda[] | null }
+    const ronda = { ...guardada, course_name: nombreDeLaCanchaDeLaRonda(guardada.course_name, unoODeLista(ficha)) }
     const esDueño = !!user && user.id === ronda.user_id
 
     // Un tercero no lee `metadata`: la tabla Stableford propia le llega por la puerta pública (`tablaPublica`).
