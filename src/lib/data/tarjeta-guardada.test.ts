@@ -58,6 +58,17 @@ describe('cargarTarjetaGuardada', () => {
       .toEqual({ estado: 'error' })
   })
 
+  it('la cancha sale con el nombre oficial del club; sin ficha, el guardado sin el género', async () => {
+    const nombre = async (ronda: object) => {
+      const r = await cargarTarjetaGuardada(cliente({ usuario: null, ronda: { data: { ...RONDA, ...ronda }, error: null } }), 'r1')
+      return r.estado === 'ok' ? r.ronda.course_name : r.estado
+    }
+    const ficha = { nombre: 'C.G. Los Leones - Los Leones (VARONES)', fedegolf_club_id: null }
+    expect(await nombre({ course_name: 'Azul - Roja', ficha })).toBe('C.G. Los Leones')
+    expect(await nombre({ course_name: 'Azul - Roja', ficha: [ficha] })).toBe('C.G. Los Leones')
+    expect(await nombre({ course_name: 'Mi cancha (VARONES)', ficha: null })).toBe('Mi cancha')
+  })
+
   it('un tercero no recibe las notas (ni se piden)', async () => {
     const c = cliente({ usuario: 'otro', ronda: { data: RONDA, error: null } })
     const r = await cargarTarjetaGuardada(c, 'r1')

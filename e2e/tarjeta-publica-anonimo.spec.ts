@@ -9,7 +9,7 @@
  * Verifica:
  * 1. La tarjeta pública muestra el NOMBRE real de quien la compartió (no "Jugador"), el total y el CTA.
  * 2. Las notas privadas del dueño no llegan al visitante (ni en pantalla ni en el HTML).
- * 3. El preview del link (HTML del servidor, sin JS ni cookies) dice "<nombre> jugó 82 (+12) en Los Leones".
+ * 3. El preview del link (HTML del servidor, sin JS ni cookies) dice "<nombre> jugó 82 (+12) en C.G. Los Leones".
  * 4. La API pública del nombre entrega solo `{ nombre }`.
  * 5. Una ronda PRIVADA no se filtra: "Tarjeta no encontrada", la API no da el nombre y el preview es genérico.
  *
@@ -20,6 +20,7 @@ import { getTestUserId } from './helpers/ronda-fixture'
 import {
   createTarjetaFixture,
   cleanupTarjetaFixture,
+  TARJETA_CLUB,
   TARJETA_COURSE_NAME,
   TARJETA_TOTAL,
   TARJETA_PAR_TOTAL,
@@ -78,7 +79,7 @@ test.describe('Tarjeta compartida — visitante sin cuenta', () => {
     await page.goto(`/tarjeta/${publicRoundId}`, { waitUntil: 'domcontentloaded' })
     expect((await nombreResp).status()).toBe(200)
 
-    await expect(page.locator('h1').filter({ hasText: TARJETA_COURSE_NAME })).toBeVisible({ timeout: 15_000 })
+    await expect(page.locator('h1').filter({ hasText: TARJETA_CLUB })).toBeVisible({ timeout: 15_000 })
     await expect(page.getByText('18 hoyos')).toBeVisible()
 
     // El nombre real, no el fallback (el bug de #640)
@@ -115,7 +116,7 @@ test.describe('Tarjeta compartida — visitante sin cuenta', () => {
     })
 
     await page.goto(`/tarjeta/${publicRoundId}`, { waitUntil: 'domcontentloaded' })
-    await expect(page.locator('h1').filter({ hasText: TARJETA_COURSE_NAME })).toBeVisible({ timeout: 15_000 })
+    await expect(page.locator('h1').filter({ hasText: TARJETA_CLUB })).toBeVisible({ timeout: 15_000 })
     await page.waitForLoadState('networkidle')
 
     await expect(page.getByText(TARJETA_NOTAS)).toHaveCount(0)
@@ -135,7 +136,7 @@ test.describe('Tarjeta compartida — visitante sin cuenta', () => {
     expect(res.status()).toBe(200)
     const html = await res.text()
 
-    const esperado = `${nombreDelDueño} jugó ${TARJETA_TOTAL} (${VS_PAR_LABEL}) en ${TARJETA_COURSE_NAME}`
+    const esperado = `${nombreDelDueño} jugó ${TARJETA_TOTAL} (${VS_PAR_LABEL}) en ${TARJETA_CLUB}`
     expect(html).toMatch(new RegExp(`<title>${escapeRegex(esperado)} — Golfers\\+</title>`))
     expect(html).toMatch(new RegExp(`<meta property="og:title" content="${escapeRegex(esperado)}"`))
     expect(html).not.toContain('Jugador jugó')
