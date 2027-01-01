@@ -75,20 +75,39 @@ describe('imagenDelMatch', () => {
     const ronda = rondaDe(jugadores, 'gross', 'match_play')
     return imagenDelMatch({ ronda, fecha: '30 dic', hcpAMostrar, jugadores, match: buildMatchResult(ronda, parMap, siMap, {})! })!
   }
-  it('gana quien ganó más hoyos, aunque lleve más golpes, y va primero', () => {
+  const lados = (i: ReturnType<typeof match>) => i.duelo!.lados.map(l => [l.nombre, l.ganados, l.adelante])
+  it('cada uno en su lado; adelante quien ganó más hoyos, aunque lleve más golpes', () => {
     const i = match(BACK9.slice(0, 6), n => (n === 0 ? 15 : 4))
     expect(i.titulo).toBe('Resultado final')
     expect(i.subtitulo).toBe('Match Play, 9 hoyos')
-    expect(i.filas.map(f => [f.nombres[0], f.valores.at(-1), f.gana])).toEqual([['Beto', '4&3', true], ['Ana', '', false]])
+    expect(i.duelo!.marcador).toBe('4&3')
+    expect(lados(i)).toEqual([['Ana', 1, false], ['Beto', 5, true]])
+    expect(i.duelo!.lados[0].detalle).toBeNull()
   })
   it('cerrado sin definirse: dice cómo iba, sin ganador', () => {
     const i = match(BACK9.slice(0, 3), n => (n === 0 ? 15 : 4))
     expect(i.titulo).toBe('Sin definir')
-    expect(i.filas.some(f => f.gana)).toBe(false)
-    expect(i.filas[0].valores.at(-1)).toBe('1 UP')
+    expect(i.duelo!.marcador).toBe('1 UP')
   })
-  it('empatado: AS en los dos', () => {
-    expect(match(BACK9, () => 5).filas.map(f => [f.valores.at(-1), f.gana])).toEqual([['AS', true], ['AS', true]])
+  it('neto: cada uno con su HCP; el plus lleva + y el que no se conoce no inventa nada', () => {
+    const jugadores = [jugador('Ana', 1), jugador('Beto', 3)]
+    const ronda = rondaDe(jugadores, 'neto', 'match_play')
+    const de = (a: number | null, b: number | null) => imagenDelMatch({
+      ronda, fecha: '', hcpAMostrar: id => (id === 'Ana' ? a : b), jugadores, match: buildMatchResult(ronda, parMap, siMap, {})!,
+    })!.duelo!.lados.map(l => l.detalle)
+    expect(de(12, -3)).toEqual(['HCP 12', 'HCP +3'])
+    expect(de(12, null)).toEqual(['HCP 12', null])
+  })
+  it('empatado: AS y nadie adelante', () => {
+    const i = match(BACK9, () => 5)
+    expect(i.duelo!.marcador).toBe('AS')
+    expect(i.duelo!.empates).toBe(9)
+    expect(lados(i)).toEqual([['Ana', 0, false], ['Beto', 0, false]])
+  })
+  it('la tira trae solo los hoyos jugados, en orden de juego, con quién ganó cada uno', () => {
+    const i = match(BACK9, n => (n === 1 ? 5 : 4))
+    expect(i.duelo!.marcador).toBe('5&3')
+    expect(i.duelo!.hoyos).toEqual([{ numero: 10, gana: 'b' }, { numero: 11, gana: null }, ...[12, 13, 14, 15].map(numero => ({ numero, gana: 'b' }))])
   })
 })
 
@@ -101,6 +120,10 @@ describe('imagenDeEquipos', () => {
 
   it('el empate se decide por vs par, como la tabla', () => {
     expect(imagen([equipo('Uno', -2), equipo('Dos', -2), equipo('Tres', 3)])!.filas.map(f => [f.posicion, f.gana])).toEqual([['T1', true], ['T1', true], ['3', false]])
+  })
+  it('el de club, sin integrantes, y el de tres o más van con su nombre de equipo; la pareja, con los suyos', () => {
+    const filas = imagen([equipo('Andes Norte', -2, { jugadores: [] }), equipo('Los Pumas', 0, { jugadores: ['A', 'B', 'C'] }), equipo('Uno', 3)])!.filas
+    expect(filas.map(f => [f.nombres, f.esEquipo])).toEqual([[['Andes Norte'], true], [['Los Pumas'], true], [['Ana Vial', 'Beto Ruiz'], false]])
   })
   it('un equipo solo juega contra el par: sin puesto', () => {
     expect(imagen([equipo('Uno', 4)])!.filas[0].posicion).toBeNull()

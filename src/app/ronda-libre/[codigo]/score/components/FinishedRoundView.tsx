@@ -11,7 +11,7 @@ import { imagenDelMatch, imagenDeMiTarjeta } from '@/lib/ronda/imagen-de-la-rond
 import { fechaDeLaRonda } from '@/lib/ronda/fecha-de-la-ronda'
 import { vsParEnPalabras } from '@/constants/golf'
 import type { MatchResult } from '@/golf/formats/match-play'
-import { golpesDelMatchEnHoyo } from '@/golf/ronda-libre/match-de-la-ronda'
+import { golpesDelMatchEnHoyo, matchDecidido } from '@/golf/ronda-libre/match-de-la-ronda'
 import type { RondaLibre, Jugador, HoleData } from '@/types/ronda'
 import { useCompartirResultado } from '@/components/share/useCompartirResultado'
 import { buildRoundShare } from '@/golf/share/payload'
@@ -109,8 +109,8 @@ export function FinishedRoundView(props: FinishedRoundViewProps) {
   // En match play el resultado es el del match, no los golpes de quien anotó (que además lleva hoyos estimados).
   const compartirMatch = (match: MatchResult | null) => {
     const url = `${SITE_URL}/ronda-libre/${codigo}`
-    // Sin definir y con la ronda abierta el marcador todavía cambia: va solo el link en vivo.
-    if (!match?.isFinished && !rondaCerrada) {
+    // Sin decidir (o con un hoyo saltado) y la ronda abierta, el marcador todavía cambia: va solo el link en vivo.
+    if (!matchDecidido(match) && !rondaCerrada) {
       return compartir({ payload: { title: LIVE_ROUND_TITLE, text: followRoundText(cancha), url }, imagen: null })
     }
     return compartir({

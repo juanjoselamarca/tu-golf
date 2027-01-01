@@ -1,8 +1,10 @@
 // El dibujo de la imagen del resultado. No sabe de golf ni de red: recibe qué decir (`ImagenDelResultado`) y la foto.
 import type { FilaDeLaImagen, HoyoDeLaImagen, ImagenDelResultado, MitadDeLaImagen } from '@/golf/share/imagen-del-resultado'
 import { altoDeMitad, disponer, renglonesDe, type FilaUbicada, type VarianteDeImagen } from './disposicion'
+import { dibujarDuelo } from './duelo'
 import { ALTO, ALTO_CABECERA, ALTO_FRANJA, ALTO_TITULOS, ANCHO, COLOR, MARGEN, TARJETA } from './estilo'
-import { escribir, letraQueCabe, medir, nombreQueCabe, recortar, type Letra } from './texto'
+import { rect, type Ctx } from './lienzo'
+import { escribir, letraQueCabe, medir, nombreQueCabe, recortar, textoQueCabe, type Letra } from './texto'
 
 export interface FotoDibujable {
   imagen: CanvasImageSource
@@ -12,13 +14,7 @@ export interface FotoDibujable {
   encuadre: { x: number; y: number }
 }
 
-type Ctx = CanvasRenderingContext2D
 const DERECHA = ANCHO - MARGEN
-
-function rect(ctx: Ctx, x: number, y: number, ancho: number, alto: number, color: string) {
-  ctx.fillStyle = color
-  ctx.fillRect(x, y, ancho, alto)
-}
 
 function dibujarFoto(ctx: Ctx, foto: FotoDibujable | null, y: number, alto: number) {
   rect(ctx, 0, y, ANCHO, alto, COLOR.sinFoto)
@@ -82,10 +78,11 @@ function bordesDeColumnas(ctx: Ctx, columnas: readonly string[], filas: readonly
 }
 
 function dibujarNombre(ctx: Ctx, fila: FilaDeLaImagen, letras: Letras, x: number, ancho: number, centro: number) {
+  const queCabe = fila.esEquipo ? textoQueCabe : nombreQueCabe
   const lineas = [
     ...fila.nombres.map(texto => ({ texto, letra: letras.nombre })),
     ...(fila.detalle ? [{ texto: fila.detalle, letra: letras.detalle }] : []),
-  ].map(({ texto, letra }) => nombreQueCabe(ctx, texto, letra, ancho))
+  ].map(({ texto, letra }) => queCabe(ctx, texto, letra, ancho))
   // Los dos nombres de una pareja, al mismo tamaño.
   const pxNombre = Math.min(...lineas.slice(0, fila.nombres.length).map(l => l.letra.px))
   const interlinea = pxNombre * 1.15
@@ -174,7 +171,8 @@ export function dibujarResultado(ctx: Ctx, imagen: ImagenDelResultado, foto: Fot
   if (imagen.subtitulo) {
     const x = MARGEN + medir(ctx, imagen.titulo, titulo) + 16
     const primera = columnas.findIndex(c => c !== '')
-    const ancho = bordes[primera] - medir(ctx, columnas[primera], ROTULO) - 24 - x
+    // Sin columnas (match play) tiene todo el renglón.
+    const ancho = (primera < 0 ? DERECHA : bordes[primera] - medir(ctx, columnas[primera], ROTULO) - 24) - x
     const letra = letraQueCabe(ctx, imagen.subtitulo, ROTULO, ancho, 22)
     escribir(ctx, recortar(ctx, imagen.subtitulo, letra, ancho), x, centroTitulos + 2, letra)
   }
@@ -192,6 +190,7 @@ export function dibujarResultado(ctx: Ctx, imagen: ImagenDelResultado, foto: Fot
     fila.valores.forEach((v, c) => { if (v) escribir(ctx, v, bordes[c], centro, letraDeColumna(letras, c, columnas), 'right') })
   })
 
+  if (imagen.duelo && d.duelo) dibujarDuelo(ctx, imagen.duelo, d.duelo)
   if (d.franja) dibujarFranja(ctx, d.franja.filas, d.franja.y)
   if (d.tarjetaY != null) {
     let y = d.tarjetaY

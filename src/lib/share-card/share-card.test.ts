@@ -5,6 +5,7 @@ import { dibujarResultado } from './dibujar'
 import { disponer, type VarianteDeImagen } from './disposicion'
 import { ALTO, ANCHO, FOTO_MINIMA } from './estilo'
 import { fotoDeLaRonda } from './foto'
+import { nombreQueCabe } from './texto'
 
 const fila = (i: number, gana: boolean): FilaDeLaImagen => ({
   posicion: String(i + 1), nombres: [`Maximiliano Fernández-Concha Errázuriz ${i}`], detalle: null, corto: `Max ${i}`, valores: ['18', '92', '74'], gana,
@@ -17,6 +18,17 @@ const imagen = (n: number, ganan = 1, conTarjeta = false): ImagenDelResultado =>
   club: 'Club de Golf Brisas de Santo Domingo y Rocas de Santo Domingo', fecha: '31 dic 2026', titulo: 'Resultado final', subtitulo: null,
   columnas: ['HCP', 'Gross', 'Neto'], filas: Array.from({ length: n }, (_, i) => fila(i, i < ganan)),
   tarjeta: conTarjeta ? [mitad(1), mitad(10)] : null,
+})
+
+const duelo = (hoyos: number, marcador: string, nombres = ['Maximiliano Fernández-Concha Errázuriz', 'Bartolomé Undurraga']): ImagenDelResultado => ({
+  ...imagen(0), subtitulo: 'Match Play Neto, 9 hoyos', columnas: [],
+  duelo: {
+    marcador, empates: 3, hoyos: Array.from({ length: hoyos }, (_, i) => ({ numero: i + 1, gana: ([null, 'a', 'b'] as const)[i % 3] })),
+    lados: [
+      { nombre: nombres[0], inicial: 'M', detalle: 'HCP +3', ganados: 10, adelante: true },
+      { nombre: nombres[1], inicial: 'B', detalle: null, ganados: 2, adelante: false },
+    ],
+  },
 })
 
 /** Canvas que no dibuja: anota cada texto con su caja. */
@@ -75,6 +87,68 @@ describe('dibujarResultado', () => {
     dibujarResultado(ctx, imagen(1, 1, true), null, 'tarjeta')
     const t = textos.map(x => x.t)
     expect(t).toEqual(expect.arrayContaining(['Hoyo', 'Par', 'Score', '1', '18']))
+  })
+})
+
+describe('match play cara a cara', () => {
+  it('un nombre largo suelta el apellido unido, nunca se queda sin apellido, y los dos van del mismo tamaño', () => {
+    const { ctx, textos } = canvasQueAnota()
+    dibujarResultado(ctx, duelo(10, '10&8', ['María José Fernández-Concha', 'Juan Soto']), null, 'tarjeta')
+    expect(textos.some(x => /Fernández$/.test(x.t))).toBe(true)
+  })
+  it.each([
+    ['María José Fernández-Concha', 480, 'María José Fernández'],
+    ['María José Fernández-Concha', 320, 'María Fernández'],
+    ['Maximiliano Fernández de la Cuadra', 600, 'Maximiliano de la Cuadra'],
+    ['Juan José Ortega y Gasset', 500, 'Juan José Ortega'],
+    ['Maximiliano Fernández-Concha Errázuriz', 500, 'Maximiliano Fernández'],
+    ['Juan Carlos González González', 560, 'Juan Carlos González'],
+    ['Juan Martín San Martín', 400, 'Juan San Martín'],
+    ['Pedro de la Maza', 100, 'Pedro de la Maza'],
+    ['Juan Ignacio Undurraga Larraín', 500, 'Juan Ignacio Undurraga'],
+    ['Juan Pablo Chadwick Errázuriz Sr.', 560, 'Juan Pablo Chadwick Sr.'],
+    ['Christopherson-Montealegre', 200, 'Christopherson'],
+    ['', 100, ''],
+  ])('%s en %i px: «%s»', (nombre, ancho, esperado) => {
+    expect(nombreQueCabe(canvasQueAnota().ctx, nombre, { px: 52, peso: 700, color: '#000' }, ancho).texto).toBe(esperado)
+  })
+  it.each([
+    ['Pedro de la Maza', ['Pedro', 'de la Maza']],
+    ['Juan del Río Soto', ['Juan', 'del Río Soto']],
+    ['Juan José Ortega y Gasset', ['Juan José', 'Ortega y Gasset']],
+    ['Alejandro Chadwick Sr.', ['Alejandro', 'Chadwick Sr.']],
+    ['Jugador 1', ['Jugador 1']],
+  ])('%s se corta en %j', (nombre, lineas) => {
+    const { ctx, textos } = canvasQueAnota()
+    dibujarResultado(ctx, duelo(18, '1 UP', [nombre, 'Zoe']), null, 'tarjeta')
+    const escritos = textos.map(({ t }) => t)
+    expect(escritos.slice(escritos.indexOf('1 UP') + 1, escritos.indexOf('HCP +3'))).toEqual(lineas)
+  })
+  it('un equipo no pierde palabras ni jugadores', () => {
+    const filas = ['Norte', 'Sur'].map((n, i): FilaDeLaImagen => ({
+      posicion: 'T1', nombres: [`Constructora Andes Equipo ${n}`], esEquipo: true, detalle: i ? null : 'Max, Juan, Ana, Pedro', corto: n, valores: ['70', '60'], gana: true,
+    }))
+    const { ctx, textos } = canvasQueAnota()
+    dibujarResultado(ctx, { ...imagen(2), columnas: ['Gross', 'Neto'], filas }, null, 'tarjeta')
+    expect(textos.map(({ t }) => t)).toEqual(expect.arrayContaining(['Constructora Andes Equipo Norte', 'Constructora Andes Equipo Sur', 'Max, Juan, Ana, Pedro']))
+  })
+  it.each([[1, '1 UP'], [9, 'AS'], [10, '10&8'], [18, '2 UP'], [27, '1 UP']])('%i hoyos, %s: todo cabe y los lados no pisan el resultado', (hoyos, marcador) => {
+    for (const variante of ['tarjeta', 'foto'] as const) {
+      const i = duelo(hoyos, marcador)
+      expect(disponer(i, variante).foto.alto).toBeGreaterThanOrEqual(FOTO_MINIMA)
+      const { ctx, textos } = canvasQueAnota()
+      dibujarResultado(ctx, i, null, variante)
+      const centro = textos.find(x => x.t === marcador)!
+      const nombres = textos.filter(x => /Maximiliano|Undurraga/.test(x.t))
+      expect(nombres).toHaveLength(2)
+      expect(nombres[0].x1).toBeLessThan(centro.x0)
+      expect(nombres[1].x0).toBeGreaterThan(centro.x1)
+      for (const { t, x0, x1, y } of textos) {
+        expect(x0, t).toBeGreaterThanOrEqual(0)
+        expect(x1, t).toBeLessThanOrEqual(ANCHO + 1)
+        expect(y, t).toBeLessThanOrEqual(ALTO)
+      }
+    }
   })
 })
 

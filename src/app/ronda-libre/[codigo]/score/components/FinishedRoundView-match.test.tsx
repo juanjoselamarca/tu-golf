@@ -62,8 +62,9 @@ describe('FinishedRoundView — match play neto', () => {
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => {} }))
     compartir([1, 2, 3, 4, 5], false)
     await waitFor(() => expect(generarImagen).toHaveBeenCalled())
-    const { filas } = generarImagen.mock.calls[0][0]
-    expect(filas.map(f => [f.nombres[0], f.gana, f.valores.at(-1)])).toEqual([['Beto', true, '5&4'], ['Ana', false, '']])
+    const { duelo } = generarImagen.mock.calls[0][0]
+    expect(duelo?.marcador).toBe('5&4')
+    expect(duelo?.lados.map(l => [l.nombre, l.adelante])).toEqual([['Ana', false], ['Beto', true]])
     const abrir = vi.spyOn(window, 'open').mockReturnValue(null)
     fireEvent.click(screen.getByRole('button', { name: /WhatsApp/ }))
     await waitFor(() => expect(abrir).toHaveBeenCalled())
@@ -82,9 +83,21 @@ describe('FinishedRoundView — match play neto', () => {
     expect(share.mock.calls[0][0].text).toBe('Ronda en vivo en C.G. Los Leones. Síguela hoyo a hoyo:')
     expect(generarImagen).not.toHaveBeenCalled()
     cleanup()
+    // Cerrado en el marcador pero con el hoyo 3 saltado: al anotarlo cambia el margen, así que tampoco se anuncia.
+    compartir([1, 2, 4, 5, 6, 7], false)
+    await waitFor(() => expect(share).toHaveBeenCalledTimes(2))
+    expect(share.mock.calls[1][0].text).toBe('Ronda en vivo en C.G. Los Leones. Síguela hoyo a hoyo:')
+    expect(generarImagen).not.toHaveBeenCalled()
+    cleanup()
     compartir([1, 2], true)
     await waitFor(() => expect(generarImagen).toHaveBeenCalled())
     expect(generarImagen.mock.calls[0][0].titulo).toBe('Sin definir')
+    cleanup()
+    // Cerrada con el 3 saltado: el ganador ya no puede cambiar y la pantalla lo dice, así que la imagen también.
+    compartir([1, 2, 4, 5, 6, 7], true)
+    await waitFor(() => expect(generarImagen).toHaveBeenCalledTimes(2))
+    const { titulo, duelo } = generarImagen.mock.calls[1][0]
+    expect([titulo, duelo?.marcador, duelo?.lados[1].adelante]).toEqual(['Resultado final', '5&4', true])
     cleanup()
     // Sin marcador (el rival sin hoyos): nunca la tarjeta personal con hoyos estimados.
     generarImagen.mockClear()

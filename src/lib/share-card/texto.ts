@@ -1,4 +1,6 @@
 // Texto sobre el canvas: una línea centrada en su altura, que se achica para caber y recién después se corta.
+import { partesDelNombre } from '@/lib/iniciales'
+import { esConjuncionDeApellidos, esParticulaDeApellido } from '@/lib/particulas-de-apellido'
 import { FAMILIA, type Peso } from './estilo'
 
 export interface Letra {
@@ -35,16 +37,51 @@ export function recortar(ctx: CanvasRenderingContext2D, texto: string, letra: Le
   return `${letras.join('').trimEnd()}…`
 }
 
+/** Sin el segundo apellido unido («Fernández-Concha» → «Fernández»). */
+const sinApellidoUnido = (palabra: string): string => palabra.replace(/(.{2})-.+$/u, '$1')
+
 /**
- * Un nombre propio en `ancho`: entero si cabe achicándolo un poco; si no, sin los últimos apellidos («Juan Ignacio
- * Undurraga») antes que cortado con «…».
+ * El nombre de una persona, cada vez más corto: entero, sin el apellido unido, sin los últimos apellidos (ni la partícula
+ * que quedaría colgando: «Fernández de la») y al final nombre de pila y apellido. Nunca sin apellido; un «Jr.» se queda,
+ * que es lo que distingue a padre e hijo.
  */
+function nombresPosibles(nombre: string): string[][] {
+  const { pila, apellido, sufijo, completo, finDelApellido } = partesDelNombre(nombre)
+  const todas = completo.split(' ')
+  if (!apellido) return [todas, [...todas.slice(0, -1), sinApellidoUnido(todas[todas.length - 1])]]
+  const cola = sufijo ? sufijo.split(' ') : []
+  const posibles = [todas]
+  let palabras = todas.slice(0, todas.length - cola.length)
+  const delApellido = apellido.split(' ')
+  for (;;) {
+    palabras = [...palabras.slice(0, -1), sinApellidoUnido(palabras[palabras.length - 1])]
+    posibles.push([...palabras, ...cola])
+    if (palabras.length <= finDelApellido) break
+    palabras = palabras.slice(0, -1)
+    while (palabras.length > finDelApellido && (esParticulaDeApellido(palabras[palabras.length - 1]) || esConjuncionDeApellidos(palabras[palabras.length - 1]))) {
+      palabras = palabras.slice(0, -1)
+    }
+    posibles.push([...palabras, ...cola])
+  }
+  posibles.push([pila, ...delApellido.map(sinApellidoUnido), ...cola])
+  return posibles
+}
+
+/** El nombre más completo que `cabe`; si ninguno cabe, el más corto (quien dibuja lo achica o lo corta con «…»). */
+export function acortarNombre(nombre: string, cabe: (palabras: readonly string[]) => boolean): string[] {
+  const posibles = nombresPosibles(nombre)
+  return posibles.find(cabe) ?? posibles[posibles.length - 1]
+}
+
+/** Un texto que no es el nombre de una persona (un equipo, su lista de jugadores): se achica un poco y no pierde palabras. */
+export function textoQueCabe(ctx: CanvasRenderingContext2D, texto: string, letra: Letra, ancho: number): { texto: string; letra: Letra } {
+  return { texto, letra: letraQueCabe(ctx, texto, letra, ancho, Math.round(letra.px * 0.6)) }
+}
+
+/** El nombre de una persona en `ancho`: entero si cabe achicándolo un poco; si no, más corto antes que con «…». */
 export function nombreQueCabe(ctx: CanvasRenderingContext2D, nombre: string, letra: Letra, ancho: number): { texto: string; letra: Letra } {
   const minimo = Math.round(letra.px * 0.72)
-  const palabras = nombre.trim().split(/\s+/)
-  while (palabras.length > 2 && medir(ctx, palabras.join(' '), { ...letra, px: minimo }) > ancho) palabras.pop()
-  const texto = palabras.join(' ')
-  return { texto, letra: letraQueCabe(ctx, texto, letra, ancho, Math.round(letra.px * 0.6)) }
+  return textoQueCabe(ctx, acortarNombre(nombre, p => medir(ctx, p.join(' '), { ...letra, px: minimo }) <= ancho).join(' '), letra, ancho)
 }
 
 /** Pinta `texto` con su alto de mayúscula centrado en `centroY`. */

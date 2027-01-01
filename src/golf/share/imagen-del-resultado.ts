@@ -1,5 +1,6 @@
 // ─── Dominio "compartir" · qué dice la imagen del resultado ─────────────────
-// Una sola estructura para todos los formatos: una tabla corta (columnas + filas) y, si jugó solo, su tarjeta. El
+// Una sola estructura para todos los formatos: una tabla corta (columnas + filas) y, si jugó solo, su tarjeta; el match
+// play va cara a cara (`duelo`) en vez de tabla. El
 // dibujo (`src/lib/share-card`) no sabe de golf: pinta esto. Los datos salen de la misma tabla que se ve en la ronda.
 // Diseño aprobado por Juanjo el 31-dic-2026 (#1294). Puro: sin DOM, sin React.
 
@@ -27,6 +28,8 @@ export interface FilaDeLaImagen {
   posicion: string | null
   /** Una línea por nombre: dos en una pareja. */
   nombres: string[]
+  /** `nombres` es el nombre propio de un equipo: no se acorta como el de una persona. */
+  esEquipo?: boolean
   /** Debajo del nombre, chico: los integrantes de un equipo de tres o más. */
   detalle: string | null
   /** Nombre corto, para la imagen en que manda la foto. */
@@ -35,6 +38,26 @@ export interface FilaDeLaImagen {
   valores: string[]
   /** Primer lugar (solo o empatado): va destacada. */
   gana: boolean
+}
+
+export interface LadoDelDuelo {
+  nombre: string
+  /** La letra de sus hoyos en la tira. */
+  inicial: string
+  /** «HCP 9». null: en gross no se juega con él, o no se conoce. */
+  detalle: string | null
+  ganados: number
+  /** Ganó o, si el match se cerró sin definirse, iba arriba. */
+  adelante: boolean
+}
+
+/** Match play: uno a cada lado, el resultado al medio y los hoyos jugados en orden de juego. */
+export interface DueloDeLaImagen {
+  lados: readonly [LadoDelDuelo, LadoDelDuelo]
+  /** «3&2», «1 UP», «AS». */
+  marcador: string
+  empates: number
+  hoyos: readonly { numero: number; gana: 'a' | 'b' | null }[]
 }
 
 export interface ImagenDelResultado {
@@ -47,6 +70,8 @@ export interface ImagenDelResultado {
   columnas: string[]
   filas: FilaDeLaImagen[]
   tarjeta: MitadDeLaImagen[] | null
+  /** Solo match play: reemplaza a la tabla (`columnas` y `filas` van vacías). */
+  duelo?: DueloDeLaImagen
 }
 
 export const TITULO_FINAL = 'Resultado final'
