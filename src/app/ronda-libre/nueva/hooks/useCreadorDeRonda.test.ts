@@ -30,5 +30,7 @@ describe('useCreadorDeRonda — una lectura que no vuelve', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(1) })
     expect(result.current.cargado).toBe(true)
     expect(result.current.rondasRecientes).toEqual([])
+    // No llegaron: no es lo mismo que «no tiene rondas», y la medición del embudo lo distingue.
+    expect(result.current.rondasLeidas).toBe(false)
   })
 })

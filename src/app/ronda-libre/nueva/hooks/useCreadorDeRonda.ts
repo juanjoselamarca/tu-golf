@@ -35,6 +35,8 @@ export interface CreadorDeRonda {
   genero: string | null
   setIndice: (indice: number | null) => void
   rondasRecientes: RondaReciente[]
+  /** Las rondas recientes se leyeron (aunque no tenga ninguna). `false` = todavía no llegan, o la lectura falló. */
+  rondasLeidas: boolean
   /** Cancha de la ronda anterior, si el navegador la recuerda. */
   ultimaCancha: UltimaCancha | null
   /**
@@ -85,6 +87,7 @@ export function useCreadorDeRonda(): CreadorDeRonda {
   const [genero, setGenero] = useState<string | null>(null)
   const [rondasRecientes, setRondasRecientes] = useState<RondaReciente[]>([])
   const [ultimaCancha, setUltimaCancha] = useState<UltimaCancha | null>(null)
+  const [rondasLeidas, setRondasLeidas] = useState(false)
   const [cargado, setCargado] = useState(false)
 
   useEffect(() => {
@@ -144,7 +147,7 @@ export function useCreadorDeRonda(): CreadorDeRonda {
       // pantalla tiene que quedar utilizable igual.
       try {
         const recientes = await fetchRondasRecientes(user.id, RONDAS_PARA_RECORDAR)
-        if (!cancelado) setRondasRecientes(recientes)
+        if (!cancelado) { setRondasRecientes(recientes); setRondasLeidas(true) }
       } catch (err) {
         captureError(err, { context: 'ronda-libre.nueva.rondas-recientes', userId: user.id })
       }
@@ -160,5 +163,5 @@ export function useCreadorDeRonda(): CreadorDeRonda {
     return () => { cancelado = true; clearTimeout(plazo) }
   }, [router])
 
-  return { userId, nombre, indice, genero, setIndice, rondasRecientes, ultimaCancha, cargado }
+  return { userId, nombre, indice, genero, setIndice, rondasRecientes, rondasLeidas, ultimaCancha, cargado }
 }

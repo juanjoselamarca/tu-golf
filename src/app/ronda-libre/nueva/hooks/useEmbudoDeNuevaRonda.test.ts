@@ -30,6 +30,8 @@ afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 describe('useEmbudoDeNuevaRonda', () => {
   it('una visita completa: cada evento una vez, con el mismo visita_id y sus segundos', () => {
     const { result, rerender } = montar(props({ lista: false, userId: null }))
+    vi.advanceTimersByTime(3000)
+    rerender(props({ lista: false, userId: null }))
     rerender(props({ tieneRecientes: true }))
     vi.advanceTimersByTime(8000)
     rerender(props({ tieneRecientes: true, hayCancha: true }))
@@ -43,7 +45,7 @@ describe('useEmbudoDeNuevaRonda', () => {
     expect(isUuid(visita_id)).toBe(true)
     expect(segundos_desde_abrir).toBe(20)
     expect(enviados().map(f => [f.user_id, f.event_type, f.event_data])).toEqual([
-      ['u1', 'nueva_ronda_abierta', { visita_id, tiene_recientes: true, segundos_de_carga: 0 }],
+      ['u1', 'nueva_ronda_abierta', { visita_id, tiene_recientes: true, segundos_de_carga: 3 }],
       ['u1', 'nueva_ronda_cancha_elegida', { visita_id, precargada: false, segundos: 8 }],
       ['u1', 'nueva_ronda_jugador_agregado', { visita_id, segundos: 15 }],
     ])

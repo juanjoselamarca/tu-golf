@@ -31,7 +31,8 @@ export interface EstadoDelEmbudo {
 export interface FotoDeLaPantalla {
   /** Ya se puede usar (`CreadorDeRonda.cargado`). */
   lista: boolean
-  tieneRecientes: boolean
+  /** `null` = las rondas no se leyeron (plazo vencido o lectura fallida): no se sabe. */
+  tieneRecientes: boolean | null
   hayCancha: boolean
   /** La cancha la puso la pantalla al abrir, no el usuario. */
   canchaPrecargada: boolean
@@ -53,8 +54,8 @@ function segundosDesde(abiertaEn: number, ahora: number): number {
  *
  * Qué NO mide: quien se va mientras la pantalla carga no deja evento (todavía no se sabe quién es). Lo que sí queda
  * es cuánto esperó el que se quedó: `segundos_de_carga`. Si llega al plazo de carga de la pantalla
- * (`PLAZO_PARA_CARGAR_MS`, 5 s), abrió por plazo y `tiene_recientes: false` no dice «no tiene rondas», dice «no
- * alcanzaron a llegar». Los demás segundos se cuentan desde que quedó usable, sin la carga.
+ * (`PLAZO_PARA_CARGAR_MS`, 5 s), abrió por plazo. `tiene_recientes` va en `null` cuando las rondas no se leyeron (no
+ * alcanzaron a llegar, o la lectura falló): `false` es solo «se leyeron y no tiene». Los demás segundos se cuentan desde que quedó usable, sin la carga.
  */
 export function avanzarEmbudo(
   estado: EstadoDelEmbudo,

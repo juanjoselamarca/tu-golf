@@ -22,6 +22,11 @@ describe('avanzarEmbudo', () => {
     }])
   })
 
+  it('rondas sin leer: tiene_recientes null, no false', () => {
+    const r = avanzarEmbudo(nuevo(), foto({ tieneRecientes: null }), T0)
+    expect(r.eventos[0].datos.tiene_recientes).toBeNull()
+  })
+
   it('la carga se cuenta aparte: lo que esperó va en abierta y no en los segundos de los pasos', () => {
     const cargando = avanzarEmbudo(nuevo(), foto({ lista: false }), T0 + 2000).estado
     const r = avanzarEmbudo(cargando, foto(), T0 + 5000)

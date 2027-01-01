@@ -56,7 +56,7 @@ export default function NuevaRondaLibrePage() {
   const creador = useCreadorDeRonda()
   const form = useFormularioDeRonda()
   const embudo = useEmbudoDeNuevaRonda({
-    userId: creador.userId, lista: creador.cargado, tieneRecientes: creador.rondasRecientes.length > 0,
+    userId: creador.userId, lista: creador.cargado, tieneRecientes: creador.rondasLeidas ? creador.rondasRecientes.length > 0 : null,
     hayCancha: !!form.cancha, hayOtroJugador: form.hayGente,
   })
   // Timba libre y Skins: una sola pregunta del permiso (`puedeCrearJuegoPersonalizado`); cada juego, su interruptor.

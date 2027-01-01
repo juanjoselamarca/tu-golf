@@ -1,5 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 
+/** Una visita a una página. Es el evento más frecuente por lejos: quien lista eventos para mirar, lo saca. */
+export const EVENTO_VISITA = 'page_view'
+
 export async function trackEvent(
   supabase: SupabaseClient,
   userId: string | null,
@@ -30,5 +33,5 @@ export function trackPageView(
   page: string,
   extra: Record<string, unknown> = {}
 ) {
-  trackEvent(supabase, userId, 'page_view', { page, ...extra })
+  trackEvent(supabase, userId, EVENTO_VISITA, { page, ...extra })
 }

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
 import { createAdminClient } from '@/lib/supabaseAdmin'
 import { isAdmin } from '@/lib/admin'
+import { RUIDO_DEL_FEED } from './ruido'
 export const dynamic = 'force-dynamic'
 
 const EVENT_CONFIG: Record<string, { icon: string; type: string; template: string }> = {
@@ -22,10 +23,8 @@ export async function GET() {
   const admin = createAdminClient()
 
   const { data: rawEvents } = await admin.from('analytics_events')
-    // Solo lo que el feed sabe contar: las visitas (page_view) y la medición de embudos llenaban los 50 cupos
-    // con nombres crudos y sacaban de la vista las rondas y torneos creados.
     .select('id, event_type, created_at, user_id, event_data')
-    .in('event_type', Object.keys(EVENT_CONFIG))
+    .not('event_type', 'in', `(${RUIDO_DEL_FEED.join(',')})`)
     .order('created_at', { ascending: false })
     .limit(50)
 
