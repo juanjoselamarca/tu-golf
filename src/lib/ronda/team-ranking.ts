@@ -60,6 +60,7 @@ export interface RankTeamsInput {
 }
 
 export interface TeamShareRow {
+  id: string
   nombre: string
   jugadores: string[]
   score: number
@@ -142,6 +143,7 @@ export function rankTeams(input: RankTeamsInput): TeamShareRow[] {
   }
 
   return sorted.map(r => ({
+    id: r.teamId,
     nombre: r.teamNombre,
     jugadores: integrantesDe(r.teamId),
     score: isStab ? r.totalStableford : isNeto ? r.totalNeto : r.totalGross,

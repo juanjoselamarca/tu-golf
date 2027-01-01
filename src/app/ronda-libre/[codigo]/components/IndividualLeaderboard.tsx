@@ -1,4 +1,5 @@
-// Leaderboard individual (stroke/stableford) + scorecard expandible. Verbatim del monolito.
+// Leaderboard individual (stroke/stableford) + scorecard expandible. En vivo: vs par y Thru. Cerrada (`resultado`): los
+// totales con el primer lugar destacado (`TablaDelResultado`).
 // Se oculta (display:none) en match play, igual que en el original.
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
 import Scorecard from '@/components/Scorecard'
@@ -10,10 +11,14 @@ import type { RondaLibre } from '@/types/ronda'
 import { conPuntosPropios, tablaStablefordDeLaRonda } from '@/golf/formats/tabla-stableford'
 import { SIN_INDICE, type HcpAMostrar } from '@/lib/data/ronda-libre-live-api'
 import { HcpCelda } from './HcpCelda'
-import { posicionesDelLeaderboard, type LeaderboardEntry } from '@/lib/ronda/leaderboard'
+import { golpesDeLaTarjeta, posicionesDelLeaderboard, type LeaderboardEntry } from '@/lib/ronda/leaderboard'
 import { formatPuntosStableford } from '@/golf/leaderboard/formato-score'
 import { hoyosDelMotor } from '@/golf/formats'
+import { formatearHandicap } from '@/golf/handicap-index-range'
 import { hoyosDeLaRonda } from '@/golf/core/hoyos-jugados'
+import { conMenos, SIN_DATO, type ImagenDelResultado } from '@/golf/share/imagen-del-resultado'
+import { MasMenos } from '@/components/scorecard/MasMenos'
+import { TablaDelResultado, type FilaDelResultado } from './TablaDelResultado'
 
 export interface IndividualLeaderboardProps {
   ronda: RondaLibre
@@ -33,10 +38,15 @@ export interface IndividualLeaderboardProps {
   fechaDisplay: string
   expanded: string | null
   onToggleExpand: (id: string) => void
+  /** Ronda cerrada: la imagen que se comparte (`imagenIndividual`), de donde salen columnas, lugares y números. */
+  resultado?: ImagenDelResultado | null
+  /** false en best ball: gana un equipo, y esta tabla es la de apoyo. */
+  destacaAlGanador?: boolean
 }
 
 export function IndividualLeaderboard({
-  ronda, leaderboard, isNetoMode, sinNeto = false, hasCourse, parMap, siMap, courseHcpMap, hcpAMostrar, fechaDisplay, expanded, onToggleExpand,
+  ronda, leaderboard, isNetoMode, sinNeto = false, hasCourse, parMap, siMap, courseHcpMap, hcpAMostrar, fechaDisplay, expanded, onToggleExpand, resultado = null,
+  destacaAlGanador = true,
 }: IndividualLeaderboardProps) {
   // Timba libre: no hay tabla por golpes ni neto; los puntos se ven en la pestaña Juego (spec, "Para el PR C").
   // Timba libre: la página muestra `TimbaEnVivo` (puntos de GET /juego); esta tabla por golpes daría un ganador falso.
@@ -60,6 +70,70 @@ export function IndividualLeaderboard({
     leaderboard.some(j => j.vsParGross !== j.vsParNeto)
   const secondaryLabel = isNetoMode ? 'Gross' : 'Neto'
   const posiciones = posicionesDelLeaderboard(leaderboard, ronda.formato_juego)
+  // Orden de juego: un 9h que parte en el 10 muestra los hoyos 10-18 (antes 1-9 vacíos).
+  const hoyos = hoyosDeLaRonda(ronda.hoyo_inicio, ronda.holes)
+  const holeData = hoyosDelMotor(hoyos, h => parMap[h], h => siMap[h])
+  const tarjetaDe = (j: LeaderboardEntry) => (
+    <Scorecard
+      holes={holeData}
+      scores={j.scores}
+      // Neto y sin índice: su tarjeta es la gross (ni golpes recibidos ni puntos netos), igual que su fila.
+      courseHandicap={j.sinIndice ? 0 : courseHcpMap[j.id] ?? Math.round(j.handicap ?? 0)}
+      displayHandicap={hcpAMostrar(j.id)}
+      modo={j.sinIndice ? 'gross' : ronda.modo_juego as 'gross' | 'neto'}
+      formato={j.sinIndice ? 'stroke_play' : ronda.formato_juego as ScorecardProps['formato']}
+      tablaStableford={tablaStablefordDeLaRonda(ronda)}
+      playerName={j.nombre}
+      courseName={ronda.course_name}
+      date={fechaDisplay}
+      rotulos={!!resultado}
+      formatLabel={(() => {
+        if (j.sinIndice) return 'Stroke Play Gross'
+        if (ronda.formato_juego === 'stableford') return conPuntosPropios('Stableford', ronda)
+        const modoSuffix = ronda.modo_juego === 'neto' ? 'Neto' : 'Gross'
+        if (ronda.formato_juego === 'match_play') return `Match Play ${modoSuffix}`
+        return `Stroke Play ${modoSuffix}`
+      })()}
+    />
+  )
+
+  if (resultado) {
+    const { columnas } = resultado
+    const porId = new Map(resultado.filas.map(f => [f.id, f]))
+    /** El otro número, el que la ronda no usa para ganar, cuando no tiene columna: se ve igual que en vivo. */
+    const apoyo = (j: LeaderboardEntry): string | null => {
+      if (isNetoMode) return columnas.includes('Gross') || !hasCourse ? null : `Gross ${conMenos(formatOverUnder(j.vsParGross))}`
+      if (!showSecondary || j.vsParGross === j.vsParNeto) return null
+      const neto = columnas.includes('Hoyos')
+        ? conMenos(formatOverUnder(j.vsParNeto))
+        : golpesDeLaTarjeta(j.scores, hoyos) + j.vsParNeto - j.vsParGross
+      const hcp = hcpAMostrar(j.id)
+      return `${typeof hcp === 'number' ? `HCP ${formatearHandicap(hcp)} · ` : ''}Neto ${neto}`
+    }
+    const filas = leaderboard.map((j): FilaDelResultado => {
+      const f = porId.get(j.id)
+      return {
+        id: j.id,
+        posicion: f ? f.posicion : SIN_DATO,
+        nombre: j.nombre,
+        detalle: f ? apoyo(j) : null,
+        celdas: columnas.map((c, i) => c === 'HCP' ? <HcpCelda key={c} enLinea hcp={hcpAMostrar(j.id)} /> : f?.valores[i] ?? SIN_DATO),
+        gana: destacaAlGanador && !!f?.gana,
+        conTarjeta: !!f,
+      }
+    })
+    return (
+      <TablaDelResultado
+        quien="Jugador"
+        nota={filas.filter(f => f.gana).length > 1 ? 'Empate' : undefined}
+        columnas={columnas}
+        filas={filas}
+        abierta={expanded}
+        onAbrir={onToggleExpand}
+        renderTarjeta={id => { const j = leaderboard.find(x => x.id === id); return j ? tarjetaDe(j) : null }}
+      />
+    )
+  }
 
   return (
     <div style={{
@@ -101,8 +175,6 @@ export function IndividualLeaderboard({
         const vsParStr = isStableford
           ? (j.holesPlayed > 0 ? formatPuntosStableford(j.stablefordPts, { conUnidad: true }) : '—')
           : (j.holesPlayed > 0 ? formatOverUnder(j.vsPar) : '—')
-        // Orden de juego: un 9h que parte en el 10 muestra los hoyos 10-18 (antes 1-9 vacíos).
-        const holeData = hoyosDelMotor(hoyosDeLaRonda(ronda.hoyo_inicio, ronda.holes), h => parMap[h], h => siMap[h])
 
         return (
           <div key={j.id} style={{ borderBottom: '1px solid var(--border)' }}>
@@ -127,9 +199,7 @@ export function IndividualLeaderboard({
                   {j.nombre}
                 </span>
                 {j.holesPlayed > 0 && (
-                  <span aria-hidden="true" style={{ fontSize: '11px', color: 'var(--text-3)', fontWeight: 400, flexShrink: 0 }}>
-                    {isExpanded ? '▲' : '▼'}
-                  </span>
+                  <MasMenos abierta={isExpanded} />
                 )}
               </span>
               {showSecondary && (
@@ -162,28 +232,7 @@ export function IndividualLeaderboard({
             </button>
 
             {/* Expandable scorecard — Componente Scorecard premium */}
-            {isExpanded && j.holesPlayed > 0 && (
-              <Scorecard
-                holes={holeData}
-                scores={j.scores}
-                // Neto y sin índice: su tarjeta es la gross (ni golpes recibidos ni puntos netos), igual que su fila.
-                courseHandicap={j.sinIndice ? 0 : courseHcpMap[j.id] ?? Math.round(j.handicap ?? 0)}
-                displayHandicap={hcpAMostrar(j.id)}
-                modo={j.sinIndice ? 'gross' : ronda.modo_juego as 'gross' | 'neto'}
-                formato={j.sinIndice ? 'stroke_play' : ronda.formato_juego as ScorecardProps['formato']}
-                tablaStableford={tablaStablefordDeLaRonda(ronda)}
-                playerName={j.nombre}
-                courseName={ronda.course_name}
-                date={fechaDisplay}
-                formatLabel={(() => {
-                  if (j.sinIndice) return 'Stroke Play Gross'
-                  if (ronda.formato_juego === 'stableford') return conPuntosPropios('Stableford', ronda)
-                  const modoSuffix = ronda.modo_juego === 'neto' ? 'Neto' : 'Gross'
-                  if (ronda.formato_juego === 'match_play') return `Match Play ${modoSuffix}`
-                  return `Stroke Play ${modoSuffix}`
-                })()}
-              />
-            )}
+            {isExpanded && j.holesPlayed > 0 && tarjetaDe(j)}
           </div>
         )
       })}

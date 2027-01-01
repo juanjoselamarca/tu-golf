@@ -88,7 +88,7 @@ describe('buildShareText — match play', () => {
 
 describe('buildShareText — por equipos', () => {
   const equipo = (nombre: string, diff: number, extra: Partial<TeamShareRow> = {}): TeamShareRow =>
-    ({ nombre, jugadores: [], score: 0, gross: 0, diff, diffGross: 0, holesPlayed: 9, sinHandicap: false, ...extra })
+    ({ id: nombre, nombre, jugadores: [], score: 0, gross: 0, diff, diffGross: 0, holesPlayed: 9, sinHandicap: false, ...extra })
   const j = [jugador('ana', 'Ana', 37), jugador('beto', 'Beto', 40)]
 
   it('best ball: nombra al equipo, no a un jugador', () => {

@@ -87,7 +87,7 @@ export function getVsParNeto(
   let total = 0
   for (const h of hoyos ?? hoyosDesdeElUno(holes)) {
     const s = scores[String(h)] ?? scores[h]
-    if (s == null) continue
+    if (!(s > 0)) continue
     const si = siMapNorm[h] ?? siMap[h] ?? h
     const strokes = strokesRecibidosEnHoyo(courseHandicap, si, holes)
     const neto = s - strokes
@@ -97,11 +97,8 @@ export function getVsParNeto(
 }
 
 export function getHolesPlayed(scores: Record<string, number>, holes: number, hoyos?: readonly number[]): number {
-  let count = 0
-  for (const h of hoyos ?? hoyosDesdeElUno(holes)) {
-    if ((scores[String(h)] ?? scores[h]) != null) count++
-  }
-  return count
+  // El mismo conteo que suma los golpes: un 0 no es un hoyo jugado en ninguno de los dos.
+  return calcularScoreRonda({ scores, roundHoles: holes, parMap: {}, hoyos }).holesPlayed
 }
 
 export function buildTimelineEvents(

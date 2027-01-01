@@ -12,7 +12,6 @@ import { crearHcpAMostrar, idsSinIndice, SIN_INDICE } from '@/lib/data/ronda-lib
 import { TABLA_STABLEFORD_OFICIAL } from '@/golf/core/stableford-score'
 import { SCORER_THEME } from '@/components/ronda/scorer-theme'
 import { IndividualLeaderboard } from '@/app/ronda-libre/[codigo]/components/IndividualLeaderboard'
-import { WinnerCelebration } from '@/app/ronda-libre/[codigo]/components/WinnerCelebration'
 import { PlayerSelectorScreen } from '@/app/ronda-libre/[codigo]/score/components/PlayerSelectorScreen'
 import { PlayerScoreCard } from '@/app/ronda-libre/[codigo]/score-grupo/components/PlayerScoreCard'
 import { useScoreboardCalc } from '@/app/ronda-libre/[codigo]/score/hooks/useScoreboardCalc'
@@ -85,7 +84,7 @@ describe.each(['stroke_play', 'stableford'] as const)('tabla de la ronda · %s',
   })
 })
 
-describe('lo que se ve en la tabla y en el cuadro ganador', () => {
+describe('lo que se ve en la tabla, en vivo y cerrada', () => {
   const pintar = (e: ReturnType<typeof escena>) => render(
     <IndividualLeaderboard ronda={e.ronda} leaderboard={e.leaderboard} isNetoMode={e.ronda.modo_juego === 'neto'} hasCourse
       parMap={parMap} siMap={siMap} courseHcpMap={e.courseHcpMap} hcpAMostrar={e.hcpAMostrar} fechaDisplay="28 dic"
@@ -95,7 +94,7 @@ describe('lo que se ve en la tabla y en el cuadro ganador', () => {
 
   it('stroke neto: guion de «Sin índice», su gross rotulado y sin puesto', () => {
     pintar(escena('neto', 'stroke_play', null))
-    expect(texto('Carla Soto')).toMatch(/^—Carla Soto▼—Sin índiceE\s*Gross/)
+    expect(texto('Carla Soto')).toMatch(/^—Carla Soto—Sin índiceE\s*Gross/)
   })
   it('stableford neto: su gross, nunca «0 pts»', () => {
     pintar(escena('neto', 'stableford', null))
@@ -107,17 +106,25 @@ describe('lo que se ve en la tabla y en el cuadro ganador', () => {
     pintar(escena('gross', 'stroke_play', null))
     expect(texto('Carla Soto')).not.toContain('Sin índice')
   })
-  it('cuadro ganador neto: gana Ana sola; con índice 0, empate', () => {
-    const cuadro = (indice: number | null) => {
+  it('resultado neto: gana Ana sola y Carla queda sin puesto, con su gross y sin neto; con índice 0, empate', () => {
+    const cerrada = (indice: number | null) => {
+      cleanup()
       const e = escena('neto', 'stroke_play', indice)
-      const { container, unmount } = render(<WinnerCelebration ronda={e.ronda} leaderboard={e.leaderboard} fechaDisplay="28 dic" onShare={() => {}} />)
-      const t = container.textContent
-      unmount()
-      return t
+      const { container } = render(
+        <IndividualLeaderboard ronda={e.ronda} leaderboard={e.leaderboard} isNetoMode hasCourse parMap={parMap} siMap={siMap}
+          courseHcpMap={e.courseHcpMap} hcpAMostrar={e.hcpAMostrar} fechaDisplay="28 dic" expanded={null} onToggleExpand={() => {}}
+          resultado={imagenIndividual({ ronda: e.ronda, fecha: '28 dic', hcpAMostrar: e.hcpAMostrar, leaderboard: e.leaderboard, parMap })} />,
+      )
+      const ganan = Array.from(container.querySelectorAll('[data-gana="true"]'), f => f.textContent)
+      return { ganan, texto: container.textContent }
     }
-    expect(cuadro(null)).toContain('Ana Vial')
-    expect(cuadro(null)).not.toContain('Carla')
-    expect(cuadro(0)).toContain('Empate')
+    const sin = cerrada(null)
+    expect(sin.ganan).toHaveLength(1)
+    expect(sin.ganan[0]).toContain('Ana Vial')
+    expect(sin.texto).not.toContain('Empate')
+    expect(texto('Carla Soto')).toMatch(/^Carla Soto—Sin índice36—Ver tarjeta$/)
+    expect(cerrada(0).ganan).toHaveLength(2)
+    expect(cerrada(0).texto).toContain('Empate')
   })
 })
 

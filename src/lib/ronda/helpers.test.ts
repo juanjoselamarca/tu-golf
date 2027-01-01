@@ -118,6 +118,9 @@ describe('getVsParNeto', () => {
     // neto = 5 - 1 = 4, diff vs par = 0
     expect(getVsParNeto({ '1': 5 }, 18, { 1: 4 }, { 1: 1 }, 18)).toBe(0)
   })
+  it('un 0 no cuenta como hoyo jugado, igual que en el gross', () => {
+    expect(getVsParNeto({ '1': 5, '2': 0 }, 18, { 1: 4, 2: 4 }, { 1: 1, 2: 2 }, 0)).toBe(1)
+  })
   it('no aplica strokes cuando courseHandicap=0', () => {
     expect(getVsParNeto({ '1': 5 }, 18, { 1: 4 }, { 1: 1 }, 0)).toBe(1)
   })
@@ -125,8 +128,8 @@ describe('getVsParNeto', () => {
 
 describe('getHolesPlayed', () => {
   it('cuenta solo hoyos con score registrado', () => {
-    // Los scores con valor 0 siguen "presentes" (0 != null), se cuentan.
-    expect(getHolesPlayed({ '1': 4, '2': 0, '3': 5 }, 18)).toBe(3)
+    // Un 0 no es un golpe anotado: la misma regla que suma el gross (`calcularScoreRonda`).
+    expect(getHolesPlayed({ '1': 4, '2': 0, '3': 5 }, 18)).toBe(2)
   })
   it('ignora hoyos sin score', () => {
     expect(getHolesPlayed({ '1': 4, '5': 5 }, 18)).toBe(2)

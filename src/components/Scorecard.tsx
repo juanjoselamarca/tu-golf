@@ -24,7 +24,7 @@ import { etiquetaDeMitad } from '@/golf/core/hoyos-jugados'
 import { GuionSinIndice } from '@/components/GuionSinIndice'
 import { SIN_INDICE, type HcpMostrado } from '@/lib/data/ronda-libre-live-api'
 import { formatearHandicap } from '@/golf/handicap-index-range'
-import { K, MONO, SANS } from './scorecard/tokens'
+import { K, SOBRE_LA_TABLA, MONO, SANS } from './scorecard/tokens'
 import ScorecardStats from './scorecard/ScorecardStats'
 
 
@@ -65,6 +65,13 @@ export interface ScorecardProps {
    * (DESIGN.md §4). Las demás pantallas siguen igual.
    */
   incrustada?: boolean
+  /**
+   * La tarjeta que se abre con el «+» de la tabla de la ronda (#1294): como `incrustada` (la fila ya dice quién y
+   * cuánto), con el rótulo de cada renglón (Hoyo, Par, Score…), todo a 13 px o más y las dos vueltas una sobre otra.
+   */
+  rotulos?: boolean
+  /** Foursome: quién sale en cada hoyo («A» o «B»). Solo con `rotulos`. */
+  salidas?: Readonly<Record<number, string>>
   /** Los puntos Stableford del torneo o la ronda (`tablaStablefordDelTorneo` / de la ronda). Ausente = la oficial. */
   tablaStableford?: TablaStableford
 }
@@ -190,14 +197,21 @@ function GR({ cols, children, h, bg, bb = true, bt = false, bbColor = K.line, bb
 // MOBILE HALF
 // ═══════════════════════════════════════════════════════════
 
-const MobileHalf = memo(function MobileHalf({ label, st, tot, modo, fmt, ext, leg = false }: {
+const MobileHalf = memo(function MobileHalf({ label, st, tot, modo, fmt, ext, leg = false, rotulos = false, salidas }: {
   label: string; st: HS[]; tot: Tot; modo: string; fmt: string; ext: boolean
   /** Legible (`incrustada`): hoyo, par y vs par a 13 px y el símbolo a 13 px en caja de 24. */
   leg?: boolean
+  rotulos?: boolean
+  salidas?: Readonly<Record<number, string>>
 }) {
   const isN = modo === 'neto'
   const isSt = fmt === 'stableford'
-  const cols = `repeat(9, 1fr) 46px`
+  const cols = rotulos ? '40px repeat(9, minmax(0, 1fr)) 40px' : `repeat(9, 1fr) 46px`
+  /** El rótulo del renglón, a la izquierda. */
+  const rot = (t: string) => rotulos && <div style={{ display: 'flex', alignItems: 'center', fontFamily: SANS, fontSize: 13, color: K.ts }}>{t}</div>
+  // Una vuelta con menos de nueve hoyos no corre su total hacia la izquierda.
+  const relleno = rotulos && st.length < 9 ? <div style={{ gridColumn: `span ${9 - st.length}` }} /> : null
+  const szMin = (sz: number) => (rotulos ? Math.max(sz, 13) : sz)
   const szCab = leg ? 13 : 10
   const hCab = leg ? 32 : 22
 
@@ -205,13 +219,17 @@ const MobileHalf = memo(function MobileHalf({ label, st, tot, modo, fmt, ext, le
     <>
       {/* HOLE — mejora #7: 10px */}
       <GR cols={cols} h={hCab} bg={K.bgH}>
+        {rot('Hoyo')}
         {st.map(s => <Cell key={s.hole.numero}><TX t={String(s.hole.numero)} sz={szCab} c={K.tm} w={600} /></Cell>)}
+        {relleno}
         <TotCell><TX t={label} sz={szCab} c={K.ts} w={700} /></TotCell>
       </GR>
 
       {/* PAR — separador grueso debajo */}
       <GR cols={cols} h={hCab} bg={K.bgH} bbColor={K.lineBold} bbW={2}>
+        {rot('Par')}
         {st.map(s => <Cell key={s.hole.numero}><TX t={s.hole.par != null ? String(s.hole.par) : '—'} sz={szCab} c={K.tm} w={500} /></Cell>)}
+        {relleno}
         <TotCell><TX t={tot.hasUnknownPar ? '—' : String(tot.p)} sz={szCab} c={K.tm} w={600} /></TotCell>
       </GR>
 
@@ -220,7 +238,9 @@ const MobileHalf = memo(function MobileHalf({ label, st, tot, modo, fmt, ext, le
         const ydsT = st.reduce((a, s) => a + (s.hole.yardaje ?? 0), 0)
         return (
           <GR cols={cols} h={20} bg={K.bgH}>
+            {rot('')}
             {st.map(s => <Cell key={s.hole.numero}><TX t={s.hole.yardaje ? String(s.hole.yardaje) : ''} sz={9} c={K.tm} /></Cell>)}
+            {relleno}
             <TotCell><TX t={ydsT > 0 ? String(ydsT) : ''} sz={9} c={K.tm} w={600} /></TotCell>
           </GR>
         )
@@ -229,21 +249,36 @@ const MobileHalf = memo(function MobileHalf({ label, st, tot, modo, fmt, ext, le
       {/* Extended: Hdcp — mejora #6 mobile: label "Hdcp" en total */}
       {ext && (
         <GR cols={cols} h={20} bg={K.bgH} bbColor={K.lineBold} bbW={2}>
+          {rot('')}
           {st.map(s => <Cell key={s.hole.numero}><TX t={String(s.hole.stroke_index)} sz={9} c={K.tm} /></Cell>)}
+          {relleno}
           <TotCell><TX t="Hdcp" sz={7} c={K.ts} w={600} /></TotCell>
         </GR>
       )}
 
       {/* SCORE — sin border bottom (el separador front/back o stats lo marca) */}
       <GR cols={cols} h={leg ? 48 : 38} bg={K.bgS} bb={false}>
+        {rot('Score')}
         {st.map(s => <Cell key={s.hole.numero}><ScoreSymbol score={s.score} par={s.hole.par} size={leg ? 'incrustada' : 'sm'} theme="auto" /></Cell>)}
+        {relleno}
         <TotCellVsPar gross={tot.g} par={tot.p} parPlayed={tot.pp} hasUnknownPar={tot.hasUnknownPar} leg={leg} />
       </GR>
+
+      {salidas && (
+        <GR cols={cols} h={28} bg={K.bgS}>
+          {rot('Sale')}
+          {st.map(s => <Cell key={s.hole.numero}><TX t={salidas[s.hole.numero] ?? ''} sz={13} c={K.ts} w={600} /></Cell>)}
+          {relleno}
+          <TotCell bg={K.bgS}><TX t="" sz={0} c="transparent" /></TotCell>
+        </GR>
+      )}
 
       {/* DOTS */}
       {isN && (
         <GR cols={cols} h={16} bg={K.bgS} bb={false}>
+          {rot('')}
           {st.map(s => <Cell key={s.hole.numero}><StrokeDots count={s.strokes} /></Cell>)}
+          {relleno}
           <TotCell><TX t="" sz={0} c="transparent" /></TotCell>
         </GR>
       )}
@@ -251,8 +286,10 @@ const MobileHalf = memo(function MobileHalf({ label, st, tot, modo, fmt, ext, le
       {/* NETO */}
       {isN && !isSt && (
         <GR cols={cols} h={24} bg={K.bgS}>
-          {st.map(s => <Cell key={s.hole.numero}><TX t={s.neto != null ? String(s.neto) : ''} sz={10} c={K.ts} w={500} it /></Cell>)}
-          <TotCell bg={K.bgS}><TX t={tot.n > 0 ? String(tot.n) : ''} sz={11} c={K.ts} w={700} it /></TotCell>
+          {rot('Neto')}
+          {st.map(s => <Cell key={s.hole.numero}><TX t={s.neto != null ? String(s.neto) : ''} sz={szMin(10)} c={K.ts} w={500} it /></Cell>)}
+          {relleno}
+          <TotCell bg={K.bgS}><TX t={tot.n > 0 ? String(tot.n) : ''} sz={szMin(11)} c={K.ts} w={700} it /></TotCell>
         </GR>
       )}
 
@@ -260,15 +297,19 @@ const MobileHalf = memo(function MobileHalf({ label, st, tot, modo, fmt, ext, le
       {isSt && (
         <>
           <GR cols={cols} h={24} bg={K.bgS} bb={false}>
-            {st.map(s => <Cell key={s.hole.numero}><TX t={s.neto != null ? String(s.neto) : ''} sz={10} c={K.ts} w={500} it /></Cell>)}
-            <TotCell bg={K.bgS}><TX t={tot.n > 0 ? String(tot.n) : ''} sz={10} c={K.ts} w={600} it /></TotCell>
+            {rot('Neto')}
+            {st.map(s => <Cell key={s.hole.numero}><TX t={s.neto != null ? String(s.neto) : ''} sz={szMin(10)} c={K.ts} w={500} it /></Cell>)}
+            {relleno}
+            <TotCell bg={K.bgS}><TX t={tot.n > 0 ? String(tot.n) : ''} sz={szMin(10)} c={K.ts} w={600} it /></TotCell>
           </GR>
           <GR cols={cols} h={28} bg={K.bgS}>
-            {st.map(s => <Cell key={s.hole.numero}><TX t={s.stabPts != null ? String(s.stabPts) : ''} sz={12} c={K.gold} w={700} /></Cell>)}
+            {rot('Puntos')}
+            {st.map(s => <Cell key={s.hole.numero}><TX t={s.stabPts != null ? String(s.stabPts) : ''} sz={szMin(12)} c={K.gold} w={700} /></Cell>)}
+            {relleno}
             <TotCell bg={K.bgS}>
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                 <TX t={tot.s > 0 ? String(tot.s) : ''} sz={14} c={K.gold} w={800} />
-                {tot.s > 0 && <span style={{ fontSize: 7, color: K.gold, fontWeight: 600, fontFamily: SANS, letterSpacing: '0.08em' }}>PTS</span>}
+                {tot.s > 0 && !rotulos && <span style={{ fontSize: 7, color: K.gold, fontWeight: 600, fontFamily: SANS, letterSpacing: '0.08em' }}>PTS</span>}
               </div>
             </TotCell>
           </GR>
@@ -418,8 +459,9 @@ const DesktopTable = memo(function DesktopTable({ f, b, ft, bt, gt, modo, fmt, e
 export default function Scorecard({
   holes, scores, courseHandicap, displayHandicap, modo: modoPedido, formato: formatoPedido,
   playerName, avatarUrl, sinInicial = false, showExtendedInfo = false,
-  courseName, date, formatLabel, incrustada = false, tablaStableford,
+  courseName, date, formatLabel, incrustada: incrustadaPedida = false, rotulos = false, salidas, tablaStableford,
 }: ScorecardProps) {
+  const incrustada = incrustadaPedida || rotulos
   const wide = useIsWide(768)
   const tH = holes.length
   const isN = modoPedido === 'neto'
@@ -441,11 +483,12 @@ export default function Scorecard({
   const played = all.filter(s => s.score != null).length
 
   return (
-    <div className="scorecard-paper" style={{
+    <div className={rotulos ? undefined : 'scorecard-paper'} style={{
       background: 'var(--bg-surface)', borderRadius: incrustada ? 0 : 8,
       // Incrustada vive dentro de otra tarjeta: sin su propio borde (DESIGN.md §13, borde o sombra, uno).
       boxShadow: incrustada ? 'none' : '0 1px 3px rgba(0,0,0,0.06), 0 0 0 1px var(--border)',
       overflow: 'hidden', fontFamily: SANS, maxWidth: wide ? 960 : '100%',
+      ...(rotulos ? SOBRE_LA_TABLA : {}),
     }}>
       {/* HEADER — mejora #1: contexto de ronda */}
       {!incrustada && (playerName || played > 0 || courseName) && (
@@ -508,15 +551,15 @@ export default function Scorecard({
 
       {/* TABLE */}
       <div style={{ overflowX: 'auto' }}>
-        {wide && hasB && bt ? (
+        {wide && !rotulos && hasB && bt ? (
           <DesktopTable f={f9} b={b9} ft={ft} bt={bt} gt={gt} modo={modo} fmt={formato} ext={showExtendedInfo} />
         ) : (
           <>
-            <MobileHalf label={etiquetaF9} st={f9} tot={ft} modo={modo} fmt={formato} ext={showExtendedInfo} leg={incrustada} />
+            <MobileHalf label={etiquetaF9} st={f9} tot={ft} modo={modo} fmt={formato} ext={showExtendedInfo} leg={incrustada} rotulos={rotulos} salidas={salidas} />
             {hasB && bt && <>
               {/* Separador Front/Back — solo espacio, sin líneas extra */}
-              <div style={{ height: 6, background: K.bgH }} />
-              <MobileHalf label="IN" st={b9} tot={bt} modo={modo} fmt={formato} ext={showExtendedInfo} leg={incrustada} />
+              <div style={{ height: rotulos ? 16 : 6, background: K.bgH }} />
+              <MobileHalf label="IN" st={b9} tot={bt} modo={modo} fmt={formato} ext={showExtendedInfo} leg={incrustada} rotulos={rotulos} salidas={salidas} />
             </>}
           </>
         )}

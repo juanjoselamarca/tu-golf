@@ -176,7 +176,7 @@ test.describe('Match play ronda libre — scorer', () => {
     await expect(page.getByText('3 UP Anita con 3 por jugar')).toBeVisible({ timeout: 20_000 })
     await expect(page.getByText('15 de 18 hoyos jugados')).toBeVisible()
     await expect(page.getByText('Dormie', { exact: true })).toBeVisible()
-    await expect(page.getByText('Marcador en vivo')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Marcador en vivo' })).toBeVisible()
 
     expect(errores).toEqual([])
   })
@@ -195,7 +195,7 @@ test.describe('Match play ronda libre — resultado final', () => {
     })
 
     await page.goto(`/ronda-libre/${codigo}`)
-    await expect(page.getByText('Resultado final')).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByRole('heading', { name: 'Resultado final' })).toBeVisible({ timeout: 20_000 })
     await expect(page.getByText('Match Play Gross')).toBeVisible()
     await expect(page.getByText('Ganador', { exact: true })).toBeVisible()
     await expect(page.getByText('Ganador', { exact: true }).locator('xpath=following-sibling::div[1]')).toHaveText(ANA)

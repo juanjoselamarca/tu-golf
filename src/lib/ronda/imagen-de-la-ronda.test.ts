@@ -59,6 +59,10 @@ describe('imagenIndividual', () => {
   it('nadie anotó: no hay imagen', () => {
     expect(individual([jugador('Ana', 0, [])])).toBeNull()
   })
+  it('match play: nunca sale por golpes, tampoco cerrado sin el par de la cancha o con otra cantidad de jugadores', () => {
+    for (const jugadores of [[ana], [ana, beto], [ana, beto, jugador('Caro', 2)]])
+      for (const sinCancha of [true, false]) expect(individual(jugadores, 'gross', { formato: 'match_play', sinCancha })).toBeNull()
+  })
   it('uno solo: sin puesto y con su tarjeta', () => {
     const i = individual([ana])!
     expect(i.filas[0].posicion).toBeNull()
@@ -113,7 +117,7 @@ describe('imagenDelMatch', () => {
 
 describe('imagenDeEquipos', () => {
   const equipo = (nombre: string, diff: number, o: Partial<TeamShareRow> = {}): TeamShareRow => ({
-    nombre, jugadores: ['Ana Vial', 'Beto Ruiz'], score: 72 + diff, gross: 75 + diff, diff, diffGross: diff + 3, holesPlayed: 18, sinHandicap: false, ...o,
+    id: nombre, nombre, jugadores: ['Ana Vial', 'Beto Ruiz'], score: 72 + diff, gross: 75 + diff, diff, diffGross: diff + 3, holesPlayed: 18, sinHandicap: false, ...o,
   })
   const imagen = (equipos: TeamShareRow[], modo: ModoJuego = 'gross') =>
     imagenDeEquipos({ ronda: { ...rondaDe([], modo, 'scramble'), holes: 18, hoyo_inicio: 1 }, fecha: '28 nov', equipos })

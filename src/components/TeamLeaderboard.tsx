@@ -7,6 +7,7 @@
  * y detalles según formato.
  */
 
+import { MasMenos } from '@/components/scorecard/MasMenos'
 import type { ReactNode } from 'react'
 import { formatearHandicap } from '@/golf/handicap-index-range'
 import type { ModoJuego, FormatoJuego } from '@/golf/core/rules'
@@ -18,7 +19,7 @@ import { esPrimerLugar } from '@/golf/core/posiciones'
 import { scorePrimarioDeEquipo } from '@/golf/leaderboard/team-tiebreak'
 import { posicionesDeEquiposRondaLibre } from '@/golf/ronda-libre/resultado-de-equipos'
 
-interface TeamEntry {
+export interface TeamEntry {
   teamId: string
   teamNombre: string
   totalGross: number
@@ -176,9 +177,7 @@ export default function TeamLeaderboard({ teams, modoJuego, formatoJuego = 'stro
               <div style={{ fontSize: 'clamp(14px, 4.4vw, 16px)', fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>
                 {team.teamNombre}
                 {onToggleTeam && (
-                  <span aria-hidden="true" style={{ fontSize: '11px', color: 'var(--text-3)', fontWeight: 400, marginLeft: '6px' }}>
-                    {abierto ? '▲' : '▼'}
-                  </span>
+                  <> <MasMenos abierta={abierto} /></>
                 )}
               </div>
               {/* Un equipo sin integrantes a la vista (equipo de club) muestra solo su HCP, sin el hueco de la

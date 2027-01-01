@@ -107,7 +107,7 @@ function filaDe(tabla: Locator, pareja: string): Locator {
  */
 async function celdas(fila: Locator): Promise<string[]> {
   const textos = await fila.locator(':scope > div').first().locator(':scope > *').allInnerTexts()
-  return textos.map(t => t.replace(/[▲▼]/g, '').replace(/\s+/g, ' ').trim())
+  return textos.map(t => t.replace(/\s+/g, ' ').trim())
 }
 
 test.describe('Ronda libre Foursome neto — clasificación', () => {
@@ -230,18 +230,15 @@ test.describe('Ronda libre Foursome neto — clasificación', () => {
     // Leyenda: A = el primer jugador de la pareja, B = el segundo.
     await expect(detalle).toContainText('A Ignacio Roble')
     await expect(detalle).toContainText('B Josefa Roble')
-    // Grillas de 9 columnas por vuelta: números de hoyo, golpes (— sin jugar) y quién sale.
-    // El selector depende del estilo inline de la grilla (TeamLeaderboards): si cambia, este assert de 54 celdas exactas
-    // se pone rojo (no pasa en falso) y hay que actualizarlo.
+    // La tarjeta de la pareja, renglón por renglón: rótulo, nueve hoyos y total.
     const celdasDetalle = (await detalle.locator('div[style*="grid"] > div').allInnerTexts()).map(s => s.trim())
-    expect(celdasDetalle, 'ida: hoyos, golpes, quién sale · vuelta: ídem').toEqual([
-      '1', '2', '3', '4', '5', '6', '7', '8', '9',
-      '5', '5', '4', '6', '—', '—', '—', '—', '—',
-      'A', 'B', 'A', 'B', 'A', 'B', 'A', 'B', 'A',
-      '10', '11', '12', '13', '14', '15', '16', '17', '18',
-      '—', '—', '—', '5', '—', '—', '—', '—', '—',
-      'B', 'A', 'B', 'A', 'B', 'A', 'B', 'A', 'B',
+    const renglon = (rotulo: string) => celdasDetalle.flatMap((c, i) => (c === rotulo ? [celdasDetalle.slice(i + 1, i + 10)] : []))
+    expect(renglon('Hoyo')).toEqual([['1', '2', '3', '4', '5', '6', '7', '8', '9'], ['10', '11', '12', '13', '14', '15', '16', '17', '18']])
+    expect(renglon('Par').map(r => r.slice(0, 4))[0]).toEqual(PAR_HOYOS.slice(0, 4).map(String))
+    expect(renglon('Score').map(r => r.map(t => t.replace(/\D/g, '')))).toEqual([
+      ['5', '5', '4', '6', '', '', '', '', ''], ['', '', '', '5', '', '', '', '', ''],
     ])
+    expect(renglon('Sale')).toEqual([['A', 'B', 'A', 'B', 'A', 'B', 'A', 'B', 'A'], ['B', 'A', 'B', 'A', 'B', 'A', 'B', 'A', 'B']])
     // Tocar de nuevo cierra el detalle.
     await robles.locator('[role="button"]').click()
     await expect(detalle).toHaveCount(0)
