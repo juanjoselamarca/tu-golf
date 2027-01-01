@@ -126,11 +126,11 @@ describe('match play cara a cara', () => {
   })
   it('un equipo no pierde palabras ni jugadores', () => {
     const filas = ['Norte', 'Sur'].map((n, i): FilaDeLaImagen => ({
-      posicion: 'T1', nombres: [`Constructora Andes ${n}`], esEquipo: true, detalle: i ? null : 'Max, Juan, Ana, Pedro', corto: n, valores: ['70', '60'], gana: true,
+      posicion: 'T1', nombres: [`Constructora Andes Equipo ${n}`], esEquipo: true, detalle: i ? null : 'Max, Juan, Ana, Pedro', corto: n, valores: ['70', '60'], gana: true,
     }))
     const { ctx, textos } = canvasQueAnota()
     dibujarResultado(ctx, { ...imagen(2), columnas: ['Gross', 'Neto'], filas }, null, 'tarjeta')
-    expect(textos.map(({ t }) => t)).toEqual(expect.arrayContaining(['Constructora Andes Norte', 'Constructora Andes Sur', 'Max, Juan, Ana, Pedro']))
+    expect(textos.map(({ t }) => t)).toEqual(expect.arrayContaining(['Constructora Andes Equipo Norte', 'Constructora Andes Equipo Sur', 'Max, Juan, Ana, Pedro']))
   })
   it.each([[1, '1 UP'], [9, 'AS'], [10, '10&8'], [18, '2 UP'], [27, '1 UP']])('%i hoyos, %s: todo cabe y los lados no pisan el resultado', (hoyos, marcador) => {
     for (const variante of ['tarjeta', 'foto'] as const) {
