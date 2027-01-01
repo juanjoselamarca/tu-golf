@@ -14,7 +14,7 @@ import { erroresDePagina } from './helpers/torneo-por-grupos'
  */
 const rondas: string[] = []
 
-interface Escena { formato: string; modo: 'gross' | 'neto'; holes: 9 | 18; jugadores: { nombre: string; indice: number; golpes: number[] }[]; equipos?: { nombre: string; jugadorIndices: number[] }[] }
+interface Escena { sinCancha?: boolean; formato: string; modo: 'gross' | 'neto'; holes: 9 | 18; jugadores: { nombre: string; indice: number; golpes: number[] }[]; equipos?: { nombre: string; jugadorIndices: number[] }[] }
 
 const VUELTA = {
   max: [5, 4, 3, 5, 5, 3, 4, 5, 5, 4, 4, 4, 5, 3, 4, 5, 4, 5],
@@ -34,7 +34,7 @@ const CLUB = 'C.G. Los Leones'
 async function crear(request: APIRequestContext, e: Escena, terminada: boolean): Promise<string> {
   const res = await request.post('/api/ronda-libre/create', {
     data: {
-      course_id: DEFAULT_COURSE_ID, course_name: NOMBRE_EN_LA_RONDA, tees: 'blanco', holes: e.holes, hoyo_inicio: 1,
+      course_id: e.sinCancha ? null : DEFAULT_COURSE_ID, course_name: NOMBRE_EN_LA_RONDA, tees: 'blanco', holes: e.holes, hoyo_inicio: 1,
       fecha: new Date().toISOString().slice(0, 10), formato_juego: e.formato, modo_juego: e.modo, admin_mode: true,
       jugadores: e.jugadores.map((j, i) => ({ nombre: j.nombre, handicap: j.indice, user_id: null, tees: 'blanco', is_guest: i > 0 })),
       ...(e.equipos && { equipos: e.equipos }),
@@ -117,6 +117,16 @@ test.describe('Ronda libre: compartir', () => {
     expect(c.tipo).toBeUndefined()
     expect(c.text).not.toMatch(/Max|Juan|\d/)
     await expect(page.getByRole('dialog')).toHaveCount(0)
+  })
+
+  test('match play cerrado sin el par de la cancha: ni tabla ni imagen con un ganador por golpes', async ({ page, request }) => {
+    const codigo = await crear(request, { sinCancha: true, formato: 'match_play', modo: 'gross', holes: 18, jugadores: [J.max, J.juan] }, true)
+    await page.goto(`/ronda-libre/${codigo}`)
+    await expect(page.getByRole('button', { name: 'Copiar enlace de la ronda' })).toBeVisible({ timeout: 20_000 })
+    await expect(page.getByText(J.max.nombre).first()).toBeVisible()
+    await expect(page.getByTestId('fila-del-resultado')).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /^Compartir/ })).toHaveCount(0)
+    if (CAPTURAS) guardar('pagina-match-sin-cancha.png', await page.screenshot())
   })
 
   const CASOS: Record<string, Escena> = {

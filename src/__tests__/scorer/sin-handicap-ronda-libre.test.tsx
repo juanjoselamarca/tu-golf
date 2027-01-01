@@ -122,7 +122,7 @@ describe('lo que se ve en la tabla, en vivo y cerrada', () => {
     expect(sin.ganan).toHaveLength(1)
     expect(sin.ganan[0]).toContain('Ana Vial')
     expect(sin.texto).not.toContain('Empate')
-    expect(texto('Carla Soto')).toMatch(/^Carla Soto—Sin índice36—$/)
+    expect(texto('Carla Soto')).toMatch(/^Carla Soto—Sin índice36—Ver tarjeta$/)
     expect(cerrada(0).ganan).toHaveLength(2)
     expect(cerrada(0).texto).toContain('Empate')
   })
