@@ -9,6 +9,7 @@ import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { SITE_DOMAIN } from '@/lib/site-url'
 import { createClient } from '@/lib/supabase'
 import { copyToClipboard } from '@/lib/clipboard'
+import { useToast } from '@/hooks/useToast'
 import { captureError } from '@/lib/error-tracking'
 import { rutaPanelDelTorneo, TEXTO_VOLVER_AL_PANEL } from '@/golf/torneo/entrada-del-evento'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
@@ -31,6 +32,7 @@ export default function HojaSalidaPage() {
   const [errorCarga, setErrorCarga] = useState(false)
   const [intento, setIntento] = useState(0)
   const [copied, setCopied] = useState(false)
+  const { showError } = useToast()
 
   useEffect(() => {
     cargarHojaSalida(createClient(), slug)
@@ -59,6 +61,8 @@ export default function HojaSalidaPage() {
     if (await copyToClipboard(generateText())) {
       setCopied(true)
       setTimeout(() => setCopied(false), 2000)
+    } else {
+      showError('No se copió', 'Usa «Compartir» para mandar la hoja.')
     }
   }
 
@@ -122,8 +126,8 @@ export default function HojaSalidaPage() {
         )}
       </div>
 
-      {/* Action buttons */}
-      <div style={{ display: 'flex', gap: '8px', marginBottom: '24px' }} data-no-print="">
+      {/* Action buttons: sin nadie en la hoja no hay nada que mandar ni imprimir */}
+      {groups.length > 0 && <div style={{ display: 'flex', gap: '8px', marginBottom: '24px' }} data-no-print="">
         <button onClick={handleCopy} style={{
           flex: 1, padding: '12px', borderRadius: '10px', fontSize: '14px', fontWeight: 600, cursor: 'pointer', border: 'none',
           background: copied ? 'rgba(34,197,94,0.15)' : 'rgba(196,153,42,0.12)',
@@ -144,7 +148,7 @@ export default function HojaSalidaPage() {
         }}>
           Compartir
         </button>
-      </div>
+      </div>}
 
       {/* Groups */}
       {groups.map((g, i) => (
@@ -170,7 +174,7 @@ export default function HojaSalidaPage() {
 
       {groups.length === 0 && (
         <div style={{ textAlign: 'center', padding: '32px', color: 'var(--text-2)' }}>
-          No hay grupos armados aún. Crea grupos desde la gestión de jugadores.
+          Todavía no hay inscritos. Agrégalos en el panel del torneo y vuelve a la hoja de salida.
         </div>
       )}
     </div>

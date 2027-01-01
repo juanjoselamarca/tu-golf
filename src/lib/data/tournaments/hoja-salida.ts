@@ -13,7 +13,13 @@ import { formatearIndice } from '@/golf/handicap-index-range'
 import { fechaEnPalabras } from '@/lib/fecha-chile'
 import { resolveLegacyPlayerName } from '@/golf/leaderboard/board-rules'
 import { INSCRITO_APROBADO_STATUS } from '@/golf/tournament-status'
+import { etiquetaDeLosHoyos } from '@/golf/torneo/dos-formatos'
 import { horaDeSalidaEnChile } from '@/lib/fecha-chile'
+import type { CruceConGrupo } from '@/golf/torneo/llave'
+import { leerConColumnaOpcional } from '@/lib/data/pg-errors'
+import { juegaConLlave } from '@/lib/draft/modos-de-match-play'
+import { conJugadores, jugadoresSinGrupo, soloAprobados } from './integrantes-de-los-grupos'
+import { aprobadosQueSalen } from './motivo-para-no-iniciar'
 
 export interface TorneoHojaSalida {
   name: string
@@ -21,6 +27,9 @@ export interface TorneoHojaSalida {
   date_start: string | null
   tees: string
   hole_count: number
+  hoyo_inicio: number | null
+  format: string | null
+  formato_juego: string | null
 }
 
 export interface GrupoHojaSalida {
@@ -40,11 +49,14 @@ export function displayTees(tees: string): string {
   return LABELS[tees] ?? tees.charAt(0).toUpperCase() + tees.slice(1)
 }
 
-/** "Cancha · 9H · Tees Azul", omitiendo las partes vacías. */
+/**
+ * "Cancha · Hoyos 10-18 · Tees Azul", omitiendo las partes vacías. Los hoyos, con la misma etiqueta que la ficha
+ * (`etiquetaDeLosHoyos`): un torneo de 9 por el 10 tiene que decirlo, o los grupos van al tee equivocado.
+ */
 export function lineaCanchaHojaSalida(t: TorneoHojaSalida): string {
   return [
     t.course_name?.trim(),
-    t.hole_count ? `${t.hole_count}H` : null,
+    t.hole_count ? etiquetaDeLosHoyos(t) : null,
     t.tees ? `Tees ${displayTees(t.tees)}` : null,
   ].filter(Boolean).join(' · ')
 }
@@ -87,7 +99,7 @@ export function textoHojaSalida(t: TorneoHojaSalida, groups: GrupoHojaSalida[], 
 type Fila = Record<string, unknown>
 
 /** Columnas de `players` que necesita la hoja (con el perfil, si el jugador tiene cuenta). */
-const COLUMNAS_JUGADOR = 'player_name, handicap_at_registration, profiles(name, indice)'
+const COLUMNAS_JUGADOR = 'id, player_name, handicap_at_registration, profiles(name, indice)'
 
 /**
  * Nombre y hándicap de una fila de `players`, iguales a los del board del torneo:
@@ -109,25 +121,44 @@ function jugadorDe(player: unknown): { name: string; handicap: number | null } {
   }
 }
 
+/** El título de los inscritos que nadie puso en un grupo (así los llama también el panel). */
+export const TITULO_SIN_GRUPO = 'Sin grupo'
+/** El título de los que no juegan la primera ronda de la llave: no les falta grupo, pasan directo. */
+export const TITULO_CON_BYE = 'Pasan con bye'
+
+/** Los cruces de la llave: la base solo los entrega al servidor, así que se leen por su ruta. Un fallo LANZA. */
+async function pedirCrucesDeLaLlave(slug: string): Promise<readonly CruceConGrupo[]> {
+  const res = await fetch(`/api/torneos/${encodeURIComponent(slug)}/llave`, { cache: 'no-store' })
+  const cuerpo = (await res.json().catch(() => ({}))) as { filas?: CruceConGrupo[] }
+  if (!res.ok || !Array.isArray(cuerpo.filas)) throw new Error(`hoja de salida: no se leyó la llave (${res.status})`)
+  return cuerpo.filas
+}
+
 /**
- * Torneo + grupos de salida. `null` si el torneo no existe. Sin grupos: todos los aprobados.
+ * Torneo + grupos de salida. `null` si el torneo no existe. Sin nadie en un grupo: todos los aprobados.
+ * Quién sale es la misma regla de «Iniciar torneo» (`integrantes-de-los-grupos.ts`): solo aprobados (el retirado puede
+ * seguir en su grupo con el torneo iniciado, `desinscribir.ts`) y sin grupos vacíos. Los aprobados que no están en
+ * ningún grupo van al final, en «Sin grupo»: el que se inscribe después de armarlos no puede faltar sin que se note.
+ * Con llave, los que pasan con bye van aparte.
  * Un error de la base (red, RLS, timeout) LANZA: no se confunde con "no existe" ni con "sin grupos",
  * que en el tee harían que el organizador comparta una hoja vacía o equivocada.
  */
 export async function cargarHojaSalida(
   supabase: SupabaseClient,
-  slug: string
+  slug: string,
+  leerCruces: (slug: string) => Promise<readonly CruceConGrupo[]> = pedirCrucesDeLaLlave,
 ): Promise<{ tournament: TorneoHojaSalida; groups: GrupoHojaSalida[] } | null> {
-  const { data: t, error: errT } = await supabase
-    .from('tournaments')
-    .select('id, name, course_name, date_start, tees, hole_count, courses(nombre, loop_nombre)')
-    .eq('slug', slug)
-    .single()
+  const { data: t, error: errT } = await leerConColumnaOpcional(
+    (columnas) => supabase.from('tournaments').select(columnas).eq('slug', slug).single(),
+    'id, name, course_name, date_start, tees, hole_count, hoyo_inicio, format, formato_juego, courses(nombre, loop_nombre)',
+    // Al promover, el código llega antes que la migración: sin la columna no hay llaves, y la hoja carga igual.
+    'bracket_mode',
+  )
   // PGRST116 = `.single()` sin filas: el torneo no existe.
   if (errT && errT.code !== 'PGRST116') throw errT
   if (!t) return null
 
-  const row = t as Fila
+  const row = t as unknown as Fila
   const course = row.courses as { nombre: string; loop_nombre?: string | null } | null
   const tournament: TorneoHojaSalida = {
     name: row.name as string,
@@ -135,39 +166,56 @@ export async function cargarHojaSalida(
     date_start: row.date_start as string | null,
     tees: row.tees as string,
     hole_count: row.hole_count as number,
+    hoyo_inicio: (row.hoyo_inicio as number | null) ?? null,
+    format: (row.format as string | null) ?? null,
+    formato_juego: (row.formato_juego as string | null) ?? null,
   }
 
-  const { data: tGroups, error: errG } = await supabase
-    .from('tournament_groups')
-    .select(`name, tee_time, tournament_group_players(player_id, players(${COLUMNAS_JUGADOR}))`)
-    .eq('tournament_id', row.id)
-    // El orden del panel (orden-de-grupos.ts): `sort_order` puede repetirse, el id desempata.
-    .order('sort_order')
-    .order('id')
+  const [{ data: tGroups, error: errG }, { data: inscritos, error: errP }, llave] = await Promise.all([
+    supabase
+      .from('tournament_groups')
+      .select(`name, tee_time, tournament_group_players(player_id, players(${COLUMNAS_JUGADOR}))`)
+      .eq('tournament_id', row.id)
+      // El orden del panel (orden-de-grupos.ts): `sort_order` puede repetirse, el id desempata.
+      .order('sort_order')
+      .order('id'),
+    supabase
+      .from('players')
+      .select(COLUMNAS_JUGADOR)
+      .eq('tournament_id', row.id)
+      .eq('status', INSCRITO_APROBADO_STATUS)
+      .order('created_at')
+      .order('id'),
+    juegaConLlave(row.bracket_mode as string | null) ? leerCruces(slug).then((cruces) => ({ cruces })) : undefined,
+  ])
   if (errG) throw errG
-
-  if (tGroups && tGroups.length > 0) {
-    return {
-      tournament,
-      groups: tGroups.map((g: Fila) => ({
-        name: g.name as string,
-        tee_time: g.tee_time as string | null,
-        players: ((g.tournament_group_players as Fila[]) || []).map(gp => jugadorDe(gp.players)),
-      })),
-    }
-  }
-
-  const { data: players, error: errP } = await supabase
-    .from('players')
-    .select(COLUMNAS_JUGADOR)
-    .eq('tournament_id', row.id)
-    .eq('status', INSCRITO_APROBADO_STATUS)
   if (errP) throw errP
 
+  const aprobados = (inscritos ?? []) as Array<Fila & { id: string }>
+  const grupos = conJugadores(soloAprobados(
+    ((tGroups ?? []) as Fila[]).map((g) => ({
+      name: g.name as string,
+      tee_time: g.tee_time as string | null,
+      players: ((g.tournament_group_players as Fila[]) || []) as Array<Fila & { player_id: string }>,
+    })),
+    aprobados,
+  ))
+  if (grupos.length === 0) return { tournament, groups: grupoDeInscritos('Todos los jugadores', aprobados) }
+
+  // Con la llave andando, quien pasó con bye ya tiene su grupo de la ronda 2: sale ahí y no aparte.
+  const sinGrupo = jugadoresSinGrupo(aprobados, grupos)
+  const faltan = aprobadosQueSalen(sinGrupo, llave)
   return {
     tournament,
-    groups: players && players.length > 0
-      ? [{ name: 'Todos los jugadores', tee_time: null, players: players.map((p: Fila) => jugadorDe(p)) }]
-      : [],
+    groups: [
+      ...grupos.map((g) => ({ ...g, players: g.players.map((gp) => jugadorDe(gp.players)) })),
+      ...grupoDeInscritos(TITULO_SIN_GRUPO, faltan),
+      ...grupoDeInscritos(TITULO_CON_BYE, sinGrupo.filter((p) => !faltan.includes(p))),
+    ],
   }
+}
+
+/** Inscritos sin hora ni grupo, bajo un título; vacío si no hay ninguno. */
+function grupoDeInscritos(name: string, inscritos: Fila[]): GrupoHojaSalida[] {
+  return inscritos.length > 0 ? [{ name, tee_time: null, players: inscritos.map(jugadorDe) }] : []
 }
