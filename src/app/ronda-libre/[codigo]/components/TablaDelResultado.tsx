@@ -67,6 +67,8 @@ export function TablaDelResultado({ nota, quien, columnas, filas, abierta, onAbr
                 }}>{celda}</span>
               )
             })}
+            {/* Sin `aria-label`: taparía el puesto y los números al lector de pantalla. */}
+            {f.conTarjeta && <span className="sr-only">Ver tarjeta</span>}
             {f.conTarjeta && <MasMenos abierta={estaAbierta} color={f.gana ? 'var(--gold)' : undefined} />}
           </>
         )
@@ -81,7 +83,6 @@ export function TablaDelResultado({ nota, quien, columnas, filas, abierta, onAbr
                 type="button"
                 onClick={() => onAbrir(f.id)}
                 aria-expanded={estaAbierta}
-                aria-label={`${estaAbierta ? 'Colapsar' : 'Expandir'} scorecard de ${f.nombre}`}
                 style={{ ...fila, cursor: 'pointer' }}
               >{celdas}</button>
             ) : <div style={fila}>{celdas}</div>}

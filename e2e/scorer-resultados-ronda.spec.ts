@@ -207,7 +207,7 @@ test.describe('Scorer Resultados Ronda — /ronda-libre/[codigo]', () => {
     await expect(jugadorHeader).toBeVisible()
 
     // Player name visible in the leaderboard (use expand button for unique match)
-    const expandBtn = page.getByRole('button', { name: /expandir scorecard de E2E Test/i })
+    const expandBtn = page.getByRole('button', { name: /E2E Test.*Ver tarjeta/ })
     await expect(expandBtn).toBeVisible()
 
     // The score should show +18 (bogey on every hole = 18 over par)
@@ -293,7 +293,7 @@ test.describe('Scorer Resultados Ronda — /ronda-libre/[codigo]', () => {
     await page.goto(`/ronda-libre/${ronda.codigo}`, { waitUntil: 'domcontentloaded' })
     await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {})
 
-    const expandBtn = page.getByRole('button', { name: /expandir scorecard de E2E Test/i })
+    const expandBtn = page.getByRole('button', { name: /E2E Test.*Ver tarjeta/ })
     await expect(expandBtn).toBeVisible()
 
     await expect(page.getByRole('button', { name: 'Compartir resultado' })).toBeVisible()
@@ -315,13 +315,11 @@ test.describe('Scorer Resultados Ronda — /ronda-libre/[codigo]', () => {
     await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {})
 
     // Click on the player row to expand scorecard
-    const expandButton = page.getByRole('button', { name: /expandir scorecard/i })
+    const expandButton = page.getByRole('button', { name: /Ver tarjeta/ })
     await expect(expandButton).toBeVisible()
     await expandButton.click()
 
-    // After expanding, the collapse button should appear
-    const collapseButton = page.getByRole('button', { name: /colapsar scorecard/i })
-    await expect(collapseButton).toBeVisible()
+    await expect(expandButton).toHaveAttribute('aria-expanded', 'true')
 
     // Scorecard should show hole numbers and scores
     // OUT label (holes 1-9) should be visible

@@ -59,6 +59,10 @@ describe('imagenIndividual', () => {
   it('nadie anotó: no hay imagen', () => {
     expect(individual([jugador('Ana', 0, [])])).toBeNull()
   })
+  it('match play: nunca sale por golpes, tampoco cerrado sin el par de la cancha o con otra cantidad de jugadores', () => {
+    for (const jugadores of [[ana], [ana, beto], [ana, beto, jugador('Caro', 2)]])
+      for (const sinCancha of [true, false]) expect(individual(jugadores, 'gross', { formato: 'match_play', sinCancha })).toBeNull()
+  })
   it('uno solo: sin puesto y con su tarjeta', () => {
     const i = individual([ana])!
     expect(i.filas[0].posicion).toBeNull()

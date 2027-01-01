@@ -40,6 +40,14 @@ describe('Scorecard incrustada', () => {
     expect(cajasDeSimbolo(container)).not.toContain('24px')
   })
 
+  it('con rótulos y datos extendidos: las filas de yardas e índice también llevan la columna del rótulo', () => {
+    const { container } = render(<Scorecard {...base} rotulos showExtendedInfo />)
+    const filas = Array.from(container.querySelectorAll<HTMLElement>('div')).filter(d => d.style.gridTemplateColumns.startsWith('40px'))
+    expect(filas.length).toBeGreaterThanOrEqual(5)
+    // Rótulo, nueve hoyos y total.
+    for (const fila of filas) expect(fila.children).toHaveLength(11)
+  })
+
   it('incrustada: el símbolo a 13 px en caja de 24 (el doble bogey, 28 px, cabe a 360 px)', () => {
     const { container } = render(<Scorecard {...base} incrustada />)
     const cajas = cajasDeSimbolo(container)

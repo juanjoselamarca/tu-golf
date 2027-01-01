@@ -56,7 +56,7 @@ function porEquipos(equipos: Equipo[], { modo = 'gross' as ModoJuego, formato = 
 
 const columnas = () => Array.from(screen.getByTestId('columnas-del-resultado').children, c => c.textContent)
 const filas = () => screen.getAllByTestId('fila-del-resultado').map(f =>
-  Array.from(f.firstElementChild!.children).filter(c => c.getAttribute('data-testid') !== 'mas-menos').map(c => c.textContent))
+  Array.from(f.firstElementChild!.children).filter(c => c.getAttribute('data-testid') !== 'mas-menos' && c.className !== 'sr-only').map(c => c.textContent))
 const ganan = () => screen.getAllByTestId('fila-del-resultado').map(f => f.dataset.gana === 'true')
 
 describe('individual cerrada', () => {
@@ -99,12 +99,12 @@ describe('individual cerrada', () => {
   })
   it('abierta: hoyo, par y score con su rótulo, y las dos vueltas', () => {
     individual([pedro, juan], { abierta: 'p' })
-    const boton = screen.getByRole('button', { name: 'Colapsar scorecard de Pedro' })
+    const boton = screen.getByRole('button', { name: /Pedro.*Ver tarjeta/ })
     expect(boton.getAttribute('aria-expanded')).toBe('true')
     for (const rotulo of ['Hoyo', 'Par', 'Score']) expect(screen.getAllByText(rotulo)).toHaveLength(2)
     expect(screen.getByText('OUT')).toBeTruthy()
     expect(screen.getByText('IN')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Expandir scorecard de Juan' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Juan.*Ver tarjeta/ }).getAttribute('aria-expanded')).toBe('false')
   })
   it('nada bajo 13 px, tampoco la tarjeta neta ni la de puntos', () => {
     for (const formato of ['stroke_play', 'stableford'] as const) {
@@ -125,6 +125,18 @@ describe('por equipos cerrada', () => {
     expect(columnas()).toEqual(['Posición', 'Equipo', 'Gross', 'Neto'])
     expect(filas()).toEqual([['1', 'Los RossHCP 8', '73', '65'], ['2', 'Los LamarcaHCP 6', '73', '67']])
     expect(ganan()).toEqual([true, false])
+  })
+  it('empate en el total: el orden y los puestos de la tabla son los de la imagen', () => {
+    // El mismo total con los bogeys en hoyos distintos.
+    const atras = equipo('a', 'Atrás', 2)
+    const ida = { ...equipo('b', 'Ida', 0), scores: { ...tarjeta(0), 17: 5, 18: 5 } } as Equipo
+    for (const orden of [[atras, ida], [ida, atras]]) {
+      cleanup()
+      porEquipos(orden)
+      const ranking = rankTeams({ equipos: orden, jugadores: [], parMap, siMap, courseHcpMap: {}, holes: 18, hoyoInicio: 1, formato: 'scramble', modo: 'gross' })
+      const imagen = imagenDeEquipos({ ronda: laRonda('scramble', 'gross', []), fecha: '31 dic', equipos: ranking })!
+      expect(filas().map(f => f.slice(0, 2))).toEqual(imagen.filas.map(f => [f.posicion, f.nombres[0]]))
+    }
   })
   it('un solo equipo juega contra el par', () => {
     porEquipos([equipo('a', 'Equipo 1', 3)])

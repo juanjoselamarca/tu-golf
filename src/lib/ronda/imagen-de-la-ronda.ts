@@ -69,6 +69,8 @@ export function imagenIndividual({ ronda, fecha, hcpAMostrar, leaderboard, parMa
 }): ImagenDelResultado | null {
   // Timba libre y Skins no se ordenan por golpes: serían un ganador falso.
   if (esJuegoConPlata(ronda.formato_juego)) return null
+  // El match se gana por hoyos (`imagenDelMatch`): sin el par de la cancha no hay resultado, y los golpes dirían otro.
+  if (ronda.formato_juego === 'match_play') return null
   const posiciones = posicionesDelLeaderboard(leaderboard, ronda.formato_juego)
   const jugaron = leaderboard.map((j, i) => ({ j, posicion: posiciones[i] })).filter(({ j }) => j.holesPlayed > 0)
   if (!jugaron.some(({ posicion }) => posicion != null)) return null

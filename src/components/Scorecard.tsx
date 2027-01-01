@@ -238,6 +238,7 @@ const MobileHalf = memo(function MobileHalf({ label, st, tot, modo, fmt, ext, le
         const ydsT = st.reduce((a, s) => a + (s.hole.yardaje ?? 0), 0)
         return (
           <GR cols={cols} h={20} bg={K.bgH}>
+            {rot('')}
             {st.map(s => <Cell key={s.hole.numero}><TX t={s.hole.yardaje ? String(s.hole.yardaje) : ''} sz={9} c={K.tm} /></Cell>)}
             {relleno}
             <TotCell><TX t={ydsT > 0 ? String(ydsT) : ''} sz={9} c={K.tm} w={600} /></TotCell>
@@ -248,6 +249,7 @@ const MobileHalf = memo(function MobileHalf({ label, st, tot, modo, fmt, ext, le
       {/* Extended: Hdcp — mejora #6 mobile: label "Hdcp" en total */}
       {ext && (
         <GR cols={cols} h={20} bg={K.bgH} bbColor={K.lineBold} bbW={2}>
+          {rot('')}
           {st.map(s => <Cell key={s.hole.numero}><TX t={String(s.hole.stroke_index)} sz={9} c={K.tm} /></Cell>)}
           {relleno}
           <TotCell><TX t="Hdcp" sz={7} c={K.ts} w={600} /></TotCell>

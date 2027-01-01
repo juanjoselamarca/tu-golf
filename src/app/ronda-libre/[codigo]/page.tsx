@@ -236,7 +236,7 @@ function RondaLibrePageContent() {
   // La imagen y la tabla del resultado salen de acá. En juego no hay: con `?finished=true` (cerré mi tarjeta) los demás
   // pueden seguir jugando.
   const base = { ronda: rondaACompartir, fecha: fechaDisplay, hcpAMostrar }
-  const resultadoIndividual = isEnCurso || mr ? null : imagenIndividual({ ...base, leaderboard, parMap })
+  const resultadoIndividual = isEnCurso ? null : imagenIndividual({ ...base, leaderboard, parMap })
   const resultadoDeEquipos = isEnCurso || !isTeamFormat ? null : imagenDeEquipos({ ...base, equipos: teamRanking })
   const compartirResultado = () => {
     if (isEnCurso) return compartirEnVivo()
@@ -481,7 +481,8 @@ function RondaLibrePageContent() {
 
         {!isFinished && <RefreshStatus countdown={countdown} maxCountdown={INTERVALO_EN_VIVO_S} onRefresh={retry} />}
 
-        {/* UN primario + ghost "Copiar link". Cerrada, se comparte desde la tabla del resultado (o el cuadro del match). */}
+        {/* UN primario + ghost "Copiar link". Cerrada, se comparte desde la tabla del resultado (o el cuadro del match, o el
+            resultado de la Timba o Skins, que también espera el cierre). */}
         {isEnCurso && !(isFinished && mr) && <CompartirEnVivo onCompartir={() => { void compartirEnVivo() }} />}
 
         {mostrarCopiarLink(hayDatos, hasCourse) && (
