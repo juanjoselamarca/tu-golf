@@ -17,6 +17,7 @@ import type { FormaDeLaRonda } from '@/golf/ronda-libre/forma-de-la-ronda'
 import { nombreVisibleDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
 import { ID_DEL_CREADOR, teeDelRival, type EquipoDeLaRonda, type RivalDelCreador } from './useFormularioDeRonda'
 import { loginUrl } from '@/lib/auth/login-url'
+import { EVENTOS_DEL_EMBUDO, type DatosDelEmbudo } from './embudo-de-nueva-ronda'
 
 /**
  * Un jugador de la ronda, ya resuelto: el creador y los rivales con nombre, en
@@ -166,6 +167,8 @@ export interface Args {
   anotarDrivesEquiposDeClub?: boolean
   /** Con drives: el mínimo por jugador elegido (0 = sin mínimo; `useEquiposDeClub.drivesMinimoParaEnviar`). */
   drivesMinimoEquiposDeClub?: number
+  /** Visita y segundos desde abrir, para `ronda_creada` (`useEmbudoDeNuevaRonda`). Solo medición. */
+  datosDelEmbudo?: () => DatosDelEmbudo
 }
 
 export interface RondaCreada {
@@ -288,6 +291,8 @@ export function useCrearRonda(args: Args) {
       return
     }
 
+    // Al tocar «Crear»: lo que demoró el usuario, sin sumarle la red.
+    const embudo = args.datosDelEmbudo?.()
     setCreando(true)
     try {
       const res = await fetch('/api/ronda-libre/create', {
@@ -313,14 +318,20 @@ export function useCrearRonda(args: Args) {
         return
       }
 
-      const supabase = createClient()
-      await trackEvent(supabase, args.userId, 'ronda_creada', {
-        codigo: result.codigo,
-        cancha: args.cancha,
-        holes: args.forma.holes,
-      })
-
       setCreada({ codigo: result.codigo })
+
+      // La ronda ya existe: la medición va después, nadie la espera y un fallo suyo no llega al jugador. Con mala
+      // señal este insert puede no volver nunca; esperarlo dejaba el botón en «Creando…» con la ronda ya creada.
+      try {
+        void trackEvent(createClient(), args.userId, EVENTOS_DEL_EMBUDO.creada, {
+          codigo: result.codigo,
+          cancha: args.cancha,
+          holes: args.forma.holes,
+          ...embudo,
+        })
+      } catch (err) {
+        void captureError(err, { context: 'ronda-libre.nueva.crear.medicion', userId: args.userId })
+      }
     } catch (err) {
       captureError(err, {
         context: 'ronda-libre.nueva.crear',
