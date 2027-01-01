@@ -132,17 +132,17 @@ export function TeamLeaderboards({ ronda, equipos, parMap, siMap, courseHcpMap, 
       const f = porId.get(t.teamId)
       // Con distinta cantidad de hoyos no hay columna Gross: en neto va en esta línea.
       const gross = f && ronda.modo_juego === 'neto' && !columnas.includes('Gross') ? ` ${conMenos(formatOverUnder(t.overUnderGross))}` : ''
-      const hcp = t.sinHandicap
+      const segundaLinea = t.sinHandicap
         ? `Sin HCP · gross${gross}`
         : [t.teamHandicap != null ? `HCP ${formatearHandicap(t.teamHandicap)}` : '', gross && `Gross${gross}`].filter(Boolean).join(' · ')
       return {
         id: t.teamId,
         posicion: f ? f.posicion : SIN_DATO,
         nombre: t.teamNombre,
-        detalle: (t.jugadores.length > 0 || hcp !== '') && (
+        detalle: (t.jugadores.length > 0 || segundaLinea !== '') && (
           <>
             {t.jugadores.length > 0 && <span style={{ display: 'block' }}>{t.jugadores.join(' · ')}</span>}
-            {hcp && <span style={{ whiteSpace: 'nowrap' }}>{hcp}</span>}
+            {segundaLinea && <span style={{ whiteSpace: 'nowrap' }}>{segundaLinea}</span>}
           </>
         ),
         celdas: columnas.map((_, i) => f?.valores[i] ?? SIN_DATO),
