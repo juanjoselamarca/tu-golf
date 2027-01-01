@@ -4,7 +4,7 @@ import { altoDeMitad, disponer, renglonesDe, type FilaUbicada, type VarianteDeIm
 import { dibujarDuelo } from './duelo'
 import { ALTO, ALTO_CABECERA, ALTO_FRANJA, ALTO_TITULOS, ANCHO, COLOR, MARGEN, TARJETA } from './estilo'
 import { rect, type Ctx } from './lienzo'
-import { escribir, letraQueCabe, medir, nombreQueCabe, recortar, type Letra } from './texto'
+import { escribir, letraQueCabe, medir, nombreQueCabe, recortar, textoQueCabe, type Letra } from './texto'
 
 export interface FotoDibujable {
   imagen: CanvasImageSource
@@ -78,10 +78,12 @@ function bordesDeColumnas(ctx: Ctx, columnas: readonly string[], filas: readonly
 }
 
 function dibujarNombre(ctx: Ctx, fila: FilaDeLaImagen, letras: Letras, x: number, ancho: number, centro: number) {
+  // Con detalle es un equipo con nombre propio y su lista: nada de eso se acorta como el nombre de una persona.
+  const queCabe = fila.detalle ? textoQueCabe : nombreQueCabe
   const lineas = [
     ...fila.nombres.map(texto => ({ texto, letra: letras.nombre })),
     ...(fila.detalle ? [{ texto: fila.detalle, letra: letras.detalle }] : []),
-  ].map(({ texto, letra }) => nombreQueCabe(ctx, texto, letra, ancho))
+  ].map(({ texto, letra }) => queCabe(ctx, texto, letra, ancho))
   // Los dos nombres de una pareja, al mismo tamaño.
   const pxNombre = Math.min(...lineas.slice(0, fila.nombres.length).map(l => l.letra.px))
   const interlinea = pxNombre * 1.15

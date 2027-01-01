@@ -5,7 +5,7 @@ import { dibujarResultado } from './dibujar'
 import { disponer, type VarianteDeImagen } from './disposicion'
 import { ALTO, ANCHO, FOTO_MINIMA } from './estilo'
 import { fotoDeLaRonda } from './foto'
-import { nombreQueCabe } from './texto'
+import { nombreQueCabe, textoQueCabe } from './texto'
 
 const fila = (i: number, gana: boolean): FilaDeLaImagen => ({
   posicion: String(i + 1), nombres: [`Maximiliano Fernández-Concha Errázuriz ${i}`], detalle: null, corto: `Max ${i}`, valores: ['18', '92', '74'], gana,
@@ -95,9 +95,24 @@ describe('match play cara a cara', () => {
     const { ctx, textos } = canvasQueAnota()
     dibujarResultado(ctx, duelo(10, '10&8', ['María José Fernández-Concha', 'Juan Soto']), null, 'tarjeta')
     expect(textos.some(x => /Fernández$/.test(x.t))).toBe(true)
-    const una = canvasQueAnota()
-    const angosto = nombreQueCabe(una.ctx, 'María José Fernández-Concha', { px: 52, peso: 700, color: '#000' }, 480)
-    expect(angosto.texto).toBe('María José Fernández')
+  })
+  it.each([
+    ['María José Fernández-Concha', 480, 'María José Fernández'],
+    ['María José Fernández-Concha', 320, 'María Fernández'],
+    ['Maximiliano Fernández de la Cuadra', 600, 'Maximiliano de la Cuadra'],
+    ['Juan José Ortega y Gasset', 500, 'Juan José Ortega'],
+    ['Maximiliano Fernández-Concha Errázuriz', 500, 'Maximiliano Fernández'],
+    ['Pedro de la Maza', 100, 'Pedro de la Maza'],
+    ['Juan Ignacio Undurraga Larraín', 500, 'Juan Ignacio Undurraga'],
+    ['Juan Pablo Chadwick Errázuriz Sr.', 560, 'Juan Pablo Chadwick Sr.'],
+    ['Christopherson-Montealegre', 200, 'Christopherson'],
+    ['', 100, ''],
+  ])('%s en %i px: «%s»', (nombre, ancho, esperado) => {
+    expect(nombreQueCabe(canvasQueAnota().ctx, nombre, { px: 52, peso: 700, color: '#000' }, ancho).texto).toBe(esperado)
+  })
+  it('un equipo no pierde palabras ni jugadores', () => {
+    const lista = 'Max, Juan, Ana, Pedro'
+    expect(textoQueCabe(canvasQueAnota().ctx, lista, { px: 28, peso: 400, color: '#000' }, 50).texto).toBe(lista)
   })
   it.each([[1, '1 UP'], [9, 'AS'], [10, '10&8'], [18, '2 UP'], [27, '1 UP']])('%i hoyos, %s: todo cabe y los lados no pisan el resultado', (hoyos, marcador) => {
     for (const variante of ['tarjeta', 'foto'] as const) {

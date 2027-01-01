@@ -6,6 +6,7 @@ describe('inicialesDelDuelo: la letra de la tira distingue a los dos', () => {
     ['Max Undurraga', 'Juan Lamarca', ['M', 'J']],
     ['Pedro Fuentes', 'Pablo Fuentes', ['Pe', 'Pa']],
     ['Juan Lamarca', 'Juan Undurraga', ['JL', 'JU']],
+    ['Juan Pablo Soto', 'Juan Pedro Ruiz', ['JS', 'JR']],
     ['ángel', 'Ana', ['Á', 'A']],
     ['J', 'Juan', ['J', 'Ju']],
     ['Juan', 'Juan', ['J', 'J']],

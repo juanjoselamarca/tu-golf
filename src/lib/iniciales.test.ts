@@ -133,3 +133,15 @@ describe('esNumeroSuelto (fuente única del número que no es apellido)', () => 
   })
 })
 
+
+describe('un apellido unido al medio de tres palabras es el paterno, no el materno', () => {
+  it.each([
+    ['Maximiliano Fernández-Concha Errázuriz', 'Fernández-Concha', 'MF'],
+    ['Ana Pérez Soto-Mayor', 'Soto-Mayor', 'AS'],
+    ['Juan Pablo Pérez Mac-Iver', 'Pérez', 'JP'],
+    ['Tomás Sim Lamarca', 'Lamarca', 'TL'],
+  ])('%s → %s', (nombre, apellido, iniciales) => {
+    expect(partesDelNombre(nombre).apellido).toBe(apellido)
+    expect(inicialesDelNombre(nombre)).toBe(iniciales)
+  })
+})

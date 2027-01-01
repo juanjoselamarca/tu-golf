@@ -83,7 +83,7 @@ describe('FinishedRoundView — match play neto', () => {
     expect(share.mock.calls[0][0].text).toBe('Ronda en vivo en C.G. Los Leones. Síguela hoyo a hoyo:')
     expect(generarImagen).not.toHaveBeenCalled()
     cleanup()
-    // Cerrado en el marcador pero con el hoyo 3 saltado: al anotarlo cambia, así que tampoco se anuncia.
+    // Cerrado en el marcador pero con el hoyo 3 saltado: al anotarlo cambia el margen, así que tampoco se anuncia.
     compartir([1, 2, 4, 5, 6, 7], false)
     await waitFor(() => expect(share).toHaveBeenCalledTimes(2))
     expect(share.mock.calls[1][0].text).toBe('Ronda en vivo en C.G. Los Leones. Síguela hoyo a hoyo:')
@@ -92,6 +92,12 @@ describe('FinishedRoundView — match play neto', () => {
     compartir([1, 2], true)
     await waitFor(() => expect(generarImagen).toHaveBeenCalled())
     expect(generarImagen.mock.calls[0][0].titulo).toBe('Sin definir')
+    cleanup()
+    // Cerrada con el 3 saltado: el ganador ya no puede cambiar y la pantalla lo dice, así que la imagen también.
+    compartir([1, 2, 4, 5, 6, 7], true)
+    await waitFor(() => expect(generarImagen).toHaveBeenCalledTimes(2))
+    const { titulo, duelo } = generarImagen.mock.calls[1][0]
+    expect([titulo, duelo?.marcador, duelo?.lados[1].adelante]).toEqual(['Resultado final', '5&4', true])
     cleanup()
     // Sin marcador (el rival sin hoyos): nunca la tarjeta personal con hoyos estimados.
     generarImagen.mockClear()

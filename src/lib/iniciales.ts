@@ -1,6 +1,16 @@
 import { esConjuncionDeApellidos, esParticulaDeApellido } from './particulas-de-apellido'
 
 /**
+ * Cuál de las palabras (sin partículas ni cola) es el apellido paterno: la tercera si son 4 o más, si no la última. Con
+ * tres, un apellido unido al medio es el paterno: «Maximiliano Fernández-Concha Errázuriz» no es «Errázuriz».
+ */
+function indiceDelPaterno(palabras: readonly string[]): number {
+  if (palabras.length >= 4) return 2
+  if (palabras.length === 3 && /^.{2,}-.{2,}$/u.test(palabras[1])) return 1
+  return palabras.length - 1
+}
+
+/**
  * Iniciales de una persona para un avatar, a la chilena: nombre + apellido paterno. Con 2 o 3 palabras, la primera y
  * la última («Tomás Sim Lamarca» → «TL»); con 4 o más (dos nombres y dos apellidos), la primera y la tercera
  * («Juan Pablo Pérez González» → «JP»: el paterno, no el materno). Una sola palabra, sus dos primeras letras; vacío, «?».
@@ -20,7 +30,7 @@ export function inicialesDelNombre(nombre: string): string {
   const partes = sinParticulas.length >= 2 ? sinParticulas : todas
   if (partes.length === 0) return '?'
   if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase()
-  const apellido = partes.length >= 4 ? partes[2] : partes[partes.length - 1]
+  const apellido = partes[indiceDelPaterno(partes)]
   return (partes[0][0] + apellido[0]).toUpperCase()
 }
 
@@ -87,7 +97,7 @@ export function partesDelNombre(nombre: string): { pila: string; apellido: strin
   if (partes.length < 2) return { pila, apellido: null, sufijo, completo }
   const palabras = partes.map((p, i) => ({ p, i })).filter(({ p }) => !esParticulaDeApellido(p) && !esConjuncionDeApellidos(p))
   if (palabras.length < 2) return { pila, apellido: null, sufijo, completo }
-  const paterno = palabras[palabras.length >= 4 ? 2 : palabras.length - 1].i
+  const paterno = palabras[indiceDelPaterno(palabras.map(({ p }) => p))].i
   // Las partículas pegadas antes del paterno van con él («de la Maza»).
   let desde = paterno
   while (desde > 1 && esParticulaDeApellido(partes[desde - 1])) desde--

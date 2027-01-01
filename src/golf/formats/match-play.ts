@@ -64,6 +64,7 @@ export function inicialesDelDuelo(nombreA: string, nombreB: string): [string, st
     (p: string[][]) => mayuscula(p[0][0]),
     (p: string[][]) => mayuscula(p[0][0]) + (p[0][1] ?? '').toLowerCase(),
     (p: string[][]) => mayuscula(p[0][0]) + mayuscula(p[1]?.[0]),
+    (p: string[][]) => mayuscula(p[0][0]) + mayuscula(p[p.length - 1][0]),
   ]
   const par = (op: (p: string[][]) => string): [string, string] => [op(partes[0]) || 'A', op(partes[1]) || 'B']
   return opciones.map(par).find(([a, b]) => a !== b) ?? par(opciones[0])
