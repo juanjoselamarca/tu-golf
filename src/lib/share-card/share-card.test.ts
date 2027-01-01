@@ -5,7 +5,7 @@ import { dibujarResultado } from './dibujar'
 import { disponer, type VarianteDeImagen } from './disposicion'
 import { ALTO, ANCHO, FOTO_MINIMA } from './estilo'
 import { fotoDeLaRonda } from './foto'
-import { nombreQueCabe, textoQueCabe } from './texto'
+import { nombreQueCabe } from './texto'
 
 const fila = (i: number, gana: boolean): FilaDeLaImagen => ({
   posicion: String(i + 1), nombres: [`Maximiliano Fernández-Concha Errázuriz ${i}`], detalle: null, corto: `Max ${i}`, valores: ['18', '92', '74'], gana,
@@ -125,8 +125,12 @@ describe('match play cara a cara', () => {
     expect(escritos.slice(escritos.indexOf('1 UP') + 1, escritos.indexOf('HCP +3'))).toEqual(lineas)
   })
   it('un equipo no pierde palabras ni jugadores', () => {
-    const lista = 'Max, Juan, Ana, Pedro'
-    expect(textoQueCabe(canvasQueAnota().ctx, lista, { px: 28, peso: 400, color: '#000' }, 50).texto).toBe(lista)
+    const filas = ['Norte', 'Sur'].map((n, i): FilaDeLaImagen => ({
+      posicion: 'T1', nombres: [`Constructora Andes ${n}`], esEquipo: true, detalle: i ? null : 'Max, Juan, Ana, Pedro', corto: n, valores: ['70', '60'], gana: true,
+    }))
+    const { ctx, textos } = canvasQueAnota()
+    dibujarResultado(ctx, { ...imagen(2), columnas: ['Gross', 'Neto'], filas }, null, 'tarjeta')
+    expect(textos.map(({ t }) => t)).toEqual(expect.arrayContaining(['Constructora Andes Norte', 'Constructora Andes Sur', 'Max, Juan, Ana, Pedro']))
   })
   it.each([[1, '1 UP'], [9, 'AS'], [10, '10&8'], [18, '2 UP'], [27, '1 UP']])('%i hoyos, %s: todo cabe y los lados no pisan el resultado', (hoyos, marcador) => {
     for (const variante of ['tarjeta', 'foto'] as const) {

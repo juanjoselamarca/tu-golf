@@ -78,8 +78,7 @@ function bordesDeColumnas(ctx: Ctx, columnas: readonly string[], filas: readonly
 }
 
 function dibujarNombre(ctx: Ctx, fila: FilaDeLaImagen, letras: Letras, x: number, ancho: number, centro: number) {
-  // Con detalle es un equipo con nombre propio y su lista: nada de eso se acorta como el nombre de una persona.
-  const queCabe = fila.detalle ? textoQueCabe : nombreQueCabe
+  const queCabe = fila.esEquipo ? textoQueCabe : nombreQueCabe
   const lineas = [
     ...fila.nombres.map(texto => ({ texto, letra: letras.nombre })),
     ...(fila.detalle ? [{ texto: fila.detalle, letra: letras.detalle }] : []),

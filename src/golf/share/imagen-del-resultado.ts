@@ -28,6 +28,8 @@ export interface FilaDeLaImagen {
   posicion: string | null
   /** Una línea por nombre: dos en una pareja. */
   nombres: string[]
+  /** `nombres` es el nombre propio de un equipo: no se acorta como el de una persona. */
+  esEquipo?: boolean
   /** Debajo del nombre, chico: los integrantes de un equipo de tres o más. */
   detalle: string | null
   /** Nombre corto, para la imagen en que manda la foto. */

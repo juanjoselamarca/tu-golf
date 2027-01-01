@@ -121,6 +121,10 @@ describe('imagenDeEquipos', () => {
   it('el empate se decide por vs par, como la tabla', () => {
     expect(imagen([equipo('Uno', -2), equipo('Dos', -2), equipo('Tres', 3)])!.filas.map(f => [f.posicion, f.gana])).toEqual([['T1', true], ['T1', true], ['3', false]])
   })
+  it('el de club, sin integrantes, y el de tres o más van con su nombre de equipo; la pareja, con los suyos', () => {
+    const filas = imagen([equipo('Andes Norte', -2, { jugadores: [] }), equipo('Los Pumas', 0, { jugadores: ['A', 'B', 'C'] }), equipo('Uno', 3)])!.filas
+    expect(filas.map(f => [f.nombres, f.esEquipo])).toEqual([[['Andes Norte'], true], [['Los Pumas'], true], [['Ana Vial', 'Beto Ruiz'], false]])
+  })
   it('un equipo solo juega contra el par: sin puesto', () => {
     expect(imagen([equipo('Uno', 4)])!.filas[0].posicion).toBeNull()
   })

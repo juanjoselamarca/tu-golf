@@ -176,6 +176,8 @@ export function imagenDeEquipos({ ronda, fecha, equipos }: Omit<Base, 'hcpAMostr
     return {
       posicion: unoSolo || sinGanador ? null : posicion,
       nombres: nombrados ? e.jugadores : [e.nombre],
+      // También el de club, que llega sin integrantes.
+      esEquipo: !nombrados,
       detalle: e.jugadores.length > 2 ? nombresCortos(e.jugadores).join(', ') : null,
       corto: nombrados ? nombresCortos(e.jugadores).join(' y ') : e.nombre,
       valores: [
