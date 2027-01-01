@@ -123,7 +123,7 @@ test.describe('Ronda libre: compartir', () => {
     const codigo = await crear(request, { sinCancha: true, formato: 'match_play', modo: 'gross', holes: 18, jugadores: [J.max, J.juan] }, true)
     await page.goto(`/ronda-libre/${codigo}`)
     await expect(page.getByRole('button', { name: 'Copiar enlace de la ronda' })).toBeVisible({ timeout: 20_000 })
-    await expect(page.getByText(J.max.nombre).first()).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Resultado final' })).toBeVisible()
     await expect(page.getByTestId('fila-del-resultado')).toHaveCount(0)
     await expect(page.getByRole('button', { name: /^Compartir/ })).toHaveCount(0)
     if (CAPTURAS) guardar('pagina-match-sin-cancha.png', await page.screenshot())

@@ -97,7 +97,7 @@ export function IndividualLeaderboard({
     />
   )
 
-  if (resultado && ronda.formato_juego !== 'match_play') {
+  if (resultado) {
     const { columnas } = resultado
     const porId = new Map(resultado.filas.map(f => [f.id, f]))
     /** El otro número, el que la ronda no usa para ganar, cuando no tiene columna: se ve igual que en vivo. */
