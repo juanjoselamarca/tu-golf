@@ -2,11 +2,12 @@ import { esConjuncionDeApellidos, esParticulaDeApellido } from './particulas-de-
 
 /**
  * Cuál de las palabras (sin partículas ni cola) es el apellido paterno: la tercera si son 4 o más, si no la última. Con
- * tres, un apellido unido al medio es el paterno: «Maximiliano Fernández-Concha Errázuriz» no es «Errázuriz».
+ * tres, un apellido unido al medio es el paterno: «Maximiliano Fernández-Concha Errázuriz» no es «Errázuriz». Salvo que
+ * la última sea un número: en el avatar es lo que distingue a dos invitados («Juan Pérez-Cotapos 2» → «J2»).
  */
 function indiceDelPaterno(palabras: readonly string[]): number {
   if (palabras.length >= 4) return 2
-  if (palabras.length === 3 && /^.{2,}-.{2,}$/u.test(palabras[1])) return 1
+  if (palabras.length === 3 && /^.{2,}-.{2,}$/u.test(palabras[1]) && !esNumeroSuelto(palabras[2])) return 1
   return palabras.length - 1
 }
 
@@ -84,9 +85,10 @@ export function nombreConInicial(nombre: string): string {
  * Nombre de pila, apellido paterno (con sus partículas) y sufijo (Sr., Jr., Hijo) de una persona, a la chilena. Fuente
  * única del «apellido» que se muestra: la fila del match (`nombreConInicial`) y el titular de la copa
  * (`apellidosDelMatch`) usaban reglas distintas y el mismo jugador salía «J. Pérez» en la fila y «González» al centro.
- * `apellido` es null cuando el nombre no alcanza (una sola palabra, o solo partículas).
+ * `apellido` es null cuando el nombre no alcanza (una sola palabra, o solo partículas). `finDelApellido` es cuántas
+ * palabras de `completo` van hasta el paterno inclusive: buscarlo por texto falla en «Juan Carlos González González».
  */
-export function partesDelNombre(nombre: string): { pila: string; apellido: string | null; sufijo: string | null; completo: string } {
+export function partesDelNombre(nombre: string): { pila: string; apellido: string | null; sufijo: string | null; completo: string; finDelApellido: number } {
   const todas = (nombre ?? '').trim().split(/\s+/).filter(Boolean)
   const completo = todas.join(' ')
   // La cola (Sr., Jr., «B.») sale del final; nunca se come el nombre de pila («Pancho Sr.» queda entero).
@@ -94,14 +96,15 @@ export function partesDelNombre(nombre: string): { pila: string; apellido: strin
   const sufijo = fin < todas.length ? todas.slice(fin).join(' ') : null
   const partes = todas.slice(0, fin)
   const pila = partes[0] ?? completo
-  if (partes.length < 2) return { pila, apellido: null, sufijo, completo }
+  const sinApellido = { pila, apellido: null, sufijo, completo, finDelApellido: fin }
+  if (partes.length < 2) return sinApellido
   const palabras = partes.map((p, i) => ({ p, i })).filter(({ p }) => !esParticulaDeApellido(p) && !esConjuncionDeApellidos(p))
-  if (palabras.length < 2) return { pila, apellido: null, sufijo, completo }
+  if (palabras.length < 2) return sinApellido
   const paterno = palabras[indiceDelPaterno(palabras.map(({ p }) => p))].i
   // Las partículas pegadas antes del paterno van con él («de la Maza»).
   let desde = paterno
   while (desde > 1 && esParticulaDeApellido(partes[desde - 1])) desde--
-  return { pila, apellido: partes.slice(desde, paterno + 1).join(' '), sufijo, completo }
+  return { pila, apellido: partes.slice(desde, paterno + 1).join(' '), sufijo, completo, finDelApellido: paterno + 1 }
 }
 
 /**

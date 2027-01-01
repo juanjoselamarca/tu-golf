@@ -1,4 +1,6 @@
 // Match play en la imagen: uno a cada lado y el resultado al medio, como la vista del espectador (Juanjo, 31-dic-2026).
+import { esColaDelApellido } from '@/lib/iniciales'
+import { esConjuncionDeApellidos, esParticulaDeApellido } from '@/lib/particulas-de-apellido'
 import type { DueloDeLaImagen } from '@/golf/share/imagen-del-resultado'
 import type { DisposicionDelDuelo } from './disposicion'
 import { ALTO_CUENTAS, ANCHO, COLOR, DUELO, HOYOS_POR_FILA, MARGEN } from './estilo'
@@ -17,15 +19,24 @@ function coloresDe({ lados }: DueloDeLaImagen) {
   return { a: a.adelante ? adelante : atras, b: b.adelante ? adelante : atras }
 }
 
+/** Un corte que no separa «de la» de su apellido ni deja el «Sr.» solo abajo. */
+const corteLimpio = (arriba: readonly string[], abajo: readonly string[]): boolean => {
+  const ultima = arriba[arriba.length - 1]
+  return !esParticulaDeApellido(ultima) && !esConjuncionDeApellidos(ultima) && !abajo.every(esColaDelApellido)
+}
+
 /** Un nombre en dos líneas parejas («Juan Ignacio» / «Undurraga»): al frente de otro no cabe en una. */
 function enDosLineas(ctx: Ctx, nombre: string, letra: Letra, ancho: number): { lineas: string[]; px: number } {
   const minimo = Math.round(letra.px * 0.72)
   const largo = (lineas: readonly string[]) => Math.max(...lineas.map(l => medir(ctx, l, letra)))
-  const partir = (palabras: readonly string[]) => palabras.length === 1
-    ? [palabras[0]]
-    : palabras.slice(1)
-      .map((_, i) => [palabras.slice(0, i + 1).join(' '), palabras.slice(i + 1).join(' ')])
-      .reduce((mejor, l) => (largo(l) < largo(mejor) ? l : mejor))
+  const partir = (palabras: readonly string[]): string[] => {
+    const cortes = palabras.slice(1).map((_, i) => [palabras.slice(0, i + 1), palabras.slice(i + 1)])
+      .filter(([arriba, abajo]) => corteLimpio(arriba, abajo))
+      .map(([arriba, abajo]) => [arriba.join(' '), abajo.join(' ')])
+    // Sin corte limpio («Pancho Sr.», «Jugador 1») va en una línea.
+    if (cortes.length === 0) return [palabras.join(' ')]
+    return cortes.reduce((mejor, l) => (largo(l) < largo(mejor) ? l : mejor))
+  }
   const lineas = partir(acortarNombre(nombre, p => largo(partir(p)) * (minimo / letra.px) <= ancho))
   return { lineas, px: Math.min(...lineas.map(l => letraQueCabe(ctx, l, letra, ancho, Math.round(letra.px * 0.55)).px)) }
 }

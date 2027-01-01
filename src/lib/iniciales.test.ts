@@ -140,6 +140,7 @@ describe('un apellido unido al medio de tres palabras es el paterno, no el mater
     ['Ana Pérez Soto-Mayor', 'Soto-Mayor', 'AS'],
     ['Juan Pablo Pérez Mac-Iver', 'Pérez', 'JP'],
     ['Tomás Sim Lamarca', 'Lamarca', 'TL'],
+    ['Juan Pérez-Cotapos 2', 'Pérez-Cotapos', 'J2'],
   ])('%s → %s', (nombre, apellido, iniciales) => {
     expect(partesDelNombre(nombre).apellido).toBe(apellido)
     expect(inicialesDelNombre(nombre)).toBe(iniciales)

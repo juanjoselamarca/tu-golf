@@ -102,6 +102,8 @@ describe('match play cara a cara', () => {
     ['Maximiliano Fernández de la Cuadra', 600, 'Maximiliano de la Cuadra'],
     ['Juan José Ortega y Gasset', 500, 'Juan José Ortega'],
     ['Maximiliano Fernández-Concha Errázuriz', 500, 'Maximiliano Fernández'],
+    ['Juan Carlos González González', 560, 'Juan Carlos González'],
+    ['Juan Martín San Martín', 400, 'Juan San Martín'],
     ['Pedro de la Maza', 100, 'Pedro de la Maza'],
     ['Juan Ignacio Undurraga Larraín', 500, 'Juan Ignacio Undurraga'],
     ['Juan Pablo Chadwick Errázuriz Sr.', 560, 'Juan Pablo Chadwick Sr.'],
@@ -109,6 +111,18 @@ describe('match play cara a cara', () => {
     ['', 100, ''],
   ])('%s en %i px: «%s»', (nombre, ancho, esperado) => {
     expect(nombreQueCabe(canvasQueAnota().ctx, nombre, { px: 52, peso: 700, color: '#000' }, ancho).texto).toBe(esperado)
+  })
+  it.each([
+    ['Pedro de la Maza', ['Pedro', 'de la Maza']],
+    ['Juan del Río Soto', ['Juan', 'del Río Soto']],
+    ['Juan José Ortega y Gasset', ['Juan José', 'Ortega y Gasset']],
+    ['Alejandro Chadwick Sr.', ['Alejandro', 'Chadwick Sr.']],
+    ['Jugador 1', ['Jugador 1']],
+  ])('%s se corta en %j', (nombre, lineas) => {
+    const { ctx, textos } = canvasQueAnota()
+    dibujarResultado(ctx, duelo(18, '1 UP', [nombre, 'Zoe']), null, 'tarjeta')
+    const escritos = textos.map(({ t }) => t)
+    expect(escritos.slice(escritos.indexOf('1 UP') + 1, escritos.indexOf('HCP +3'))).toEqual(lineas)
   })
   it('un equipo no pierde palabras ni jugadores', () => {
     const lista = 'Max, Juan, Ana, Pedro'

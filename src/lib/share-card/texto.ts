@@ -46,14 +46,13 @@ const sinApellidoUnido = (palabra: string): string => palabra.replace(/(.{2})-.+
  * que es lo que distingue a padre e hijo.
  */
 function nombresPosibles(nombre: string): string[][] {
-  const { pila, apellido, sufijo, completo } = partesDelNombre(nombre)
+  const { pila, apellido, sufijo, completo, finDelApellido } = partesDelNombre(nombre)
   const todas = completo.split(' ')
   if (!apellido) return [todas, [...todas.slice(0, -1), sinApellidoUnido(todas[todas.length - 1])]]
   const cola = sufijo ? sufijo.split(' ') : []
   const posibles = [todas]
   let palabras = todas.slice(0, todas.length - cola.length)
   const delApellido = apellido.split(' ')
-  const finDelApellido = palabras.lastIndexOf(delApellido[delApellido.length - 1]) + 1
   for (;;) {
     palabras = [...palabras.slice(0, -1), sinApellidoUnido(palabras[palabras.length - 1])]
     posibles.push([...palabras, ...cola])
