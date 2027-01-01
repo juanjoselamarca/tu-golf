@@ -5,18 +5,30 @@ const foto = (over: Partial<FotoDeLaPantalla> = {}): FotoDeLaPantalla => ({
   lista: true, tieneRecientes: false, hayCancha: false, canchaPrecargada: false, hayOtroJugador: false, ...over,
 })
 const T0 = 1_000_000
-const abierto = () => avanzarEmbudo(embudoNuevo('v1'), foto(), T0).estado
+const nuevo = () => embudoNuevo('v1', T0)
+const abierto = () => avanzarEmbudo(nuevo(), foto(), T0).estado
 
 describe('avanzarEmbudo', () => {
   it('mientras carga no hay eventos ni corre el tiempo', () => {
-    const r = avanzarEmbudo(embudoNuevo('v1'), foto({ lista: false }), T0)
+    const r = avanzarEmbudo(nuevo(), foto({ lista: false }), T0)
     expect(r.eventos).toEqual([])
     expect(r.estado.abiertaEn).toBeNull()
   })
 
   it('al quedar usable: abierta, con la visita y si trae recientes', () => {
-    const r = avanzarEmbudo(embudoNuevo('v1'), foto({ tieneRecientes: true }), T0)
-    expect(r.eventos).toEqual([{ nombre: 'nueva_ronda_abierta', datos: { visita_id: 'v1', tiene_recientes: true } }])
+    const r = avanzarEmbudo(nuevo(), foto({ tieneRecientes: true }), T0)
+    expect(r.eventos).toEqual([{
+      nombre: 'nueva_ronda_abierta', datos: { visita_id: 'v1', tiene_recientes: true, segundos_de_carga: 0 },
+    }])
+  })
+
+  it('la carga se cuenta aparte: lo que esperó va en abierta y no en los segundos de los pasos', () => {
+    const cargando = avanzarEmbudo(nuevo(), foto({ lista: false }), T0 + 2000).estado
+    const r = avanzarEmbudo(cargando, foto(), T0 + 5000)
+    expect(r.eventos[0].datos).toEqual({ visita_id: 'v1', tiene_recientes: false, segundos_de_carga: 5 })
+    const paso = avanzarEmbudo(r.estado, foto({ hayCancha: true }), T0 + 8000)
+    expect(paso.eventos[0].datos.segundos).toBe(3)
+    expect(datosParaRondaCreada(paso.estado, T0 + 15_000).segundos_desde_abrir).toBe(10)
   })
 
   it('cancha elegida por el usuario: precargada false y los segundos desde abrir', () => {
@@ -55,6 +67,6 @@ describe('datosParaRondaCreada', () => {
     expect(datosParaRondaCreada(abierto(), T0 + 45_000)).toEqual({ visita_id: 'v1', segundos_desde_abrir: 45 })
   })
   it('sin haber abierto: segundos null', () => {
-    expect(datosParaRondaCreada(embudoNuevo('v1'), T0)).toEqual({ visita_id: 'v1', segundos_desde_abrir: null })
+    expect(datosParaRondaCreada(nuevo(), T0)).toEqual({ visita_id: 'v1', segundos_desde_abrir: null })
   })
 })

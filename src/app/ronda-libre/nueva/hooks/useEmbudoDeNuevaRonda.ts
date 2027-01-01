@@ -23,7 +23,7 @@ import {
  */
 export function useEmbudoDeNuevaRonda({ userId, lista, tieneRecientes, hayCancha, hayOtroJugador }:
   Omit<FotoDeLaPantalla, 'canchaPrecargada'> & { userId: string | null }): {
-  /** La pantalla puso la cancha sola al abrir. Se llama al ponerla, antes de que se vea. */
+  /** La pantalla puso la cancha sola al abrir. Se llama al ponerla, antes de que se vea, y solo si de verdad queda una cancha puesta. */
   marcarCanchaPrecargada: () => void
   /** Visita y segundos hasta ahora, para sumarlos a `ronda_creada`. */
   datosDelEmbudo: () => DatosDelEmbudo
@@ -36,7 +36,7 @@ export function useEmbudoDeNuevaRonda({ userId, lista, tieneRecientes, hayCancha
   useEffect(() => {
     try {
       const paso = avanzarEmbudo(
-        estado.current ?? embudoNuevo(idDeDispositivo(globalThis.crypto)),
+        estado.current ?? embudoNuevo(idDeDispositivo(globalThis.crypto), Date.now()),
         { lista, tieneRecientes, hayCancha, canchaPrecargada: precargada.current, hayOtroJugador },
         Date.now(),
       )
@@ -55,7 +55,7 @@ export function useEmbudoDeNuevaRonda({ userId, lista, tieneRecientes, hayCancha
   }, [userId, lista, tieneRecientes, hayCancha, hayOtroJugador])
 
   const marcarCanchaPrecargada = useCallback(() => { precargada.current = true }, [])
-  const datosDelEmbudo = useCallback(() => datosParaRondaCreada(estado.current ?? embudoNuevo(null), Date.now()), [])
+  const datosDelEmbudo = useCallback(() => datosParaRondaCreada(estado.current ?? embudoNuevo(null, Date.now()), Date.now()), [])
 
   return { marcarCanchaPrecargada, datosDelEmbudo }
 }

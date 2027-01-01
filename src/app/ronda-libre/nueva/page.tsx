@@ -90,7 +90,9 @@ export default function NuevaRondaLibrePage() {
     precargada.current = true
     if (form.courseId) return
     const precarga = queSePrecarga(creador.rondasRecientes[0] ?? null, creador.ultimaCancha)
-    if (precarga) embudo.marcarCanchaPrecargada()
+    // Una ronda vieja puede venir sin nombre de cancha: ahí no queda cancha puesta, y la que elija después es suya.
+    const nombrePrecargado = !precarga ? '' : 'ronda' in precarga ? precarga.ronda.course_name : precarga.cancha.nombre
+    if (nombrePrecargado) embudo.marcarCanchaPrecargada()
     if (precarga && 'ronda' in precarga) form.precargarUltimaRonda(precarga.ronda)
     else if (precarga) form.elegirCancha(precarga.cancha)
     // eslint-disable-next-line react-hooks/exhaustive-deps

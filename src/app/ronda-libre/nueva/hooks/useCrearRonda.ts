@@ -318,15 +318,20 @@ export function useCrearRonda(args: Args) {
         return
       }
 
-      const supabase = createClient()
-      await trackEvent(supabase, args.userId, EVENTOS_DEL_EMBUDO.creada, {
-        codigo: result.codigo,
-        cancha: args.cancha,
-        holes: args.forma.holes,
-        ...embudo,
-      })
-
       setCreada({ codigo: result.codigo })
+
+      // La ronda ya existe: la medición va después, nadie la espera y un fallo suyo no llega al jugador. Con mala
+      // señal este insert puede no volver nunca; esperarlo dejaba el botón en «Creando…» con la ronda ya creada.
+      try {
+        void trackEvent(createClient(), args.userId, EVENTOS_DEL_EMBUDO.creada, {
+          codigo: result.codigo,
+          cancha: args.cancha,
+          holes: args.forma.holes,
+          ...embudo,
+        })
+      } catch (err) {
+        void captureError(err, { context: 'ronda-libre.nueva.crear.medicion', userId: args.userId })
+      }
     } catch (err) {
       captureError(err, {
         context: 'ronda-libre.nueva.crear',

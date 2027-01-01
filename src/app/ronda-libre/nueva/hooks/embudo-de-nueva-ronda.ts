@@ -19,6 +19,8 @@ export interface EventoDelEmbudo {
 
 export interface EstadoDelEmbudo {
   visitaId: string | null
+  /** Cuándo se montó la pantalla (ms): desde acá se cuenta la carga. */
+  montadaEn: number
   /** Cuándo la pantalla quedó usable (ms). `null` = todavía cargando. */
   abiertaEn: number | null
   canchaElegida: boolean
@@ -37,8 +39,8 @@ export interface FotoDeLaPantalla {
   hayOtroJugador: boolean
 }
 
-export function embudoNuevo(visitaId: string | null): EstadoDelEmbudo {
-  return { visitaId, abiertaEn: null, canchaElegida: false, jugadorAgregado: false }
+export function embudoNuevo(visitaId: string | null, ahora: number): EstadoDelEmbudo {
+  return { visitaId, montadaEn: ahora, abiertaEn: null, canchaElegida: false, jugadorAgregado: false }
 }
 
 /** Segundos enteros desde que abrió. Nunca negativos: el reloj del teléfono puede corregirse hacia atrás. */
@@ -46,7 +48,14 @@ function segundosDesde(abiertaEn: number, ahora: number): number {
   return Math.max(0, Math.round((ahora - abiertaEn) / 1000))
 }
 
-/** El estado que sigue y los eventos que se cumplieron recién. Cada uno sale una sola vez por visita. */
+/**
+ * El estado que sigue y los eventos que se cumplieron recién. Cada uno sale una sola vez por visita.
+ *
+ * Qué NO mide: quien se va mientras la pantalla carga no deja evento (todavía no se sabe quién es). Lo que sí queda
+ * es cuánto esperó el que se quedó: `segundos_de_carga`. Si llega al plazo de carga de la pantalla
+ * (`PLAZO_PARA_CARGAR_MS`, 5 s), abrió por plazo y `tiene_recientes: false` no dice «no tiene rondas», dice «no
+ * alcanzaron a llegar». Los demás segundos se cuentan desde que quedó usable, sin la carga.
+ */
 export function avanzarEmbudo(
   estado: EstadoDelEmbudo,
   foto: FotoDeLaPantalla,
@@ -60,7 +69,9 @@ export function avanzarEmbudo(
   const eventos: EventoDelEmbudo[] = []
 
   if (estado.abiertaEn === null) {
-    eventos.push({ nombre: EVENTOS_DEL_EMBUDO.abierta, datos: { visita_id, tiene_recientes: foto.tieneRecientes } })
+    eventos.push({ nombre: EVENTOS_DEL_EMBUDO.abierta, datos: {
+      visita_id, tiene_recientes: foto.tieneRecientes, segundos_de_carga: segundosDesde(estado.montadaEn, ahora),
+    } })
   }
   if (!estado.canchaElegida && foto.hayCancha) {
     eventos.push({ nombre: EVENTOS_DEL_EMBUDO.canchaElegida, datos: { visita_id, precargada: foto.canchaPrecargada, segundos } })
@@ -72,6 +83,7 @@ export function avanzarEmbudo(
   return {
     estado: {
       visitaId: visita_id,
+      montadaEn: estado.montadaEn,
       abiertaEn,
       canchaElegida: estado.canchaElegida || foto.hayCancha,
       jugadorAgregado: estado.jugadorAgregado || foto.hayOtroJugador,
