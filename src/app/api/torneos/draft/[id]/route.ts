@@ -113,6 +113,8 @@ export async function PATCH(req: NextRequest, props: { params: Promise<{ id: str
     .update({ config: nextConfig, version: current.version + 1 })
     .eq('id', params.id)
     .eq('version', current.version)
+    // La publicación no cambia `version`: sin esto, una edición en vuelo pisaba un borrador que ya se está publicando.
+    .eq('status', 'draft')
     .select('id, version, config')
     .single()
 
