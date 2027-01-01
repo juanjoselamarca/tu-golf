@@ -22,7 +22,10 @@ export async function GET() {
   const admin = createAdminClient()
 
   const { data: rawEvents } = await admin.from('analytics_events')
+    // Solo lo que el feed sabe contar: las visitas (page_view) y la medición de embudos llenaban los 50 cupos
+    // con nombres crudos y sacaban de la vista las rondas y torneos creados.
     .select('id, event_type, created_at, user_id, event_data')
+    .in('event_type', Object.keys(EVENT_CONFIG))
     .order('created_at', { ascending: false })
     .limit(50)
 
