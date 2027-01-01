@@ -27,6 +27,14 @@ export const GALERIA_DE_PORTADA: readonly FotoDeLaGaleria[] = [
   { src: `${DIR}/12-green-con-bunkers.webp`, descripcion: 'Golfistas en un green con bunkers', autor: 'Ryan Klaus', encuadre: { x: 0.5, y: 0.6 } },
 ]
 
+/** La vista previa del link en el chat: la medida que WhatsApp y las redes muestran grande, y el peso que aceptan. */
+export const VISTA_PREVIA = { ancho: 1200, alto: 630, maxBytes: 300 * 1024 } as const
+
+/** La foto lista para la vista previa (JPG con la marca). La genera `scripts/generar-vistas-previas.mjs`. */
+export function vistaPreviaDeLaFoto(foto: FotoDeLaGaleria): string {
+  return foto.src.replace(`${DIR}/`, `${DIR}/vista-previa/`).replace(/\.webp$/, '.jpg')
+}
+
 /**
  * La lámina de arriba del editor y del panel del torneo cuando el torneo todavía no tiene foto propia: un golfista lejano,
  * sin cara ni marcas (misión crear torneo, 17-dic). Con `cover_image_url`, manda la del torneo.
