@@ -42,8 +42,8 @@ export interface LadoDelDuelo {
   nombre: string
   /** La letra de sus hoyos en la tira. */
   inicial: string
-  /** null: en gross no se juega con él, o no se conoce. */
-  hcp: string | null
+  /** «HCP 9». null: en gross no se juega con él, o no se conoce. */
+  detalle: string | null
   ganados: number
   /** Ganó o, si el match se cerró sin definirse, iba arriba. */
   adelante: boolean

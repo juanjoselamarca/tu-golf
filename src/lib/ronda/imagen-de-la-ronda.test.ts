@@ -82,12 +82,21 @@ describe('imagenDelMatch', () => {
     expect(i.subtitulo).toBe('Match Play, 9 hoyos')
     expect(i.duelo!.marcador).toBe('4&3')
     expect(lados(i)).toEqual([['Ana', 1, false], ['Beto', 5, true]])
-    expect(i.duelo!.lados[0].hcp).toBeNull()
+    expect(i.duelo!.lados[0].detalle).toBeNull()
   })
   it('cerrado sin definirse: dice cómo iba, sin ganador', () => {
     const i = match(BACK9.slice(0, 3), n => (n === 0 ? 15 : 4))
     expect(i.titulo).toBe('Sin definir')
     expect(i.duelo!.marcador).toBe('1 UP')
+  })
+  it('neto: cada uno con su HCP; el plus lleva + y el que no se conoce no inventa nada', () => {
+    const jugadores = [jugador('Ana', 1), jugador('Beto', 3)]
+    const ronda = rondaDe(jugadores, 'neto', 'match_play')
+    const de = (a: number | null, b: number | null) => imagenDelMatch({
+      ronda, fecha: '', hcpAMostrar: id => (id === 'Ana' ? a : b), jugadores, match: buildMatchResult(ronda, parMap, siMap, {})!,
+    })!.duelo!.lados.map(l => l.detalle)
+    expect(de(12, -3)).toEqual(['HCP 12', 'HCP +3'])
+    expect(de(12, null)).toEqual(['HCP 12', null])
   })
   it('empatado: AS y nadie adelante', () => {
     const i = match(BACK9, () => 5)

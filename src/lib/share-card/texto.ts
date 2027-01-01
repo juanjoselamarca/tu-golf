@@ -36,7 +36,22 @@ export function recortar(ctx: CanvasRenderingContext2D, texto: string, letra: Le
 }
 
 /** Sin el segundo apellido unido («Fernández-Concha» → «Fernández»). */
-export const sinApellidoUnido = (palabra: string): string => palabra.replace(/(.{2})-.+$/u, '$1')
+const sinApellidoUnido = (palabra: string): string => palabra.replace(/(.{2})-.+$/u, '$1')
+
+/**
+ * Acorta un nombre hasta que `cabe`, de atrás para adelante: primero el apellido unido y después el último entero. Nunca
+ * al revés: «María José Fernández-Concha» sin su última palabra queda sin apellido.
+ */
+export function acortarNombre(nombre: string, cabe: (palabras: readonly string[]) => boolean): string[] {
+  let palabras = nombre.trim().split(/\s+/)
+  while (!cabe(palabras)) {
+    const corta = sinApellidoUnido(palabras[palabras.length - 1])
+    if (corta !== palabras[palabras.length - 1]) palabras = [...palabras.slice(0, -1), corta]
+    else if (palabras.length > 2) palabras = palabras.slice(0, -1)
+    else break
+  }
+  return palabras
+}
 
 /**
  * Un nombre propio en `ancho`: entero si cabe achicándolo un poco; si no, sin los últimos apellidos («Juan Ignacio
@@ -44,10 +59,7 @@ export const sinApellidoUnido = (palabra: string): string => palabra.replace(/(.
  */
 export function nombreQueCabe(ctx: CanvasRenderingContext2D, nombre: string, letra: Letra, ancho: number): { texto: string; letra: Letra } {
   const minimo = Math.round(letra.px * 0.72)
-  const palabras = nombre.trim().split(/\s+/)
-  while (palabras.length > 2 && medir(ctx, palabras.join(' '), { ...letra, px: minimo }) > ancho) palabras.pop()
-  if (medir(ctx, palabras.join(' '), { ...letra, px: minimo }) > ancho) palabras.push(sinApellidoUnido(palabras.pop() ?? ''))
-  const texto = palabras.join(' ')
+  const texto = acortarNombre(nombre, p => medir(ctx, p.join(' '), { ...letra, px: minimo }) <= ancho).join(' ')
   return { texto, letra: letraQueCabe(ctx, texto, letra, ancho, Math.round(letra.px * 0.6)) }
 }
 

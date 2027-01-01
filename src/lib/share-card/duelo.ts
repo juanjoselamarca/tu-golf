@@ -1,9 +1,9 @@
 // Match play en la imagen: uno a cada lado y el resultado al medio, como la vista del espectador (Juanjo, 31-dic-2026).
-import type { DueloDeLaImagen, LadoDelDuelo } from '@/golf/share/imagen-del-resultado'
+import type { DueloDeLaImagen } from '@/golf/share/imagen-del-resultado'
 import type { DisposicionDelDuelo } from './disposicion'
 import { ALTO_CUENTAS, ANCHO, COLOR, DUELO, HOYOS_POR_FILA, MARGEN } from './estilo'
 import { cuadrado, rect, type Ctx } from './lienzo'
-import { escribir, letraQueCabe, medir, recortar, sinApellidoUnido, type Letra } from './texto'
+import { acortarNombre, escribir, letraQueCabe, medir, recortar, type Letra } from './texto'
 
 const CENTRO = ANCHO / 2
 const DERECHA = ANCHO - MARGEN
@@ -17,43 +17,39 @@ function coloresDe({ lados }: DueloDeLaImagen) {
   return { a: a.adelante ? adelante : atras, b: b.adelante ? adelante : atras }
 }
 
-/** El nombre en dos líneas parejas («Juan Ignacio» / «Undurraga»): al frente de otro no cabe en una. */
-export function nombreEnDosLineas(ctx: Ctx, nombre: string, letra: Letra, ancho: number): { lineas: string[]; letra: Letra } {
-  const palabras = nombre.trim().split(/\s+/)
+/** Un nombre en dos líneas parejas («Juan Ignacio» / «Undurraga»): al frente de otro no cabe en una. */
+function enDosLineas(ctx: Ctx, nombre: string, letra: Letra, ancho: number): { lineas: string[]; px: number } {
   const minimo = Math.round(letra.px * 0.72)
   const largo = (lineas: readonly string[]) => Math.max(...lineas.map(l => medir(ctx, l, letra)))
-  const partir = () => palabras.length === 1
+  const partir = (palabras: readonly string[]) => palabras.length === 1
     ? [palabras[0]]
     : palabras.slice(1)
       .map((_, i) => [palabras.slice(0, i + 1).join(' '), palabras.slice(i + 1).join(' ')])
       .reduce((mejor, l) => (largo(l) < largo(mejor) ? l : mejor))
-  let lineas = partir()
-  // Si no cabe legible, sin los últimos apellidos antes que cortado.
-  const noCabe = () => largo(lineas) * (minimo / letra.px) > ancho
-  while (palabras.length > 2 && noCabe()) {
-    palabras.pop()
-    lineas = partir()
-  }
-  if (noCabe()) {
-    palabras.push(sinApellidoUnido(palabras.pop() ?? ''))
-    lineas = partir()
-  }
-  const px = Math.min(...lineas.map(l => letraQueCabe(ctx, l, letra, ancho, Math.round(letra.px * 0.55)).px))
-  const final = { ...letra, px }
-  return { lineas: lineas.map(l => recortar(ctx, l, final, ancho)), letra: final }
+  const lineas = partir(acortarNombre(nombre, p => largo(partir(p)) * (minimo / letra.px) <= ancho))
+  return { lineas, px: Math.min(...lineas.map(l => letraQueCabe(ctx, l, letra, ancho, Math.round(letra.px * 0.55)).px)) }
 }
 
-function dibujarLado(ctx: Ctx, lado: LadoDelDuelo, x: number, alinea: 'left' | 'right', ancho: number, centro: number, pareja: boolean) {
-  const destaca = lado.adelante || pareja
-  const { lineas, letra } = nombreEnDosLineas(ctx, lado.nombre, {
-    px: 52, peso: destaca ? 700 : 500, color: destaca ? '#ffffff' : COLOR.grisSobreNavy, aire: -0.02,
-  }, ancho)
-  const interlinea = letra.px * 1.12
-  const chica: Letra = { px: 32, peso: 400, color: COLOR.grisSobreNavy }
-  const altoHcp = lado.hcp == null ? 0 : 50
-  const primera = centro - (interlinea * (lineas.length - 1) + altoHcp) / 2
-  lineas.forEach((l, i) => escribir(ctx, l, x, primera + interlinea * i, letra, alinea))
-  if (lado.hcp != null) escribir(ctx, `HCP ${lado.hcp}`, x, primera + interlinea * (lineas.length - 1) + altoHcp, chica, alinea)
+function dibujarLados(ctx: Ctx, lados: DueloDeLaImagen['lados'], ancho: number, centro: number) {
+  const pareja = !lados.some(l => l.adelante)
+  const letras = lados.map((l): Letra => l.adelante || pareja
+    ? { px: 52, peso: 700, color: '#ffffff', aire: -0.02 }
+    : { px: 52, peso: 500, color: COLOR.grisSobreNavy, aire: -0.02 })
+  const nombres = lados.map((l, i) => enDosLineas(ctx, l.nombre, letras[i], ancho))
+  // El mismo tamaño para los dos: uno más grande que el otro se lee como ganador.
+  const px = Math.min(...nombres.map(n => n.px))
+  const interlinea = px * 1.12
+  lados.forEach((lado, i) => {
+    const [x, alinea] = i === 0 ? [MARGEN, 'left'] as const : [DERECHA, 'right'] as const
+    const letra = { ...letras[i], px }
+    const { lineas } = nombres[i]
+    const altoDetalle = lado.detalle ? 50 : 0
+    const primera = centro - (interlinea * (lineas.length - 1) + altoDetalle) / 2
+    lineas.forEach((l, n) => escribir(ctx, recortar(ctx, l, letra, ancho), x, primera + interlinea * n, letra, alinea))
+    if (lado.detalle) {
+      escribir(ctx, lado.detalle, x, primera + interlinea * (lineas.length - 1) + altoDetalle, { px: 32, peso: 400, color: COLOR.grisSobreNavy }, alinea)
+    }
+  })
 }
 
 /** «■ 5 ganados   9 empates   3 ganados ■»: el cuadrado dice de quién es cada color de la tira. */
@@ -96,12 +92,10 @@ function dibujarHoyos(ctx: Ctx, duelo: DueloDeLaImagen, y: number) {
 export function dibujarDuelo(ctx: Ctx, duelo: DueloDeLaImagen, d: DisposicionDelDuelo) {
   rect(ctx, 0, d.y, ANCHO, d.alto, COLOR.navy)
   const centro = d.y + d.alto / 2
-  const pareja = !duelo.lados.some(l => l.adelante)
   const marcador: Letra = { px: 124, peso: 700, color: COLOR.oro, aire: -0.045 }
   escribir(ctx, duelo.marcador, CENTRO, centro, marcador, 'center')
   const ancho = CENTRO - medir(ctx, duelo.marcador, marcador) / 2 - MARGEN - 32
-  dibujarLado(ctx, duelo.lados[0], MARGEN, 'left', ancho, centro, pareja)
-  dibujarLado(ctx, duelo.lados[1], DERECHA, 'right', ancho, centro, pareja)
+  dibujarLados(ctx, duelo.lados, ancho, centro)
   if (d.cuentasY != null) dibujarCuentas(ctx, duelo, d.cuentasY)
   if (d.hoyosY != null) dibujarHoyos(ctx, duelo, d.hoyosY)
 }

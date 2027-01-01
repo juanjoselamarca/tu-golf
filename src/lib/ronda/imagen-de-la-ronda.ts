@@ -5,7 +5,7 @@ import { etiquetaDeMitad, hoyosDeLaRonda, hoyosPorNumero } from '@/golf/core/hoy
 import { esPrimerLugar, etiquetasDePosicion } from '@/golf/core/posiciones'
 import { formatearHandicap } from '@/golf/handicap-index-range'
 import { esJuegoConPlata } from '@/golf/formats/juegos-con-plata'
-import { ganadorDelHoyo, type MatchResult } from '@/golf/formats/match-play'
+import { ganadorDelHoyo, inicialesDelDuelo, type MatchResult } from '@/golf/formats/match-play'
 import { juegaContraElPar, posicionesDeEquiposRondaLibre, sinGanadorNeto } from '@/golf/ronda-libre/resultado-de-equipos'
 import { cifraDeSkins, type TablaDelSkins } from '@/golf/ronda-libre/tabla-del-skins'
 import { nombresCortos } from '@/golf/ronda-libre/tabla-del-juego'
@@ -127,13 +127,14 @@ export function imagenDelMatch({ ronda, fecha, hcpAMostrar, jugadores, match }: 
   match: MatchResult
 }): ImagenDelResultado | null {
   if (jugadores.length !== 2 || match.holesPlayed === 0) return null
+  const iniciales = inicialesDelDuelo(jugadores[0].nombre, jugadores[1].nombre)
   const lado = (i: 0 | 1): LadoDelDuelo => {
     const { id, nombre } = jugadores[i]
     const hcp = ronda.modo_juego === 'neto' ? hcpAMostrar(id) : null
     return {
       nombre,
-      inicial: [...nombre.trim()][0]?.toUpperCase() ?? 'AB'[i],
-      hcp: typeof hcp === 'number' ? formatearHandicap(hcp) : null,
+      inicial: iniciales[i],
+      detalle: typeof hcp === 'number' ? `HCP ${formatearHandicap(hcp)}` : null,
       ganados: i === 0 ? match.holesWonA : match.holesWonB,
       adelante: i === 0 ? match.state > 0 : match.state < 0,
     }

@@ -1,6 +1,6 @@
 // Strip compacto hoyo-a-hoyo del match play (estilo Ryder Cup). La vista de espectador de match play es la
 // referencia de Juanjo para vistas de juego: la copa Ryder del torneo la reutiliza con los colores de sus equipos.
-import { ganadorDelHoyo, golpesDeVentajaEnHoyo, type MatchHoleDetail } from '@/golf/formats/match-play'
+import { ganadorDelHoyo, golpesDeVentajaEnHoyo, inicialesDelDuelo, type MatchHoleDetail } from '@/golf/formats/match-play'
 import { CasillaDeHoyo, type ColoresDelDuelo } from '../CasillaDeHoyo'
 import { LEYENDA_DEL_PUNTO_DE_GOLPE, PuntoDeGolpe } from '../PuntoDeGolpe'
 
@@ -42,13 +42,14 @@ export function MatchStrip({ mr, nombreA, nombreB, equipos }: {
   const playedHoles = mr.holes.filter(h => !h.afterMatchEnd && h.result !== 'not_played')
   const firstName = nombreA.split(' ')[0]
   const secondName = nombreB.split(' ')[0]
+  const [inicialA, inicialB] = inicialesDelDuelo(nombreA, nombreB)
 
   const renderCell = (h: HoyoDelDuelo) => {
     const ganador = ganadorDelHoyo(h)
     const jugado = !h.afterMatchEnd && h.result !== 'not_played'
     const label = ganador === 'a'
-      ? equipos?.etiquetas.a ?? firstName[0]?.toUpperCase() ?? 'A'
-      : ganador === 'b' ? equipos?.etiquetas.b ?? secondName[0]?.toUpperCase() ?? 'B' : '='
+      ? equipos?.etiquetas.a ?? inicialA
+      : ganador === 'b' ? equipos?.etiquetas.b ?? inicialB : '='
     const ventaja = golpesDeVentajaEnHoyo(h)
     // En match play solo recibe uno (a la diferencia de course handicaps): el que tiene más golpes en el hoyo.
     const recibe = ladoQueRecibe(h)

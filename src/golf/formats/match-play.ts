@@ -53,6 +53,22 @@ export function ganadorDelHoyo(h: Pick<MatchHoleDetail, 'result'>): 'a' | 'b' | 
   return null
 }
 
+/**
+ * La letra con que se marca un hoyo ganado en la tira. Si los dos parten igual se distinguen: «Pe»/«Pa» (Pedro, Pablo)
+ * o nombre y apellido «JL»/«JU» (dos Juan). Homónimos sin más datos: la letra, y los separa el color.
+ */
+export function inicialesDelDuelo(nombreA: string, nombreB: string): [string, string] {
+  const partes = [nombreA, nombreB].map(n => n.trim().split(/\s+/).map(p => [...p]))
+  const mayuscula = (letra: string | undefined) => letra?.toUpperCase() ?? ''
+  const opciones = [
+    (p: string[][]) => mayuscula(p[0][0]),
+    (p: string[][]) => mayuscula(p[0][0]) + (p[0][1] ?? '').toLowerCase(),
+    (p: string[][]) => mayuscula(p[0][0]) + mayuscula(p[1]?.[0]),
+  ]
+  const par = (op: (p: string[][]) => string): [string, string] => [op(partes[0]) || 'A', op(partes[1]) || 'B']
+  return opciones.map(par).find(([a, b]) => a !== b) ?? par(opciones[0])
+}
+
 export interface MatchResult {
   holes: MatchHoleDetail[]
   /** Hoyos jugados (con score de ambos) */

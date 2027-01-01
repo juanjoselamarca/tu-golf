@@ -5,6 +5,7 @@ import { dibujarResultado } from './dibujar'
 import { disponer, type VarianteDeImagen } from './disposicion'
 import { ALTO, ANCHO, FOTO_MINIMA } from './estilo'
 import { fotoDeLaRonda } from './foto'
+import { nombreQueCabe } from './texto'
 
 const fila = (i: number, gana: boolean): FilaDeLaImagen => ({
   posicion: String(i + 1), nombres: [`Maximiliano Fernández-Concha Errázuriz ${i}`], detalle: null, corto: `Max ${i}`, valores: ['18', '92', '74'], gana,
@@ -24,8 +25,8 @@ const duelo = (hoyos: number, marcador: string, nombres = ['Maximiliano Fernánd
   duelo: {
     marcador, empates: 3, hoyos: Array.from({ length: hoyos }, (_, i) => ({ numero: i + 1, gana: ([null, 'a', 'b'] as const)[i % 3] })),
     lados: [
-      { nombre: nombres[0], inicial: 'M', hcp: '+3', ganados: 10, adelante: true },
-      { nombre: nombres[1], inicial: 'B', hcp: null, ganados: 2, adelante: false },
+      { nombre: nombres[0], inicial: 'M', detalle: 'HCP +3', ganados: 10, adelante: true },
+      { nombre: nombres[1], inicial: 'B', detalle: null, ganados: 2, adelante: false },
     ],
   },
 })
@@ -90,7 +91,15 @@ describe('dibujarResultado', () => {
 })
 
 describe('match play cara a cara', () => {
-  it.each([[1, '1 UP'], [9, 'AS'], [10, '10&8'], [18, '2 UP']])('%i hoyos, %s: todo cabe y los lados no pisan el resultado', (hoyos, marcador) => {
+  it('un nombre largo suelta el apellido unido, nunca se queda sin apellido, y los dos van del mismo tamaño', () => {
+    const { ctx, textos } = canvasQueAnota()
+    dibujarResultado(ctx, duelo(10, '10&8', ['María José Fernández-Concha', 'Juan Soto']), null, 'tarjeta')
+    expect(textos.some(x => /Fernández$/.test(x.t))).toBe(true)
+    const una = canvasQueAnota()
+    const angosto = nombreQueCabe(una.ctx, 'María José Fernández-Concha', { px: 52, peso: 700, color: '#000' }, 480)
+    expect(angosto.texto).toBe('María José Fernández')
+  })
+  it.each([[1, '1 UP'], [9, 'AS'], [10, '10&8'], [18, '2 UP'], [27, '1 UP']])('%i hoyos, %s: todo cabe y los lados no pisan el resultado', (hoyos, marcador) => {
     for (const variante of ['tarjeta', 'foto'] as const) {
       const i = duelo(hoyos, marcador)
       expect(disponer(i, variante).foto.alto).toBeGreaterThanOrEqual(FOTO_MINIMA)
