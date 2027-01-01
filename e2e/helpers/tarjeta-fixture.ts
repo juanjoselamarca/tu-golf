@@ -6,7 +6,8 @@
  */
 import { adminClient, DEFAULT_COURSE_ID } from './ronda-fixture'
 
-export const TARJETA_COURSE_NAME = 'Los Leones'
+/** El guardado en la ronda: no nombra al club a propósito, así el club en pantalla solo puede venir de la cancha enlazada. */
+export const TARJETA_COURSE_NAME = 'Azul - Roja'
 /** Lo que se lee en pantalla y en el preview: el nombre oficial del club, no el guardado. */
 export const TARJETA_CLUB = 'C.G. Los Leones'
 export const TARJETA_COURSE_ID = DEFAULT_COURSE_ID

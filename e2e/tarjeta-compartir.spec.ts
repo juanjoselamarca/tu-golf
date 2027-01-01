@@ -18,7 +18,7 @@ import { getTestUserId } from './helpers/ronda-fixture'
 import {
   createTarjetaFixture,
   cleanupTarjetaFixture,
-  TARJETA_COURSE_NAME as COURSE_NAME,
+  TARJETA_CLUB,
   TARJETA_TOTAL as FIXTURE_TOTAL,
   TARJETA_SCORES as FIXTURE_SCORES,
   TARJETA_NOTAS,
@@ -57,7 +57,7 @@ test.describe('Tarjeta Compartir — /tarjeta/[id] (autenticado, dueño)', () =>
     await page.goto(`/tarjeta/${fixtureRoundId}`, { waitUntil: 'domcontentloaded' })
 
     // Nombre de cancha visible en h1
-    await expect(page.locator('h1').filter({ hasText: COURSE_NAME })).toBeVisible({ timeout: 15_000 })
+    await expect(page.locator('h1').filter({ hasText: TARJETA_CLUB })).toBeVisible({ timeout: 15_000 })
 
     // Tee color visible
     await expect(page.getByText(/blanco/i).first()).toBeVisible({ timeout: 10_000 })
@@ -75,7 +75,7 @@ test.describe('Tarjeta Compartir — /tarjeta/[id] (autenticado, dueño)', () =>
 
   test('scorecard renderiza con score total correcto', async ({ page }) => {
     await page.goto(`/tarjeta/${fixtureRoundId}`, { waitUntil: 'domcontentloaded' })
-    await expect(page.locator('h1').filter({ hasText: COURSE_NAME })).toBeVisible({ timeout: 15_000 })
+    await expect(page.locator('h1').filter({ hasText: TARJETA_CLUB })).toBeVisible({ timeout: 15_000 })
 
     // El total gross (82) debe aparecer en la scorecard
     const totalVisible = page.getByText(String(FIXTURE_TOTAL)).first()
@@ -90,7 +90,7 @@ test.describe('Tarjeta Compartir — /tarjeta/[id] (autenticado, dueño)', () =>
 
   test('nombre del jugador visible', async ({ page }) => {
     await page.goto(`/tarjeta/${fixtureRoundId}`, { waitUntil: 'domcontentloaded' })
-    await expect(page.locator('h1').filter({ hasText: COURSE_NAME })).toBeVisible({ timeout: 15_000 })
+    await expect(page.locator('h1').filter({ hasText: TARJETA_CLUB })).toBeVisible({ timeout: 15_000 })
 
     // El dueño con sesión lee profiles.name directo (el anónimo va por la API: tarjeta-publica-anonimo.spec.ts)
     await expect(page.getByText(nombreDelDueño, { exact: true }).first()).toBeVisible({ timeout: 10_000 })
@@ -99,7 +99,7 @@ test.describe('Tarjeta Compartir — /tarjeta/[id] (autenticado, dueño)', () =>
 
   test('dueño ve sección de notas privadas', async ({ page }) => {
     await page.goto(`/tarjeta/${fixtureRoundId}`, { waitUntil: 'domcontentloaded' })
-    await expect(page.locator('h1').filter({ hasText: COURSE_NAME })).toBeVisible({ timeout: 15_000 })
+    await expect(page.locator('h1').filter({ hasText: TARJETA_CLUB })).toBeVisible({ timeout: 15_000 })
 
     // Sección Notas visible para el dueño (el heading dice "NOTAS" vía text-transform)
     await expect(page.getByText('Notas', { exact: true }).first()).toBeVisible({ timeout: 10_000 })
@@ -108,7 +108,7 @@ test.describe('Tarjeta Compartir — /tarjeta/[id] (autenticado, dueño)', () =>
 
   test('back link apunta a Mi historial para usuario logueado', async ({ page }) => {
     await page.goto(`/tarjeta/${fixtureRoundId}`, { waitUntil: 'domcontentloaded' })
-    await expect(page.locator('h1').filter({ hasText: COURSE_NAME })).toBeVisible({ timeout: 15_000 })
+    await expect(page.locator('h1').filter({ hasText: TARJETA_CLUB })).toBeVisible({ timeout: 15_000 })
 
     // Link de retorno dice "Mi historial" y apunta a /perfil/historial
     const backLink = page.getByRole('link', { name: /Mi historial/i })
@@ -121,7 +121,7 @@ test.describe('Tarjeta Compartir — /tarjeta/[id] (autenticado, dueño)', () =>
     page.on('pageerror', (err) => pageErrors.push(err.message))
 
     await page.goto(`/tarjeta/${fixtureRoundId}`, { waitUntil: 'domcontentloaded' })
-    await expect(page.locator('h1').filter({ hasText: COURSE_NAME })).toBeVisible({ timeout: 15_000 })
+    await expect(page.locator('h1').filter({ hasText: TARJETA_CLUB })).toBeVisible({ timeout: 15_000 })
 
     // Botón Compartir visible
     const shareBtn = page.getByRole('button', { name: /Compartir/i })
@@ -137,7 +137,7 @@ test.describe('Tarjeta Compartir — /tarjeta/[id] (autenticado, dueño)', () =>
 
   test('no muestra CTA de registro para usuario logueado', async ({ page }) => {
     await page.goto(`/tarjeta/${fixtureRoundId}`, { waitUntil: 'domcontentloaded' })
-    await expect(page.locator('h1').filter({ hasText: COURSE_NAME })).toBeVisible({ timeout: 15_000 })
+    await expect(page.locator('h1').filter({ hasText: TARJETA_CLUB })).toBeVisible({ timeout: 15_000 })
 
     // El CTA "Unirme gratis" NO debe aparecer para un usuario logueado
     const cta = page.getByText('Unirme gratis')
