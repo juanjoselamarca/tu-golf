@@ -21,6 +21,7 @@ export function HojaDeEquipos({ nueva, nav, reparto }: { nueva: NuevaRonda; nav:
     >
       <h2 style={tituloDeHojaStyle}>Equipos</h2>
       <ArreglarEquipos
+        parteLasFilas
         formato={form.formato}
         equipos={form.equipos}
         rivales={form.rivales}
@@ -31,7 +32,7 @@ export function HojaDeEquipos({ nueva, nav, reparto }: { nueva: NuevaRonda; nav:
         onMoverAlEquipo={nueva.moverAlEquipo}
       />
       {reparto && (
-        <button type="button" onClick={reparto === 'juntar' ? nueva.juntarEquipos : nueva.repartirEquipos} style={{ ...botonDeTextoStyle, marginTop: 12 }}>
+        <button type="button" onClick={reparto === 'juntar' ? nueva.juntarEquipos : nueva.repartirEquipos} style={{ ...botonDeTextoStyle, margin: '12px 0 8px -4px' }}>
           {reparto === 'juntar' ? 'Juntar en un equipo' : 'Separar en dos equipos'}
         </button>
       )}

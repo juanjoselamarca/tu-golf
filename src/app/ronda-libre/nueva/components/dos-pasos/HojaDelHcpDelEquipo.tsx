@@ -40,7 +40,7 @@ export function HojaDelHcpDelEquipo({ formato, equipo, nav }: { formato: Formato
               <b style={{ fontSize: FONT_SIZE.stat }}>{formatearHandicap(hcp.hcp)}</b>
             </li>
           </ul>
-          <p style={{ margin: '8px 0 0', fontSize: FONT_SIZE.small, lineHeight: 1.4, color: 'var(--text-2)' }}>
+          <p style={{ margin: '8px 0 12px', fontSize: FONT_SIZE.small, lineHeight: 1.4, color: 'var(--text-2)' }}>
             {FORMAT_META[formato].label}. Se redondea una sola vez, al final.
           </p>
         </>

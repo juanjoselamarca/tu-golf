@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { ID_DEL_CREADOR, type RivalDelCreador } from '../../hooks/useFormularioDeRonda'
 import { LineaDeFecha } from './LineaDeFecha'
+import { ArreglarEquipos } from './ArreglarEquipos'
 import { SeccionEquipos } from './SeccionEquipos'
 import { SeccionHoyos } from './SeccionHoyos'
 import { SeccionJuego } from './SeccionJuego'
@@ -173,6 +174,24 @@ describe('SeccionEquipos', () => {
       />,
     )
     expect(screen.getByText('Juega contra el par. Con un rival hay ganador.')).toBeTruthy()
+  })
+})
+
+describe('ArreglarEquipos', () => {
+  it.each([[false, '', ''], [true, 'wrap', 'normal']])('con parteLasFilas=%s: la clásica sigue en una línea; la nueva baja el botón si no cabe', (parte, fila, boton) => {
+    render(
+      <ArreglarEquipos
+        {...(parte && { parteLasFilas: true })}
+        formato="best_ball"
+        equipos={[{ nombre: '', miembros: [ID_DEL_CREADOR, 'r1'] }, { nombre: '', miembros: ['r2', 'r3'] }]}
+        rivales={[rival('r1', 'Pedro'), rival('r2', 'Carla'), rival('r3', 'Max')]}
+        nombreDelCreador="Ana"
+        onAgregarEquipo={vi.fn()} onQuitarEquipo={vi.fn()} onRenombrarEquipo={vi.fn()} onMoverAlEquipo={vi.fn()}
+      />,
+    )
+    const cambiar = screen.getAllByRole('button', { name: /^Cambiar con/ })[0]
+    expect(cambiar.parentElement?.style.flexWrap).toBe(fila)
+    expect(cambiar.style.whiteSpace === 'normal' ? 'normal' : '').toBe(boton)
   })
 })
 

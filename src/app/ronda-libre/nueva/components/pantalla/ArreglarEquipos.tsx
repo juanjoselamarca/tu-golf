@@ -1,5 +1,6 @@
 'use client'
 
+import type { CSSProperties } from 'react'
 import { campoGrandeStyle } from '@/app/organizador/nuevo/pasos/estilos'
 import type { FormatoJuego } from '@/golf/core/rules'
 import { NOMBRE_EQUIPO_MAX, nombreVisibleDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
@@ -28,8 +29,14 @@ export function nombreDelIntegrante({ rivales, nombreDelCreador }: Pick<PropsDeE
   return nombreOJugadorN(rivales[idx]?.nombre ?? null, Math.max(idx, 0) + 2)
 }
 
+const filaQueParteStyle: CSSProperties = { flexWrap: 'wrap', gap: '0 8px' }
+const botonQueParteStyle: CSSProperties = { flex: '0 1 auto', marginLeft: 'auto', whiteSpace: 'normal', overflowWrap: 'anywhere', textAlign: 'right' }
+
 /** Corregir los equipos que se armaron solos: mover a alguien, renombrar, sumar o quitar un equipo rival. Es el contenido de la hoja «Equipos» de las dos pantallas. */
-export function ArreglarEquipos(props: PropsDeEquipos) {
+export function ArreglarEquipos({ parteLasFilas = false, ...props }: PropsDeEquipos & {
+  /** Con nombres largos, el botón baja a su propia línea en vez de salirse de una pantalla angosta. La clásica no lo pide. */
+  parteLasFilas?: boolean
+}) {
   const totalJugadores = 1 + props.rivales.length
   const esRival = (id: string) => props.rivales.some(r => r.id === id)
   const nombreDe = (id: string) => nombreDelIntegrante(props, id)
@@ -60,10 +67,10 @@ export function ArreglarEquipos(props: PropsDeEquipos) {
                 : `Mover a ${nombreVisibleDeEquipo(props.equipos[movimiento.equipoIdx].nombre, movimiento.equipoIdx)}`
               : null
             return (
-              <div key={id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 44 }}>
-                <span style={{ fontSize: FONT_SIZE.body, color: 'var(--text)' }}>{nombreDe(id)}</span>
+              <div key={id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 44, ...(parteLasFilas && filaQueParteStyle) }}>
+                <span style={{ fontSize: FONT_SIZE.body, color: 'var(--text)', ...(parteLasFilas && { overflowWrap: 'anywhere' }) }}>{nombreDe(id)}</span>
                 {texto && (
-                  <button type="button" onClick={() => props.onMoverAlEquipo(id)} style={{ ...botonDeTextoStyle, fontSize: FONT_SIZE.body }}>
+                  <button type="button" onClick={() => props.onMoverAlEquipo(id)} style={{ ...botonDeTextoStyle, fontSize: FONT_SIZE.body, ...(parteLasFilas && botonQueParteStyle) }}>
                     {texto}
                   </button>
                 )}
