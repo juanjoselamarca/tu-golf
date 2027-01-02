@@ -24,11 +24,11 @@ import {
   type SugerenciaDeJugador,
 } from '../../hooks/sugerencias-de-jugador'
 import { sinHcpPorTee } from '@/golf/ronda-libre/neto-sin-tee'
-import { sinTeesParaElGenero, teeNoExisteParaElGenero } from '@/golf/courses/tee-solo-damas'
+import { teeNoExisteParaElGenero } from '@/golf/courses/tee-solo-damas'
 import type { LecturaDelRojo } from '../RojoNoCargo'
 import { Avatar, BotonEditar, CajaDelHcp, FilaDeJugador, inicialesDe, PildoraDeTee } from './FilaDeJugador'
 import { HojaDelHandicap, type JugadorDeLaHoja } from './HojaDelHandicap'
-import { nombresDeTees } from './nombre-de-tee'
+import { nombresDelTeeDeCadaUno } from './nombre-de-tee'
 import { botonDeTextoStyle, Seccion } from './Seccion'
 import { FONT_SIZE } from '@/lib/font-size'
 
@@ -72,7 +72,7 @@ interface Props {
 export function ListaDeJugadores(props: Props) {
   const [editando, setEditando] = useState<string | null>(null)
   const neto = props.modo === 'neto'
-  const nombreDeTee = nombresDeTees(props.tees)
+  const nombreDeTee = nombresDelTeeDeCadaUno(props.tees)
   const totalJugadores = 1 + props.rivales.length
 
   // Las filas de equipos en blanco son parte de la estructura (cada equipo pide su gente): no se quitan al vaciarlas.
@@ -98,8 +98,9 @@ export function ListaDeJugadores(props: Props) {
 
   const derechaDe = (id: string, nombre: string, indice: number | null, tee: string | null, puedeEditarEnGross: boolean) => {
     const abrir = () => setEditando(id)
-    const pildora = (neto || tee == null) && props.tees.length > 0 && !(tee != null && sinTeesParaElGenero(props.tees, generoDe(id))) && (
-      <PildoraDeTee tee={tee} nombre={nombreDeTee(tee)} onTocar={abrir} etiqueta={tee ? `Tee de ${nombre}: ${nombreDeTee(tee)}. Cambiar` : `Elegir el tee de ${nombre}`} />
+    const suTee = nombreDeTee(tee, generoDe(id))
+    const pildora = (neto || tee == null) && props.tees.length > 0 && (tee == null || suTee != null) && (
+      <PildoraDeTee tee={tee} nombre={suTee} onTocar={abrir} etiqueta={tee ? `Tee de ${nombre}: ${suTee}. Cambiar` : `Elegir el tee de ${nombre}`} />
     )
     if (!neto) return <>{pildora}{puedeEditarEnGross && <BotonEditar onTocar={abrir} etiqueta={`Editar a ${nombre}`} />}</>
     const aMano = props.hcpManualDe(id) != null

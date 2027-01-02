@@ -1,5 +1,6 @@
 import { teeLabel } from '@/golf/courses/category-tee-options'
 import { colorDeTee } from '@/golf/courses/tees-de-recorridos'
+import { sinTeesParaElGenero } from '@/golf/courses/tee-solo-damas'
 import { nombreDeLaCarta, normalizeGender } from '@/golf/courses/gender-variant'
 import type { CourseTee } from '@/lib/data/ronda-libre-nueva'
 
@@ -19,4 +20,13 @@ export function nombresDeTees(tees: CourseTee[]): (tee: string | null) => string
     const genero = t?.deOtraCarta ? normalizeGender(t.genero) : null
     return genero ? `${nombre} · ${nombreDeLaCarta(genero)}` : nombre
   }
+}
+
+/**
+ * El tee de un jugador como se nombra junto a su HCP. `null` también cuando la cancha no publica ninguno para él (un varón en
+ * una carta que solo tiene el Rojo de damas): el que lleva por defecto no existe ahí, así que no se nombra.
+ */
+export function nombresDelTeeDeCadaUno(tees: CourseTee[]): (tee: string | null, genero: string | null | undefined) => string | null {
+  const nombreDe = nombresDeTees(tees)
+  return (tee, genero) => (sinTeesParaElGenero(tees, genero) ? null : nombreDe(tee))
 }

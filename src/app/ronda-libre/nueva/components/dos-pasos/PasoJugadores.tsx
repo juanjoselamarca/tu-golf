@@ -10,7 +10,7 @@ import type { Navegacion } from '../../hooks/useVistaDeNuevaRonda'
 import { DiferenciaDeHandicap } from '../DiferenciaDeHandicap'
 import { AvisoDeDatosParciales } from '../pantalla/AvisosDeLaCancha'
 import { nombreDelJuego } from '../pantalla/juegos'
-import { nombresDeTees } from '../pantalla/nombre-de-tee'
+import { nombresDelTeeDeCadaUno } from '../pantalla/nombre-de-tee'
 import { OpcionesEnFila } from '../pantalla/OpcionesEnFila'
 import { PieDeLaRonda } from '../pantalla/PieDeLaRonda'
 import { Seccion } from '../pantalla/Seccion'
@@ -27,7 +27,7 @@ import { SoloEquipos } from './SoloEquipos'
 export function PasoJugadores({ nueva, nav, paso2 }: { nueva: NuevaRonda; nav: Navegacion; paso2: PasoDeJugadores }) {
   const { form, forma, tees, club } = nueva
   const neto = form.modo === 'neto'
-  const nombreDelTee = nombresDeTees(tees)
+  const nombreDelTee = nombresDelTeeDeCadaUno(tees)
   // Solo si no es hoy, que es lo de siempre: una fecha distinta tiene que verse sin volver al paso 1.
   const ahora = new Date()
   const dia = form.fecha === fechaLocal(ahora) ? '' : nombreDelDia(form.fecha, ahora)

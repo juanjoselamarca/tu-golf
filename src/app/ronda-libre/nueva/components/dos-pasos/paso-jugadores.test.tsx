@@ -218,6 +218,21 @@ describe('agregar: cuentas e invitados', () => {
     expect(cuerpo().jugadores[1]).toMatchObject({ nombre: 'Cristián', perfil_sugerido_id: 'p-cris', handicap: 4.5, tees: 'blanco', is_guest: false })
   })
 
+  it('carta que solo publica el Rojo de damas: al varón no se le nombra un tee que no está, ni en su fila ni al elegirlo', async () => {
+    Object.assign(red, { tees: [tee('Rojo')] })
+    red.creador = creador({ genero: 'F', rondasRecientes: [ronda([jugador('Hugo', { genero: 'M', perfilId: 'p-hugo', tees: 'blanco' })], { tees: 'rojo' })] })
+    await alPaso2()
+    tocar('Agregar jugador')
+    await enVista('agregar')
+    expect(boton(/^Hugo/).textContent).not.toContain('Blanco')
+    tocar(/^Hugo/)
+    tocar('Agregar 1 jugador')
+    await enVista('paso2')
+    expect(nombres()[0]).toContain('Rojo')
+    expect(nombres()[1]).toMatch(/Hugo.*—/)
+    expect(nombres()[1]).not.toMatch(/Blanco|Elige tee/)
+  })
+
   it('si el Rojo no cargó, el selector de tee de una dama lo dice con «Reintentar»; a un varón no', async () => {
     Object.assign(red, { rojoSinLeer: true, tees: [tee('Azul')] })
     await alPaso2()

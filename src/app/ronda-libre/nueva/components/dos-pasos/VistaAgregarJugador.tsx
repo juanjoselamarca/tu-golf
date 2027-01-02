@@ -7,7 +7,7 @@ import type { Elegido } from '../../hooks/useAgregarJugadores'
 import type { NuevaRonda } from '../../hooks/useNuevaRonda'
 import type { PasoDeJugadores } from '../../hooks/usePasoDeJugadores'
 import type { Navegacion } from '../../hooks/useVistaDeNuevaRonda'
-import { nombresDeTees } from '../pantalla/nombre-de-tee'
+import { nombresDelTeeDeCadaUno } from '../pantalla/nombre-de-tee'
 import { Seccion } from '../pantalla/Seccion'
 import { CabeceraDeVista } from './CabeceraDeVista'
 import { FilaDeInvitado, FilaParaElegir } from './FilaParaElegir'
@@ -16,7 +16,7 @@ import { PieDeVista } from './PieDeVista'
 /** Con quién se juega: se marcan varios de los de siempre, se busca una cuenta o se escribe un invitado. */
 export function VistaAgregarJugador({ nueva, nav, paso2: { agregar } }: { nueva: NuevaRonda; nav: Navegacion; paso2: PasoDeJugadores }) {
   const campo = useRef<HTMLInputElement>(null)
-  const nombreDelTee = nombresDeTees(nueva.tees)
+  const nombreDelTee = nombresDelTeeDeCadaUno(nueva.tees)
 
   const filas = (titulo: string, id: string, gente: readonly Elegido[], alFinal?: ReactNode): ReactNode => (gente.length > 0 || alFinal) && (
     <Seccion id={id} titulo={titulo}>
@@ -30,7 +30,7 @@ export function VistaAgregarJugador({ nueva, nav, paso2: { agregar } }: { nueva:
               elegido={elegido}
               apagada={agregar.lleno && !elegido}
               neto={nueva.form.modo === 'neto'}
-              nombreDelTee={nombreDelTee(s.tee)}
+              nombreDelTee={nombreDelTee(s.tee, s.genero)}
               onAlternar={() => {
                 agregar.alternar(s)
                 // Elegido desde la búsqueda, el cursor vuelve al campo para escribir el siguiente (la fila tocada desaparece).
