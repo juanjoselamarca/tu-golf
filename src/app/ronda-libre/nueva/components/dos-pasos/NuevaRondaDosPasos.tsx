@@ -1,21 +1,32 @@
 'use client'
 
+import { useEffect, useRef } from 'react'
 import type { NuevaRonda } from '../../hooks/useNuevaRonda'
-import { useVistaDeNuevaRonda } from '../../hooks/useVistaDeNuevaRonda'
+import { useVistaDeNuevaRonda, type Navegacion } from '../../hooks/useVistaDeNuevaRonda'
 import type { Vista } from '../../hooks/navegacion-de-nueva-ronda'
 import { colores } from '../estilos'
-import { FONT_SIZE } from '@/lib/font-size'
+import { CabeceraDeVista } from './CabeceraDeVista'
+import { PasoCancha } from './PasoCancha'
+import { VistaCancha } from './VistaCancha'
+import { VistaMasFormatos } from './VistaMasFormatos'
+import { VistaSkins } from './VistaSkins'
+import { VistaTimba } from './VistaTimba'
 
-/** Marcador de cada vista: la etapa 4 del plan pone los componentes en su lugar. */
-const TITULO: Record<Vista, string> = {
-  paso1: 'Nueva ronda',
-  cancha: 'Cancha',
-  mas: 'Más',
-  timba: 'Timba',
-  skins: 'Skins',
-  paso2: 'Jugadores',
-  agregar: 'Agregar jugador',
-  ficha: 'Jugador',
+interface PropsDeVista {
+  nueva: NuevaRonda
+  nav: Navegacion
+}
+
+const VISTAS: Record<Vista, (p: PropsDeVista) => React.ReactNode> = {
+  paso1: p => <PasoCancha {...p} />,
+  cancha: p => <VistaCancha {...p} />,
+  mas: p => <VistaMasFormatos {...p} />,
+  timba: p => <VistaTimba {...p} />,
+  skins: p => <VistaSkins {...p} />,
+  // Marcadores: el paso 2 es de las etapas 5 y 6 del plan (docs/plans/2027-01-01-nueva-ronda-dos-pasos.md).
+  paso2: ({ nueva, nav }) => <CabeceraDeVista titulo={nueva.form.esFormatoDeEquipo ? 'Equipos' : 'Jugadores'} onVolver={nav.cerrar} />,
+  agregar: ({ nav }) => <CabeceraDeVista titulo="Agregar jugador" onVolver={nav.cerrar} />,
+  ficha: ({ nav }) => <CabeceraDeVista titulo="Jugador" onVolver={nav.cerrar} />,
 }
 
 /**
@@ -23,13 +34,30 @@ const TITULO: Record<Vista, string> = {
  * clásica y vive en la página, así que cambiar de vista (o de pantalla) no pierde nada de lo elegido.
  */
 export function NuevaRondaDosPasos({ nueva }: { nueva: NuevaRonda }) {
-  const { vista } = useVistaDeNuevaRonda()
+  const nav = useVistaDeNuevaRonda()
+  const { vista } = nav
+  const raiz = useRef<HTMLDivElement>(null)
+  const anterior = useRef(vista)
+
+  // Otra vista es como otra página: abre desde arriba y el lector de pantalla lee su título. Si la vista ya puso el cursor
+  // en algo suyo (el buscador de canchas), se queda ahí.
+  useEffect(() => {
+    if (anterior.current === vista) return
+    anterior.current = vista
+    window.scrollTo({ top: 0 })
+    if (!raiz.current?.contains(document.activeElement)) raiz.current?.querySelector('h1')?.focus({ preventScroll: true })
+  }, [vista])
 
   return (
-    <div data-vista={vista} inert={nueva.creando} style={{ background: colores.fondo, flex: '1 0 auto', padding: '20px 16px 0' }}>
-      <h1 style={{ maxWidth: 600, margin: '0 auto', fontFamily: '"Playfair Display", serif', fontSize: FONT_SIZE.h1, color: colores.texto, fontWeight: 700 }}>
-        {TITULO[vista]}
-      </h1>
+    <div
+      ref={raiz}
+      data-vista={vista}
+      inert={nueva.creando}
+      style={{ background: colores.fondo, flex: '1 0 auto', padding: '8px 16px 0', display: 'flex', flexDirection: 'column' }}
+    >
+      <div style={{ width: '100%', maxWidth: 600, margin: '0 auto', flex: '1 0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {VISTAS[vista]({ nueva, nav })}
+      </div>
     </div>
   )
 }

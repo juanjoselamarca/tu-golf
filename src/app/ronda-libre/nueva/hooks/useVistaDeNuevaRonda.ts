@@ -95,3 +95,5 @@ export function useVistaDeNuevaRonda({ entrada = 'paso1' }: { entrada?: 'paso1' 
     volverA: useCallback((vista: Vista) => retroceder(pasosHasta(leer(), vista)), [leer, retroceder]),
   }
 }
+
+export type Navegacion = ReturnType<typeof useVistaDeNuevaRonda>
