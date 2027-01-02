@@ -159,19 +159,60 @@ describe('useSetupDeCancha — el plazo: «cargando» siempre termina', () => {
     expect(result.current.recorridosElegidos).toEqual(['Norte', 'Sur'])
   })
 
-  it('una respuesta tardía no pisa un reintento en curso, ni cuando falla', async () => {
+  it('«Reintentar» no descarta la lectura que estaba por llegar: una cancha que tarda 15 s carga igual', async () => {
+    const pedidas = lecturas()
+    const { result } = montar()
+    await pasar(PLAZO_DE_LA_CANCHA_MS)
+    act(() => result.current.reintentar())
+    await pasar(3000)
+    await pedidas[0].llega(setupCon(['viejo'], ['Norte', 'Sur', 'Este']))
+    expect(result.current).toMatchObject({ cargando: false, error: false, reintentando: false })
+    expect(result.current.tees.map(t => t.nombre)).toEqual(['viejo'])
+    // Ya listo: ni el plazo del segundo intento, ni su fallo, ni su respuesta tocan lo cargado (ni los nueves ya elegidos).
+    act(() => result.current.setRecorridosElegidos(['Este', 'Norte']))
+    await pasar(PLAZO_DE_LA_CANCHA_MS * 2)
+    await pedidas[1].llega(setupCon(['otro'], ['Norte', 'Sur', 'Este']))
+    expect(result.current.tees.map(t => t.nombre)).toEqual(['viejo'])
+    expect(result.current.error).toBe(false)
+    expect(result.current.recorridosElegidos).toEqual(['Este', 'Norte'])
+  })
+
+  it('ya listo por el primer intento, el fallo del segundo no lo tapa', async () => {
     const pedidas = lecturas()
     const { result } = montar()
     await pasar(PLAZO_DE_LA_CANCHA_MS)
     act(() => result.current.reintentar())
     await pedidas[0].llega(setupCon(['viejo']))
-    expect(result.current).toMatchObject({ cargando: true, tees: [] })
+    await pedidas[1].falla()
+    expect(result.current).toMatchObject({ cargando: false, error: false })
+    expect(result.current.tees.map(t => t.nombre)).toEqual(['viejo'])
+  })
+
+  it('el fallo de un intento viejo no corta el que está en curso; un éxito viejo saca de error al último', async () => {
+    const pedidas = lecturas()
+    const { result } = montar()
     await pasar(PLAZO_DE_LA_CANCHA_MS)
     act(() => result.current.reintentar())
-    await pedidas[1].falla()
+    await pedidas[0].falla()
     expect(result.current).toMatchObject({ cargando: true, error: false })
-    await pedidas[2].llega(setupCon(['azul']))
+    await pasar(PLAZO_DE_LA_CANCHA_MS)
+    act(() => result.current.reintentar())
+    await pedidas[2].falla()
+    expect(result.current.error).toBe(true)
+    await pedidas[1].llega(setupCon(['azul']))
+    expect(result.current).toMatchObject({ cargando: false, error: false })
     expect(result.current.tees.map(t => t.nombre)).toEqual(['azul'])
+  })
+
+  it('un toque en «Reintentar» que cae justo cuando ya llegó no vuelve a cargar', async () => {
+    const pedidas = lecturas()
+    const { result } = montar()
+    await pasar(PLAZO_DE_LA_CANCHA_MS)
+    const reintentar = result.current.reintentar
+    await pedidas[0].llega(setupCon(['azul']))
+    act(() => reintentar())
+    expect(result.current).toMatchObject({ cargando: false, error: false })
+    expect(pedidas).toHaveLength(1)
   })
 
   it('cambiar de cancha cancela el plazo de la anterior: la nueva tiene el suyo entero', async () => {

@@ -73,28 +73,36 @@ export function useSetupDeCancha({ courseId, nuevesRepetidos = null, hoyos = 18 
   const [recorridosElegidos, setRecorridosElegidos] = useState<string[]>([])
   const [intento, setIntento] = useState(0)
   const [reintentada, setReintentada] = useState<string | null>(null)
+  /** La cancha que se está leyendo, entre todos sus intentos: el primero que llega la deja `listo` y los demás sobran. */
+  const lectura = useRef<{ courseId: string; listo: boolean } | null>(null)
 
   useEffect(() => {
+    if (lectura.current?.courseId !== courseId) lectura.current = courseId ? { courseId, listo: false } : null
     if (!courseId) return
 
-    // Otra cancha o un «Reintentar» cancelan este pedido entero: su plazo y su respuesta, llegue cuando llegue.
+    // «Reintentar» reemplaza el plazo y el fallo de este intento, pero no su respuesta: con señal lenta, descartarla en cada
+    // toque sería no cargar nunca. Solo otra cancha la descarta.
     let cancelado = false
+    const falta = () => lectura.current?.courseId === courseId && !lectura.current.listo
     const sinCargar = (err: unknown, level: 'error' | 'warning') => {
       captureError(err, { context: 'ronda-libre.nueva.setup-cancha', level, meta: { courseId } })
       setCargado({ courseId, setup: SETUP_DE_CANCHA_VACIO, error: true })
       setRecorridosElegidos([])
     }
-    // No corta la lectura: si llega tarde y nadie reintentó, sirve igual (con señal muy lenta nunca alcanzaría el plazo).
-    const plazo = setTimeout(() => sinCargar(new Error('La cancha no contestó a tiempo'), 'warning'), PLAZO_DE_LA_CANCHA_MS)
+    // No corta la lectura: si llega tarde, sirve igual.
+    const plazo = setTimeout(() => {
+      if (falta()) sinCargar(new Error('La cancha no contestó a tiempo'), 'warning')
+    }, PLAZO_DE_LA_CANCHA_MS)
     fetchSetupDeCancha(courseId)
       .then(nuevo => {
-        if (cancelado) return
+        if (!falta() || !lectura.current) return
+        lectura.current.listo = true
         clearTimeout(plazo)
         setCargado({ courseId, setup: nuevo, error: false })
         setRecorridosElegidos(nuevesAlLlegar(nuevo.loops.map(l => l.recorrido), courseId, repetidos.current, hoyosRef.current))
       })
       .catch(err => {
-        if (cancelado) return
+        if (cancelado || !falta()) return
         clearTimeout(plazo)
         sinCargar(err, 'error')
       })
@@ -120,6 +128,8 @@ export function useSetupDeCancha({ courseId, nuevesRepetidos = null, hoyos = 18 
   }
 
   const reintentar = useCallback(() => {
+    // Llegó justo antes del toque: ya no hay nada que reintentar.
+    if (lectura.current?.listo) return
     setCargado(null)
     setReintentada(courseId)
     setIntento(n => n + 1)
