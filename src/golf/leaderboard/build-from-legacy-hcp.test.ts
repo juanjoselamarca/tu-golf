@@ -229,9 +229,11 @@ describe('buildLeaderboardFromLegacy — el HCP a la vista es el de cancha, ente
     // Par 35 cada nueve: repetirlo daría 70; con el relleno son 35 + 36 = 71.
     const nueve: CourseHole[] = Array.from({ length: 9 }, (_, i) => ({ numero: i + 1, par: i === 0 ? 3 : 4, stroke_index: i + 1 }))
     const hcp = hcpCtx()
-    for (const catalogo of [[...nueve, ...nueve, ...nueve], LB_HOLES.slice(0, 15)]) {
+    // Sin el 17 y el 18 (pares 5 y 4) el relleno baja el par de la cancha en uno: 71.
+    for (const catalogo of [[...nueve, ...nueve, ...nueve], LB_HOLES.slice(0, 16)]) {
       const ctx = { ...ctxDe(18, hcp), courseHoles: hoyosDeLaVuelta(catalogo, 18) }
       const { players } = buildLeaderboardFromLegacy([jugador('a', 12, 18, { teeId: 'tee-azul' })], ctx, 1)
+      expect(players[0].hcpDisplay).toBe(15)
       expect(players[0].hcpDisplay).toBe(enLaLista(12, 'tee-azul', hcp, catalogo))
     }
   })
