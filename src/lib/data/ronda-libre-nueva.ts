@@ -72,7 +72,11 @@ export interface JugadorReciente {
   esCreador: boolean
   /** Cuenta Golfers+ del jugador (`ronda_libre_jugadores.user_id`); `null` = invitado. */
   perfilId: string | null
-  /** `profiles.genero` de un rival con cuenta; `null` o ausente = no se sabe. Sin él no se le puede negar el Rojo a un varón. */
+  /**
+   * `profiles.genero`; `null` o ausente = no se sabe, y sin él no se le puede negar el Rojo a un varón. Solo se conoce si
+   * la fila guardó la cuenta (`perfilId`): los que se unieron por el link y las rondas anteriores a #581. Los rivales que
+   * escribe el creador quedan con `user_id` null, aunque tengan cuenta.
+   */
   genero?: string | null
 }
 
