@@ -1,48 +1,15 @@
 // @vitest-environment jsdom
 // El HCP de equipo que se muestra contra el que se graba, con las canchas de verdad de la base de pruebas: la pantalla lee con este
 // hook y la API con `handicapsDeEquipoDeRondaNueva`. Solo es falso el cliente (filtra los mismos JSON con que se siembra esa base).
-import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, renderHook, waitFor } from '@testing-library/react'
-import type { SupabaseClient } from '@supabase/supabase-js'
 
-type Fila = Record<string, unknown>
-const red = vi.hoisted(() => ({ cae: 0, tablas: {} as Record<string, Fila[]>, consultas: 0 }))
-const sembrada = (tabla: string): Fila[] => JSON.parse(readFileSync(`scripts/test-db/seed-data/${tabla}.json`, 'utf8'))
-for (const t of ['courses', 'course_tees', 'course_holes']) red.tablas[t] = sembrada(t)
-const fichaPorId = new Map(red.tablas.courses.map(c => [c.id, c]))
-for (const t of red.tablas.course_tees) t.courses = fichaPorId.get(t.course_id)
-const campo = (f: Fila, c: string) => c.split('.').reduce<unknown>((v, k) => (v as Fila | null)?.[k], f)
-
-/** Lo que usan estas lecturas de PostgREST: filtros, orden y una fila o muchas. */
-function cliente() {
-  const desde = (tabla: string) => {
-    let filas = red.tablas[tabla]
-    const respuesta = () => {
-      red.consultas++
-      return red.cae-- > 0 ? { data: null, error: { message: 'Failed to fetch', code: '' } } : { data: filas, error: null }
-    }
-    const q = {
-      select: () => q,
-      eq: (c: string, v: unknown) => { filas = filas.filter(f => campo(f, c) === v); return q },
-      neq: (c: string, v: unknown) => { filas = filas.filter(f => f[c] != null && f[c] !== v); return q },
-      is: (c: string, v: unknown) => { filas = filas.filter(f => (f[c] ?? null) === v); return q },
-      in: (c: string, vs: unknown[]) => { filas = filas.filter(f => vs.includes(f[c])); return q },
-      ilike: (c: string, p: string) => { filas = filas.filter(f => String(f[c]).toLowerCase().startsWith(p.replace('%', ''))); return q },
-      order: (c: string) => { filas = [...filas].sort((a, b) => (Number(a[c]) - Number(b[c])) || String(a[c]).localeCompare(String(b[c]))); return q },
-      limit: () => q,
-      maybeSingle: async () => { const r = respuesta(); return { ...r, data: r.data?.[0] ?? null } },
-      then: (ok: (r: unknown) => unknown, mal?: (e: unknown) => unknown) => Promise.resolve(respuesta()).then(ok, mal),
-    }
-    return q
-  }
-  return { from: desde } as unknown as SupabaseClient
-}
-vi.mock('@/lib/supabase', () => ({ createClient: () => cliente() }))
+vi.mock('@/lib/supabase', async () => ({ createClient: (await import('../__fixtures__/cliente-de-la-semilla')).clienteDeLaSemilla }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 
 import { hcpDelEquipoParaMostrar } from '@/golf/ronda-libre/hcp-del-equipo'
 import { handicapsDeEquipoDeRondaNueva } from '@/lib/data/ronda-libre-equipos'
+import { clienteDeLaSemilla as cliente, semilla as red, type Fila } from '../__fixtures__/cliente-de-la-semilla'
 import { inversaParaElEquipo } from './hcp-a-mano'
 import { useCanchaDeLosEquipos } from './useCanchaDeLosEquipos'
 import { useHandicapDeCancha } from './useHandicapDeCancha'
