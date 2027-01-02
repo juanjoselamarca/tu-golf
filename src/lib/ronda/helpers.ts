@@ -51,7 +51,8 @@ export function haptic(p: number | number[]) {
 
 export function getChipLabel(gross: number, par: number): string {
   const d = gross - par
-  if (d <= -2) return `Eagle  ${d}`
+  if (d <= -3) return `Albatros  −${-d}`
+  if (d === -2) return 'Eagle  −2'
   if (d === -1) return 'Birdie  −1'
   if (d === 0) return 'Par'
   if (d === 1) return 'Bogey  +1'

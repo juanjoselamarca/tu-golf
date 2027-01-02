@@ -84,9 +84,10 @@ describe('getChipLabel', () => {
   it('retorna "Doble  +2" para doble bogey', () => {
     expect(getChipLabel(6, 4)).toBe('Doble  +2')
   })
-  it('retorna "Eagle  -2" para eagle o mejor', () => {
-    expect(getChipLabel(2, 4)).toBe('Eagle  -2')
-    expect(getChipLabel(1, 4)).toBe('Eagle  -3')
+  it('Eagle es −2; tres bajo el par ya es Albatros', () => {
+    expect(getChipLabel(2, 4)).toBe('Eagle  −2')
+    expect(getChipLabel(1, 4)).toBe('Albatros  −3')
+    expect(getChipLabel(2, 5)).toBe('Albatros  −3')
   })
   it('retorna "+N" para triple bogey o peor', () => {
     expect(getChipLabel(7, 4)).toBe('+3')
