@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { CourseLoop, RondaReciente } from '@/lib/data/ronda-libre-nueva'
 import { CONFIG_SKINS_POR_DEFECTO } from '@/golf/formats/skins/config'
+import { jugadoresSinIndice } from '@/golf/ronda-libre/validar-nueva-ronda'
 import { sortear } from './timba-del-formulario'
 import type { CreadorDeRonda } from './useCreadorDeRonda'
 import type { EstadoDelPermiso } from './usePermisoDeJuego'
@@ -412,6 +413,22 @@ describe('useNuevaRonda — «Has jugado con»', () => {
       n => n.form.agregarRivales(n.frecuentes.map(f => ({ nombre: f.nombre, handicap: f.indice, tees: f.tee, profileId: f.perfilId, genero: f.genero }))))
     expect(p.v().jugadores).toHaveLength(2)
     expect(p.v().cta.problema).toMatchObject({ titulo: 'Falta un tee', detalle: 'Elige el tee de Diego.' })
+  })
+})
+
+describe('useNuevaRonda — quién va sin índice', () => {
+  it('se pregunta con el formato que viaja: en Skins falta su índice; con el individual de base diría que juega en gross', async () => {
+    m.contextoSkins.mockResolvedValue({
+      jugadores: [{ nombre: '', courseHandicap: 12 }, { nombre: '', courseHandicap: null }],
+      hoyos: Array.from({ length: 18 }, (_, i) => ({ numero: i + 1, par: 4, si: i + 1 })),
+    })
+    const p = montar()
+    toques(p, n => n.elegirCancha(CANCHA), n => n.form.agregarRival({ nombre: 'Nico' }), n => n.elegirSkins())
+    const { formatoQueViaja, form, jugadores } = p.v()
+    expect(jugadoresSinIndice({ formato: formatoQueViaja, modo: form.modo, jugadores })).toMatchObject({ jugadores: [{ nombre: 'Nico' }], consecuencia: 'faltan-todos' })
+    expect(jugadoresSinIndice({ formato: form.formato, modo: form.modo, jugadores })?.consecuencia).toBe('juegan-gross')
+    // La ronda no sale: el Skins lo dice primero, con su propio texto (el motor lo necesita antes que el validador).
+    await waitFor(() => expect(p.v().cta).toMatchObject({ habilitado: false, problema: { detalle: expect.stringMatching(/^Nico no tiene hándicap/) } }))
   })
 })
 
