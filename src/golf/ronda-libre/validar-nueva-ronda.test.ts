@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { jugadoresSinIndice, validarNuevaRonda, type RondaAValidar } from './validar-nueva-ronda'
+import { sinIndiceEnLaRonda, validarNuevaRonda, type RondaAValidar } from './validar-nueva-ronda'
 
 function ronda(over: Partial<RondaAValidar> = {}): RondaAValidar {
   return {
@@ -217,12 +217,12 @@ describe('formatos por equipo', () => {
   })
 })
 
-describe('jugadoresSinIndice — quiénes van sin índice y qué les pasa', () => {
+describe('sinIndiceEnLaRonda — quiénes van sin índice y qué les pasa', () => {
   const JUAN = { nombre: 'Juanjo', indice: 12.4 }
   const NICO = { nombre: 'Nico', indice: null }
   const PEDRO = { nombre: 'Pedro', indice: null }
   const sin = (formato: RondaAValidar['formato'] | 'skins' | 'personalizado', jugadores: RondaAValidar['jugadores'], modo: RondaAValidar['modo'] = 'neto') =>
-    jugadoresSinIndice({ formato: formato as RondaAValidar['formato'], modo, jugadores })
+    sinIndiceEnLaRonda({ formato: formato as RondaAValidar['formato'], modo, jugadores })
 
   it.each(['stroke_play', 'stableford'] as const)('%s Neto: con uno que tenga, los demás juegan en gross; sin nadie, falta uno', formato => {
     expect(sin(formato, [JUAN, NICO, PEDRO])).toEqual({ jugadores: [NICO, PEDRO], consecuencia: 'juegan-gross' })
@@ -239,7 +239,7 @@ describe('jugadoresSinIndice — quiénes van sin índice y qué les pasa', () =
   it('nadie va sin índice: null (0 es un índice), en Gross y con equipos de club tampoco se pide', () => {
     expect(sin('match_play', [JUAN, { nombre: 'Scratch', indice: 0 }])).toBeNull()
     expect(sin('match_play', [NICO, PEDRO], 'gross')).toBeNull()
-    expect(jugadoresSinIndice({ formato: 'scramble', modo: 'neto', jugadores: [NICO], equiposDeClub: { equipos: [], holes: 18, quienAnota: null } })).toBeNull()
+    expect(sinIndiceEnLaRonda({ formato: 'scramble', modo: 'neto', jugadores: [NICO], equiposDeClub: { equipos: [], holes: 18, quienAnota: null } })).toBeNull()
   })
 })
 
