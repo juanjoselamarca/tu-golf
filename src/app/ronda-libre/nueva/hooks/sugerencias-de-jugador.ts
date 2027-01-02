@@ -6,7 +6,8 @@
  * 4 de 77 tenían el nombre de una cuenta (esa ronda no les quedó en su historial): de ahí `cuentaQueCalza`, que
  * pregunta una vez «¿Es X?» cuando el nombre escrito calza con una sola cuenta.
  */
-import type { RondaReciente } from '@/lib/data/ronda-libre-nueva'
+import { teeNoExisteParaElGenero } from '@/golf/courses/tee-solo-damas'
+import type { JugadorReciente, RondaReciente } from '@/lib/data/ronda-libre-nueva'
 import type { SearchResult } from './usePlayerSearch'
 
 export interface SugerenciaDeJugador {
@@ -37,30 +38,61 @@ function calza(nombre: string, texto: string): boolean {
   return n.startsWith(texto) || n.split(' ').some(p => p.startsWith(texto))
 }
 
+/** El tee con que jugó la última vez, como existe en la cancha de hoy (el mismo, o su color en otra combinación de nueves); sin uno: null. */
+type TeeDeHoy = (tee: string) => string | null
+
 /**
- * Un jugador por nombre (sin el creador), con los datos de la ronda MÁS reciente en que jugó: las rondas llegan de la
- * más nueva a la más vieja. El tee es el que `teeDeHoy` le encuentra en la cancha de hoy (el mismo, o su color en
- * otra combinación de nueves); sin uno: null, y hereda.
+ * La gente con que ha jugado, una vez cada persona (misma cuenta o mismo nombre; sin el creador), con los datos de la
+ * ronda MÁS reciente en que estuvo y en cuántas rondas jugó. Las rondas llegan de la más nueva a la más vieja, así que
+ * salen ordenados por recencia.
  */
-export function jugadoresRecordados(
-  rondas: RondaReciente[],
-  teeDeHoy: (tee: string) => string | null,
-): SugerenciaDeJugador[] {
-  const vistos = new Map<string, SugerenciaDeJugador>()
-  for (const j of rondas.flatMap(r => r.jugadores)) {
-    const clave = normalizarNombre(j.nombre)
-    if (j.esCreador || !clave || vistos.has(clave)) continue
-    vistos.set(clave, {
-      clave: j.perfilId ?? clave,
-      nombre: j.nombre.trim(),
-      indice: j.handicap,
-      tee: j.tees ? teeDeHoy(j.tees) : null,
-      perfilId: j.perfilId,
-      genero: null,
-      origen: 'reciente',
-    })
+function conQuienesHaJugado(rondas: RondaReciente[]): { jugador: JugadorReciente; rondas: number }[] {
+  const gente: { jugador: JugadorReciente; rondas: number; ultima: RondaReciente }[] = []
+  const porPerfil = new Map<string, number>()
+  const porNombre = new Map<string, number>()
+  for (const r of rondas) {
+    for (const j of r.jugadores) {
+      const nombre = normalizarNombre(j.nombre)
+      if (j.esCreador || !nombre) continue
+      let i = (j.perfilId ? porPerfil.get(j.perfilId) : undefined) ?? porNombre.get(nombre)
+      if (i === undefined) {
+        i = gente.push({ jugador: j, rondas: 1, ultima: r }) - 1
+      } else if (gente[i].ultima !== r) {
+        gente[i].rondas += 1
+        gente[i].ultima = r
+      }
+      if (j.perfilId && !porPerfil.has(j.perfilId)) porPerfil.set(j.perfilId, i)
+      if (!porNombre.has(nombre)) porNombre.set(nombre, i)
+    }
   }
-  return [...vistos.values()]
+  return gente
+}
+
+/**
+ * Su índice y su tee de la última vez. El tee solo vale si existe para su género (el Rojo es solo de damas): si no, null,
+ * y hereda el de la ronda con la misma regla (`teeDelRival`).
+ */
+function comoSugerencia(j: JugadorReciente, teeDeHoy: TeeDeHoy): SugerenciaDeJugador {
+  const genero = j.genero ?? null
+  return {
+    clave: j.perfilId ?? normalizarNombre(j.nombre),
+    nombre: j.nombre.trim(),
+    indice: j.handicap,
+    tee: j.tees && !teeNoExisteParaElGenero(j.tees, genero) ? teeDeHoy(j.tees) : null,
+    perfilId: j.perfilId,
+    genero,
+    origen: 'reciente',
+  }
+}
+
+/** La gente de rondas anteriores, del más reciente al más antiguo: lo que se sugiere al escribir un nombre. */
+export function jugadoresRecordados(rondas: RondaReciente[], teeDeHoy: TeeDeHoy): SugerenciaDeJugador[] {
+  return conQuienesHaJugado(rondas).map(g => comoSugerencia(g.jugador, teeDeHoy))
+}
+
+/** «Has jugado con»: la misma gente, primero con quien más juega; con las mismas rondas, el más reciente. */
+export function jugadoresFrecuentes(rondas: RondaReciente[], teeDeHoy: TeeDeHoy): SugerenciaDeJugador[] {
+  return conQuienesHaJugado(rondas).sort((a, b) => b.rondas - a.rondas).map(g => comoSugerencia(g.jugador, teeDeHoy))
 }
 
 interface Args {

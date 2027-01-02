@@ -344,21 +344,38 @@ export function admiteJugadorSinIndice(formato: FormatoJuego): boolean {
 }
 
 /**
- * El modo neto reparte golpes por índice. Gross no pide nada, ni siquiera en Match Play. En neto individual, quien no
- * tiene índice juega solo en gross (Juanjo, 28-dic-2026), pero alguien tiene que tenerlo: sin nadie no hay clasificación
- * neta.
+ * Qué pasa con los que van sin índice en una ronda neta: `juegan-gross` = la ronda se crea y ellos compiten solo en
+ * gross; `falta-uno` = nadie lo tiene y con uno basta; `faltan-todos` = el juego necesita el de cada uno.
  */
-function problemaDeIndices({ formato, modo, jugadores }: RondaAValidar): ProblemaDeLaRonda | null {
-  if (modo !== 'neto') return null
-  const bastaUno = admiteJugadorSinIndice(formato)
-  if (bastaUno && jugadores.some(j => j.indice != null)) return null
+export interface SinIndice<J> {
+  jugadores: J[]
+  consecuencia: 'juegan-gross' | 'falta-uno' | 'faltan-todos'
+}
 
-  const sinIndice = jugadores.filter(j => j.indice == null).map(j => j.nombre || 'Sin nombre')
+/**
+ * Quiénes van sin índice, y qué significa; `null` si a nadie le falta. El modo neto reparte golpes por índice: Gross no
+ * pide nada, ni siquiera en Match Play, y los equipos de club usan el hándicap del club. En neto individual, quien no
+ * tiene índice juega solo en gross (Juanjo, 28-dic-2026), pero alguien tiene que tenerlo: sin nadie no hay clasificación
+ * neta. `formato` es el que viaja (`formatoQueViaja`): con Timba o Skins el individual de base diría «juega en gross».
+ */
+export function jugadoresSinIndice<J extends Pick<JugadorAValidar, 'indice'>>(
+  { formato, modo, jugadores, equiposDeClub }: Pick<RondaAValidar, 'formato' | 'modo' | 'equiposDeClub'> & { jugadores: readonly J[] },
+): SinIndice<J> | null {
+  if (modo !== 'neto' || equiposDeClub) return null
+  const sinIndice = jugadores.filter(j => j.indice == null)
   if (sinIndice.length === 0) return null
+  if (!admiteJugadorSinIndice(formato)) return { jugadores: sinIndice, consecuencia: 'faltan-todos' }
+  return { jugadores: sinIndice, consecuencia: sinIndice.length < jugadores.length ? 'juegan-gross' : 'falta-uno' }
+}
 
+function problemaDeIndices(ronda: RondaAValidar): ProblemaDeLaRonda | null {
+  const sinIndice = jugadoresSinIndice(ronda)
+  if (!sinIndice || sinIndice.consecuencia === 'juegan-gross') return null
   return {
     titulo: 'Índice requerido',
     // Corto y con las palabras de «Crear torneo» («Falta el índice de Carla»): cada fila ya muestra su cuadro «Índice».
-    detalle: bastaUno ? 'Escribe el índice de al menos un jugador.' : `Falta el índice de ${sinIndice.join(', ')}.`,
+    detalle: sinIndice.consecuencia === 'falta-uno'
+      ? 'Escribe el índice de al menos un jugador.'
+      : `Falta el índice de ${sinIndice.jugadores.map(j => j.nombre || 'Sin nombre').join(', ')}.`,
   }
 }

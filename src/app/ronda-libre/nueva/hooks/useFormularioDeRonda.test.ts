@@ -404,6 +404,68 @@ describe('useFormularioDeRonda — jugadores recientes', () => {
   })
 })
 
+describe('useFormularioDeRonda — agregar varios a la vez', () => {
+  const TRES = [{ nombre: 'Nico', handicap: 8.1, tees: 'azul' }, { nombre: 'Pedro', handicap: 20 }, { nombre: 'Tomás', handicap: null }]
+  const nombres = (f: ReturnType<typeof useFormularioDeRonda>) => f.rivales.map(r => r.nombre)
+  const montar = (...pasos: ((f: ReturnType<typeof useFormularioDeRonda>) => void)[]) => {
+    const { result } = renderHook(() => useFormularioDeRonda())
+    for (const paso of pasos) act(() => paso(result.current))
+    return result
+  }
+  const agregar = (f: { current: ReturnType<typeof useFormularioDeRonda> }, bases: Parameters<ReturnType<typeof useFormularioDeRonda>['agregarRivales']>[0]) => {
+    let afuera: unknown
+    act(() => { afuera = f.current.agregarRivales(bases) })
+    return afuera
+  }
+
+  it('tres de una vez quedan los tres, en orden y con sus datos', () => {
+    const f = montar()
+    expect(agregar(f, TRES)).toEqual([])
+    expect(nombres(f.current)).toEqual(['Nico', 'Pedro', 'Tomás'])
+    expect(f.current.rivales[0]).toMatchObject({ handicap: 8.1, tees: 'azul' })
+    expect(new Set(f.current.rivales.map(r => r.id)).size).toBe(3)
+  })
+
+  it('primero ocupan la fila en blanco, que conserva su id', () => {
+    const f = montar(n => n.agregarRival({ nombre: 'Ana' }), n => n.agregarRival())
+    const enBlanco = f.current.rivales[1].id
+    agregar(f, TRES.slice(0, 2))
+    expect(nombres(f.current)).toEqual(['Ana', 'Nico', 'Pedro'])
+    expect(f.current.rivales[1].id).toBe(enBlanco)
+  })
+
+  it('no pasan del tope de la ronda: los que no caben vuelven a quien los agregó', () => {
+    const f = montar(n => n.agregarRival({ nombre: 'Ana' }))
+    expect(agregar(f, TRES)).toEqual([TRES[2]])
+    expect(nombres(f.current)).toEqual(['Ana', 'Nico', 'Pedro'])
+  })
+
+  it('en Match Play entra uno solo, en la fila que ya estaba abierta', () => {
+    const f = montar(n => n.elegirFormato('match_play'))
+    expect(agregar(f, TRES)).toEqual(TRES.slice(1))
+    expect(nombres(f.current)).toEqual(['Nico'])
+  })
+
+  it('por equipos cada uno queda en un equipo y nadie en dos', () => {
+    const f = montar(n => n.elegirFormato('scramble'))
+    expect(agregar(f, TRES)).toEqual([])
+    expect(nombres(f.current)).toEqual(['Nico', 'Pedro', 'Tomás'])
+    expect(f.current.equipos.flatMap(e => e.miembros).sort()).toEqual([ID_DEL_CREADOR, ...f.current.rivales.map(r => r.id)].sort())
+  })
+
+  it('en Foursome, con un equipo de dos, entra un compañero y el resto vuelve', () => {
+    const f = montar(n => n.elegirFormato('foursome'))
+    expect(agregar(f, TRES)).toEqual(TRES.slice(1))
+    expect(f.current.equipos.map(e => e.miembros.length)).toEqual([2])
+  })
+
+  it('un nombre vacío no es un jugador y sin nadie que agregar no cambia nada', () => {
+    const f = montar()
+    expect(agregar(f, [{ nombre: '  ' }, {}])).toEqual([])
+    expect(f.current.rivales).toEqual([])
+  })
+})
+
 describe('useFormularioDeRonda — HCP a mano', () => {
   it('el creador y cada rival guardan su HCP a mano por separado, y null lo devuelve al índice', () => {
     const { result } = renderHook(() => useFormularioDeRonda())

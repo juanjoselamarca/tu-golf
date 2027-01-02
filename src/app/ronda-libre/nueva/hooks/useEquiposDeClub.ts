@@ -239,3 +239,5 @@ export function useEquiposDeClub({ formato, modo, holes, netoBloqueado, onModo }
 }
 
 export type EquiposDeClubDelFormulario = ReturnType<typeof useEquiposDeClub>
+/** Lo que usa la vista. `restaurar` solo va con «Repetir», que además repite el formulario. */
+export type EquiposDeClubParaLaVista = Omit<EquiposDeClubDelFormulario, 'restaurar'>

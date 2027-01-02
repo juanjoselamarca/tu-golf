@@ -12,6 +12,7 @@ import { teesQueOfreceLaRondaLibre, type TeeDeLaRondaLibre } from '@/lib/data/co
 import { sinRojoDeVarones, teeNoExisteParaElGenero } from '@/golf/courses/tee-solo-damas'
 import { TEE_SUGERIDO_POR_DEFECTO } from '@/golf/courses/tees-de-recorridos'
 import { leerGeneroDelPerfil } from '@/lib/data/perfil'
+import { leerGenerosDePerfilesCon } from '@/lib/data/generos-de-perfil-lectura'
 import { fichaDelGenero, normalizeGender, type CourseGender } from '@/golf/courses/gender-variant'
 import { ordenarPorColor } from '@/golf/courses/opciones-de-tee'
 import { esEquipoDeClub, type HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
@@ -71,6 +72,8 @@ export interface JugadorReciente {
   esCreador: boolean
   /** Cuenta Golfers+ del jugador (`ronda_libre_jugadores.user_id`); `null` = invitado. */
   perfilId: string | null
+  /** `profiles.genero` de un rival con cuenta; `null` o ausente = no se sabe. Sin él no se le puede negar el Rojo a un varón. */
+  genero?: string | null
 }
 
 /** Fila hija de `courses`: cada recorrido de una cancha 27/36h. */
@@ -186,6 +189,16 @@ export function courseIdParaRepetir(
 }
 
 /**
+ * ¿Ya creó alguna ronda libre, en cualquier estado? Distinto de «no tiene rondas recientes»: esas son solo las
+ * finalizadas. LANZA si la lectura falla: no saberlo no es «nunca creó una».
+ */
+export async function fetchYaCreoUnaRonda(userId: string): Promise<boolean> {
+  const { data, error } = await createClient().from('rondas_libres').select('id').eq('creador_id', userId).limit(1)
+  if (error) throw error
+  return (data ?? []).length > 0
+}
+
+/**
  * Últimas rondas finalizadas del creador, para el atajo "jugar como la última vez".
  */
 export async function fetchRondasRecientes(
@@ -223,9 +236,17 @@ export async function fetchRondasRecientes(
 
   // La cancha de una ronda vieja puede estar archivada (LB-21: la manual de Los Leones, La Dehesa y Lomas redirige
   // a la FedeGolf): repetirla debe abrir la ficha vigente, la del género del creador.
-  const [vigentes, genero] = await Promise.all([
+  const cuentasDeRivales = [...new Set(data
+    .flatMap(r => r.ronda_libre_jugadores as FilaDeJugadorReciente[] | null ?? [])
+    .flatMap(j => (j.user_id && j.user_id !== userId ? [j.user_id] : [])))]
+  const [vigentes, genero, generosDeRivales] = await Promise.all([
     canchaCanonica(supabase, data.map(r => r.course_id).filter((id): id is string => !!id)),
     leerGeneroDelPerfil(supabase, userId),
+    // Opcional: sin el género, un varón recordado hereda como cualquier invitado y el servidor le pide el tee.
+    leerGenerosDePerfilesCon(supabase, cuentasDeRivales).catch((err): Map<string, string | null> => {
+      void captureError(err, { context: 'ronda-libre-nueva.genero-de-rivales', level: 'warning' })
+      return new Map()
+    }),
   ])
 
   // Repetir es un tee HEREDADO: el rojo no se le vuelve a poner a un creador varón (el rojo es solo de damas,
@@ -249,6 +270,7 @@ export async function fetchRondasRecientes(
       tees: j.user_id === userId ? sinRojoHeredado(j.tees || null) : j.tees || null,
       esCreador: j.user_id === userId,
       perfilId: j.user_id ?? null,
+      genero: (j.user_id && generosDeRivales.get(j.user_id)) || null,
     })),
     equiposDeClub: equiposDeClubDeLaRonda(r.ronda_equipos as FilaDeEquipoReciente[] | null),
     skins: esFormatoSkins(r.formato_juego) ? (leerReglasSkins(r.reglas_juego)?.config ?? null) : null,

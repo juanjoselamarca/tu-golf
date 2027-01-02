@@ -115,6 +115,36 @@ export function esRivalEnBlanco(r: RivalDelCreador): boolean {
 }
 
 /**
+ * Suma jugadores a la ronda, de a uno y sobre lo que va quedando. Uno con nombre ocupa primero la tarjeta en blanco
+ * (la que se abre sola al elegir un formato que necesita gente), que conserva su id y su equipo. En un formato por
+ * equipos el nuevo entra al equipo pedido o, si no se pide ninguno, al primero con cupo. `sinCupo`: los que no caben.
+ */
+function sumarRivales(
+  { formato, rivales, equipos }: { formato: FormatoJuego; rivales: RivalDelCreador[]; equipos: EquipoDeLaRonda[] },
+  nuevos: RivalDelCreador[],
+  equipoIdx?: number,
+): { rivales: RivalDelCreador[]; equipos: EquipoDeLaRonda[]; sinCupo: RivalDelCreador[] } {
+  const sinCupo: RivalDelCreador[] = []
+  for (const nuevo of nuevos) {
+    const enBlanco = nuevo.nombre ? rivales.findIndex(esRivalEnBlanco) : -1
+    if (enBlanco >= 0) {
+      rivales = rivales.map((r, i) => (i === enBlanco ? { ...nuevo, id: r.id } : r))
+      continue
+    }
+    const total = 1 + rivales.length
+    const cabeEn = (e: EquipoDeLaRonda | undefined) => puedeSumarCompanero(formato, e?.miembros.length ?? 0, total)
+    const destino = isTeamFormat(formato) ? (equipoIdx ?? equipos.findIndex(cabeEn)) : null
+    if (rivales.length >= maxRivales(formato) || (destino !== null && (destino < 0 || !cabeEn(equipos[destino])))) {
+      sinCupo.push(nuevo)
+      continue
+    }
+    rivales = [...rivales, nuevo]
+    if (destino !== null) equipos = equipos.map((e, i) => (i === destino ? { ...e, miembros: [...e.miembros, nuevo.id] } : e))
+  }
+  return { rivales, equipos, sinCupo }
+}
+
+/**
  * Todo lo que el usuario elige en el asistente de nueva ronda, y las reglas que
  * acoplan una elección con otra.
  *
@@ -234,32 +264,25 @@ export function useFormularioDeRonda() {
     acomodarAlFormato(nuevo, rivales, formato)
   }
 
+  const sumar = (nuevos: RivalDelCreador[], equipoIdx?: number): RivalDelCreador[] => {
+    const quedan = sumarRivales({ formato, rivales, equipos }, nuevos, equipoIdx)
+    setRivales(quedan.rivales)
+    setEquipos(quedan.equipos)
+    return quedan.sinCupo
+  }
+
+  /** Suma un jugador (`sumarRivales`); sin datos, abre una tarjeta en blanco. */
+  const agregarRival = (base: DatosDeRival = {}, equipoIdx?: number) => { sumar([rivalVacio(base)], equipoIdx) }
+
   /**
-   * Suma un jugador. Si ya hay una tarjeta en blanco (la que se abre sola al
-   * elegir un formato que necesita gente), un jugador reciente la ocupa en vez
-   * de dejarla vacía arriba y agregar otra abajo. En un formato por equipos el
-   * nuevo entra al equipo pedido o, si no se pide ninguno, al primero con cupo.
+   * Suma a varios en una sola actualización: llamar `agregarRival` en fila dejaría solo al último (cada llamada parte de
+   * los mismos `rivales`). Los que vienen sin nombre se ignoran. Devuelve los que no caben en el formato, para avisarlo.
    */
-  const agregarRival = (base: DatosDeRival = {}, equipoIdx?: number) => {
-    const enBlanco = base.nombre ? rivales.findIndex(esRivalEnBlanco) : -1
-    if (enBlanco >= 0) {
-      const nuevo = rivalVacio(base)
-      setRivales(prev => prev.map((r, i) => (i === enBlanco ? { ...nuevo, id: r.id } : r)))
-      return
-    }
-    if (rivales.length >= maxRivales(formato)) return
-
-    let destino = -1
-    if (esFormatoDeEquipo) {
-      destino = equipoIdx ?? equipos.findIndex(e => puedeSumarCompanero(formato, e.miembros.length, totalJugadores))
-      if (destino < 0 || !puedeSumarCompanero(formato, equipos[destino]?.miembros.length ?? 0, totalJugadores)) return
-    }
-
-    const nuevo = rivalVacio(base)
-    setRivales(prev => [...prev, nuevo])
-    if (destino >= 0) {
-      setEquipos(prev => prev.map((e, i) => (i === destino ? { ...e, miembros: [...e.miembros, nuevo.id] } : e)))
-    }
+  const agregarRivales = <B extends DatosDeRival>(bases: readonly B[]): B[] => {
+    const conNombre = bases.filter(b => b.nombre?.trim())
+    const nuevos = conNombre.map(rivalVacio)
+    const sinCupo = new Set(sumar(nuevos))
+    return conNombre.filter((_, i) => sinCupo.has(nuevos[i]))
   }
 
   const actualizarRival = <K extends keyof RivalDelCreador>(
@@ -462,7 +485,7 @@ export function useFormularioDeRonda() {
     formato, elegirFormato, esFormatoDeEquipo,
     modo, setModo, netoBloqueado,
     llevaElScoreDelGrupo, preguntaQuienAnota, anotaPorTodos, elegirQuienAnota, hayGente,
-    rivales, rivalesEnJuego, rivalesConNombre, filasSinNombre, agregarRival, actualizarRival, quitarRival,
+    rivales, rivalesEnJuego, rivalesConNombre, filasSinNombre, agregarRival, agregarRivales, actualizarRival, quitarRival,
     problemaDelFormulario,
     repetirRonda,
     equipos, agregarEquipoRival, quitarEquipo, renombrarEquipo, moverAlEquipo,

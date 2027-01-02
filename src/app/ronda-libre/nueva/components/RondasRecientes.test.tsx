@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { canchaDeLaRonda } from '@/golf/courses/club-oficial'
 import type { RondaReciente } from '@/lib/data/ronda-libre-nueva'
-import { RondasRecientes } from './RondasRecientes'
+import { RONDAS_PARA_REPETIR, RondasRecientes } from './RondasRecientes'
 
 function ronda(course_name: string, ficha: { nombre: string; fedegolf_club_id: number | null } | null = null): RondaReciente {
   return {
@@ -17,6 +17,13 @@ describe('RondasRecientes', () => {
     expect(screen.getByText('C.G. Los Leones')).toBeTruthy()
     expect(screen.getByText('Prince Of Wales C.C.')).toBeTruthy()
     expect(screen.queryByText('Los Leones')).toBeNull()
+  })
+
+  it('el creador lee 30 rondas para recordar gente; aquí se ofrecen solo las últimas 3', () => {
+    render(<RondasRecientes rondas={Array.from({ length: 30 }, (_, i) => ronda(`Cancha ${i}`))} onRepetir={vi.fn()} />)
+    expect(screen.getAllByRole('button')).toHaveLength(RONDAS_PARA_REPETIR)
+    expect(screen.getByText('Cancha 2')).toBeTruthy()
+    expect(screen.queryByText('Cancha 3')).toBeNull()
   })
 
   it('una cancha fuera del catálogo se muestra tal cual', () => {

@@ -12,14 +12,15 @@ import type { FormularioDeRonda } from './useFormularioDeRonda'
  */
 export function usePrecargaDeLaRonda({ creador, form, marcarCanchaPrecargada }: {
   creador: Pick<CreadorDeRonda, 'cargado' | 'rondasRecientes' | 'ultimaCancha'>
-  form: Pick<FormularioDeRonda, 'courseId' | 'precargarUltimaRonda' | 'elegirCancha'>
+  form: Pick<FormularioDeRonda, 'courseId' | 'cancha' | 'precargarUltimaRonda' | 'elegirCancha'>
   marcarCanchaPrecargada: () => void
 }): void {
   const precargada = useRef(false)
   useEffect(() => {
     if (!creador.cargado || precargada.current) return
     precargada.current = true
-    if (form.courseId) return
+    // Una cancha escrita a mano no tiene id: basta el nombre para saber que ya eligió.
+    if (form.courseId || form.cancha) return
     const precarga = queSePrecarga(creador.rondasRecientes[0] ?? null, creador.ultimaCancha)
     // Una ronda vieja puede venir sin nombre de cancha: ahí no queda cancha puesta, y la que elija después es suya.
     const nombrePrecargado = !precarga ? '' : 'ronda' in precarga ? precarga.ronda.course_name : precarga.cancha.nombre

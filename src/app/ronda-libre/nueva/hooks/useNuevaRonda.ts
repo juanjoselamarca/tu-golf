@@ -12,14 +12,14 @@ import { primerBloqueo, problemaDeNueves } from './bloqueo-de-nueva-ronda'
 import { destinoAlCrear } from './destino-al-crear'
 import { elegirFormatoDeLaRonda, elegirSkinsDeLaRonda, elegirTimbaDeLaRonda } from './elegir-el-juego'
 import { conHcpAMano, hcpManualDeLaRonda } from './hcp-a-mano'
-import { jugadoresRecordados } from './sugerencias-de-jugador'
+import { jugadoresFrecuentes, jugadoresRecordados } from './sugerencias-de-jugador'
 import { textoDelCta } from './texto-del-cta'
 import { configParaEnviar } from './timba-del-formulario'
 import { recordarUltimaCancha, useCreadorDeRonda } from './useCreadorDeRonda'
 import { jugadoresDeLaRonda, useCrearRonda } from './useCrearRonda'
 import { useEmbudoDeNuevaRonda } from './useEmbudoDeNuevaRonda'
-import { useEquiposDeClub } from './useEquiposDeClub'
-import { teeDelRival, useFormularioDeRonda } from './useFormularioDeRonda'
+import { useEquiposDeClub, type EquiposDeClubParaLaVista } from './useEquiposDeClub'
+import { teeDelRival, useFormularioDeRonda, type FormularioDeRonda } from './useFormularioDeRonda'
 import { useHandicapDeCancha } from './useHandicapDeCancha'
 import { useEstadoDelPermisoDeJuegosDeLaRonda } from './usePermisoDeJuego'
 import { usePrecargaDeLaRonda } from './usePrecargaDeLaRonda'
@@ -28,6 +28,18 @@ import { useSetupDeCancha } from './useSetupDeCancha'
 import { useSkinsDeLaRonda } from './useSkinsDeLaRonda'
 import { useTeesCoherentes } from './useTeesCoherentes'
 import { problemaDeLaTimbaEnJugadores, problemaParaCrearLaTimba, useTimbaDeLaRonda } from './useTimbaDeLaRonda'
+
+/**
+ * Lo que la vista NO puede tocar directo: cada una de estas acciones arrastra otra cosa (suelta un juego, cancela el
+ * Skins repetido, recuerda la cancha, fija los tees heredados…) y tiene su manejador en `useNuevaRonda`. Sin ellas en
+ * el tipo, una segunda vista que se los salte no compila.
+ */
+type AccionAcopladaDelFormulario =
+  | 'elegirFormato' | 'setModo' | 'elegirCancha' | 'limpiarCancha' | 'elegirHoyos' | 'setTees'
+  | 'agregarEquipoRival' | 'quitarEquipo' | 'moverAlEquipo' | 'repetirRonda' | 'precargarUltimaRonda'
+export type FormularioParaLaVista = Omit<FormularioDeRonda, AccionAcopladaDelFormulario>
+/** Timba y Skins se eligen y se sueltan con `elegirTimba`, `elegirSkins` y `elegirFormato`. */
+type JuegoParaLaVista<J> = Omit<J, 'elegir' | 'soltar'>
 
 /**
  * Todo el cableado de «Nueva ronda»: junta los hooks de la pantalla en su orden, la precarga, el aviso que frena, los
@@ -143,7 +155,7 @@ export function useNuevaRonda() {
       }
     : null
 
-  const { crear, creando, creada, problema } = useCrearRonda({
+  const { crear, creando, creada, problema, formatoQueViaja } = useCrearRonda({
     userId: creador.userId,
     courseId: form.courseId,
     cancha: form.cancha,
@@ -226,15 +238,28 @@ export function useNuevaRonda() {
   const hcpMostrado = (j: (typeof jugadores)[number]) => j.hcpManual ?? (j.tees ? handicap.hcpVisibleDe(j.indice, j.tees) : null)
   const ladoDelMatch = (j: (typeof jugadores)[number]) => ({ nombre: j.nombre, golpes: handicap.golpesDe(j.indice, j.tees), hcp: hcpMostrado(j) })
 
+  const teeDeHoy = (t: string) => teeIgualODelMismoColor(tees.map(x => x.nombre), t)
+  const formDeLaVista: FormularioParaLaVista = form
+  const clubDeLaVista: EquiposDeClubParaLaVista = club
+  const timbaDeLaVista: JuegoParaLaVista<typeof timba> = timba
+  const skinsDeLaVista: JuegoParaLaVista<typeof skins> = skins
+
   return {
-    creador, form, setup, club, timba, skins, repetir, handicap,
+    creador, form: formDeLaVista, setup, club: clubDeLaVista, timba: timbaDeLaVista, skins: skinsDeLaVista, repetir, handicap,
     forma, tees,
+    /** Los que van a la ronda, en orden (el creador primero), con el HCP a mano ya aplicado: los mismos que se validan y viajan. */
+    jugadores,
+    /** El formato con que se valida y se crea: con Timba o Skins no es `form.formato` (ese es el individual de base). */
+    formatoQueViaja,
     /** «Solo equipos» existe en este formato. */
     conClub: admiteEquiposDeClub(form.formato),
     juego: timba.timba ? 'timba' as const : skins.skins ? 'skins' as const : null,
     jugadoresDeLaTimba,
     /** Los de rondas anteriores, para las sugerencias al escribir, con el tee que esta cancha ofrece. */
-    recordados: jugadoresRecordados(creador.rondasRecientes, t => teeIgualODelMismoColor(tees.map(x => x.nombre), t)),
+    recordados: jugadoresRecordados(creador.rondasRecientes, teeDeHoy),
+    frecuentes: jugadoresFrecuentes(creador.rondasRecientes, teeDeHoy),
+    /** `null` = todavía no se sabe, o la lectura falló: quien decida con esto no lo trata como «nunca creó una». */
+    yaCreoUnaRonda: creador.yaCreoUnaRonda,
     diferenciaDelMatch: esMatchNeto ? { jugadorA: ladoDelMatch(jugadores[0]), jugadorB: ladoDelMatch(jugadores[1]) } : null,
 
     elegirCancha, elegirHoyos, cambiarTeeDelCreador,
