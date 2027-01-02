@@ -77,6 +77,8 @@ export function useSetupDeCancha({ courseId, nuevesRepetidos = null, hoyos = 18 
   const [canchaVista, setCanchaVista] = useState(courseId)
   if (courseId !== canchaVista) {
     setCanchaVista(courseId)
+    // También lo cargado: al volver a una cancha se lee de nuevo, y lo de antes no puede pasar por listo mientras tanto.
+    setCargado(null)
     setReintentada(false)
   }
   /** La cancha que se está leyendo, entre todos sus intentos: el primero que llega la deja `listo` y los demás sobran. */

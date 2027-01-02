@@ -263,6 +263,21 @@ describe('useSetupDeCancha — el plazo: «cargando» siempre termina', () => {
     expect(result.current).toMatchObject({ cargando: true, reintentando: false })
   })
 
+  it('volver a una cancha ya cargada la relee entera: nada se da por listo ni los nueves cambian después', async () => {
+    const pedidas = lecturas()
+    const { result, rerender } = montar('A')
+    await pedidas[0].llega(setupCon(['azul'], ['Norte', 'Sur', 'Este']))
+    act(() => result.current.setRecorridosElegidos(['Este', 'Sur']))
+    expect(result.current).toMatchObject({ cargando: false, recorridosElegidos: ['Este', 'Sur'] })
+
+    rerender({ id: 'B' })
+    rerender({ id: 'A' })
+    expect(pedidas).toHaveLength(3)
+    expect(result.current).toMatchObject({ cargando: true, error: false, tees: [], recorridosElegidos: [] })
+    await pedidas[2].llega(setupCon(['azul'], ['Norte', 'Sur', 'Este']))
+    expect(result.current).toMatchObject({ cargando: false, recorridosElegidos: ['Norte', 'Sur'] })
+  })
+
   it('tampoco si se cambió de cancha con el reintento todavía en curso', async () => {
     const pedidas = lecturas()
     const { result, rerender } = montar()
