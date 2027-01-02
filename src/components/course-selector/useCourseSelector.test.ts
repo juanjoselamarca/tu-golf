@@ -62,6 +62,17 @@ describe('useCourseSelector — atajo de club del paso «Cancha»', () => {
   })
 })
 
+describe('useCourseSelector — la ficha que entrega', () => {
+  it('sin elegir género, siempre la de varones: «Vuelve a elegir la cancha» saca a un varón de la carta de damas (El Alba)', async () => {
+    buscar.mockResolvedValueOnce([fila('alba-d', 'C.G. El Alba - El Alba (DAMAS)'), fila('alba-v', 'C.G. El Alba - El Alba (VARONES)')])
+    const { result, onSelect } = await conRocas()
+    act(() => result.current.onSearchInput('alba'))
+    await waitFor(() => expect(result.current.searchClubGroups).toHaveLength(1))
+    act(() => result.current.handleClubClick(result.current.searchClubGroups[0]))
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 'alba-v' }))
+  })
+})
+
 describe('useCourseSelector — buscar', () => {
   it('mientras la búsqueda no responde no dice que no hay canchas', async () => {
     buscar.mockResolvedValueOnce([])
