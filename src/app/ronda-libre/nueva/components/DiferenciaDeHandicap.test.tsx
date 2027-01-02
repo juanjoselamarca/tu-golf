@@ -65,6 +65,7 @@ describe('DiferenciaDeHandicap', () => {
         jugadorB={{ nombre: 'Pedro', golpes: 15, hcp: 15 }}
       />,
     )
+    expect(screen.getByText('Diferencia de hándicap')).toBeTruthy()
     expect(screen.getByText(/Mismo handicap/)).toBeTruthy()
   })
 })

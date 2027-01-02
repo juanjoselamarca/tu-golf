@@ -46,7 +46,7 @@ export function DiferenciaDeHandicap({ jugadorA, jugadorB, hoyos }: Props) {
       borderRadius: '12px',
     }}>
       <div style={{ fontSize: FONT_SIZE.caption, fontWeight: 600, color: colores.oroTexto, marginBottom: '8px' }}>
-        Diferencia de handicap
+        Diferencia de hándicap
       </div>
       {!listo ? (
         <div style={{ fontSize: FONT_SIZE.caption, color: colores.texto2 }}>
