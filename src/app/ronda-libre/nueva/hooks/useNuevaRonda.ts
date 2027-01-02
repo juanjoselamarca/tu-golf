@@ -216,7 +216,7 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
     tees: sinLaCancha,
     formulario: problemaDelFormulario,
     netoSinTee: form.modo === 'neto' && !club.soloEquipos
-      ? problemaDelNetoSinTee(tees, jugadores.map(j => ({ ...j, conHandicap: juegaConHcp(formatoQueViaja, j.indicePropio != null || j.hcpManual != null) })))
+      ? problemaDelNetoSinTee(tees, jugadores.map(j => ({ ...j, conHandicap: juegaConHcp(formatoQueViaja, { indice: j.indicePropio, hcpAMano: j.hcpManual }) })))
       : null,
     hcpAMano: hcpAMano.problema,
     timba: problemaTimbaJugadores,

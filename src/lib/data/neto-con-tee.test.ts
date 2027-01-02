@@ -19,4 +19,7 @@ describe('verificarNetoConTee: el servidor frena a los mismos que la pantalla', 
     expect(await conVaron('match_play', {})).toMatchObject({ titulo: 'Carta de damas' })
     expect(await conVaron('skins', {})).toMatchObject({ titulo: 'Carta de damas' })
   })
+  it('con HCP a mano y sin índice también frena: juega con ese HCP', async () => {
+    expect(await conVaron('stroke_play', { hcp_a_mano: 14 })).toMatchObject({ titulo: 'Carta de damas' })
+  })
 })

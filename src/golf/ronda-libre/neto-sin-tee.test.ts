@@ -33,8 +33,10 @@ describe('neto en una cancha sin tee para el jugador', () => {
 })
 
 describe('juegaConHcp', () => {
-  it('con índice, siempre; sin él, solo donde el juego lo exige de cada uno (match, equipos, Skins, Timba)', () => {
-    expect(['stroke_play', 'stableford', 'match_play', 'scramble', 'skins'].map(f => [juegaConHcp(f as FormatoJuego, true), juegaConHcp(f as FormatoJuego, false)]))
-      .toEqual([[true, false], [true, false], [true, true], [true, true], [true, true]])
+  it('con índice o HCP a mano, siempre; sin ellos, solo donde el juego lo exige de cada uno (match, equipos, Skins, Timba)', () => {
+    const casos = [{ indice: 10, hcpAMano: null }, { indice: null, hcpAMano: 0 }, { indice: null, hcpAMano: undefined }]
+    const con = (f: string) => casos.map(c => juegaConHcp(f as FormatoJuego, c))
+    for (const f of ['stroke_play', 'stableford']) expect(con(f), f).toEqual([true, true, false])
+    for (const f of ['match_play', 'scramble', 'skins', 'personalizado']) expect(con(f), f).toEqual([true, true, true])
   })
 })

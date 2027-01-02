@@ -19,11 +19,11 @@ export function sinHcpPorTee(tees: readonly { nombre: string }[], jugador: { gen
 }
 
 /**
- * ¿Este jugador necesita hándicap de cancha en una ronda neta? Con índice, sí. Sin él juega solo en gross, salvo donde el juego
+ * ¿Este jugador necesita hándicap de cancha en una ronda neta? Con índice o HCP a mano, sí. Sin ellos juega solo en gross, salvo donde el juego
  * lo exige de cada uno (`admiteJugadorSinIndice`): ahí el tee que falta se dice antes que el índice, que no lo arregla.
  */
-export function juegaConHcp(formato: FormatoJuego, conIndice: boolean): boolean {
-  return conIndice || !admiteJugadorSinIndice(formato)
+export function juegaConHcp(formato: FormatoJuego, { indice, hcpAMano }: { indice: number | null; hcpAMano: number | null | undefined }): boolean {
+  return indice != null || hcpAMano != null || !admiteJugadorSinIndice(formato)
 }
 
 /** «Solo equipos» no pasa por acá: juega con el HCP del club. */

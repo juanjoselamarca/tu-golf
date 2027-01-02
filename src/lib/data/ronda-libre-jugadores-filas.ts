@@ -201,7 +201,7 @@ export async function verificarNetoConTee(
     const cuentas = jugadores.map((j, i) => cuentaDe(ctx, j, i))
     const generos = await generosDePerfiles(cuentas.filter((c): c is string => c != null))
     return problemaDelNetoSinTee(tees, jugadores.map((j, i) => ({
-      nombre: j.nombre, tees: j.tees || ctx.teesDeLaRonda, conHandicap: juegaConHcp(ctx.formato, j.handicap != null), genero: generos.get(cuentas[i] ?? '') ?? null,
+      nombre: j.nombre, tees: j.tees || ctx.teesDeLaRonda, conHandicap: juegaConHcp(ctx.formato, { indice: j.handicap, hcpAMano: j.hcp_a_mano }), genero: generos.get(cuentas[i] ?? '') ?? null,
     })), ctx.yaCreada)
   } catch (err) {
     void captureError(err, { context: ctx.context, userId: ctx.creadorId, level: 'warning' })
