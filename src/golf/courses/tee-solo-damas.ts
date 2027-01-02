@@ -11,8 +11,9 @@
 //
 // La regla, para un jugador concreto (el rojo de una ficha sin rojo propio se busca en la carta DAMAS hermana):
 //   - ELEGIDO a mano («Rojo · Damas»: el organizador en el panel de un torneo, el creador de una ronda libre en la
-//     tarjeta del jugador) se respeta para CUALQUIERA, varón incluido, y se mide con la carta y el rating de DAMAS.
-//     Quien elige ve la etiqueta «· Damas»: sabe lo que asigna.
+//     tarjeta del jugador de la pantalla clásica) hoy se respeta para CUALQUIERA, varón incluido, y se mide con la carta
+//     y el rating de DAMAS. La ficha de «Nueva ronda» en dos pasos (`TeeDeLaFicha`) ya no se lo ofrece a un varón con
+//     género conocido, que es lo que pide la regla; la clásica queda pendiente (centinela en `interruptores.test.ts`).
 //   - HEREDADO o implícito NUNCA llega a un varón (`teeHeredadoPara`, la misma regla en los dos lados): el tee del
 //     torneo o el default de la categoría (`resolve-player-tee`: sin tee, y el gate de inicio lo pide), el tee de la
 //     ronda libre para un jugador sin tee propio (el servidor responde 400 pidiendo su tee y su tarjeta en el

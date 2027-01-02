@@ -43,6 +43,9 @@ describe('pantallaHabilitada — «todos» espera a que la pantalla esté comple
   // un token vencido. Y los de la revisión de la etapa 4: (a) `loginUrl` pierde `?pantalla=dos-pasos`; (b) la
   // medianoche: «Hoy» se fija al abrir (`hoy = new Date()` en `BaldosasFechaYSalida`); (c) la tarjeta de la cancha muestra el nombre oficial del club también en
   // clubes con varios recorridos y en «Recientes» (hoy `CourseSelector` entrega solo el recorrido, o «Los Leones» recortado).
+  // De la revisión de la etapa 5, el Rojo solo de damas: (a) la clásica no filtra el Rojo elegido a mano para un varón (la
+  // de dos pasos sí); (b) con género desconocido se ofrece «Rojo · Damas», y un recordado sin género hereda el Rojo de la
+  // ronda: falta la decisión de producto.
   it('la pantalla de dos pasos todavía no está completa', () => {
     expect(DOS_PASOS_COMPLETA).toBe(false)
   })
