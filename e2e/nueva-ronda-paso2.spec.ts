@@ -131,6 +131,36 @@ test('Stroke Play Neto con 3: la crea, con el mismo cuerpo que la clásica', asy
   expect(rondas[0].ronda_libre_jugadores).toHaveLength(3)
 })
 
+test('la última ronda fue en la carta de damas y juega un varón: se crea con la ficha de varones, igual en las dos pantallas', async ({ page }) => {
+  const DAMAS = '348ce623-f548-4605-b050-5f8d1e02981b'
+  const deDamas = await createRondaFixture({ creadorUserId: userId, invitados: [] })
+  try {
+    const { error } = await adminDePruebas().from('rondas_libres').update({ estado: 'finalizada', course_id: DAMAS, tees: 'rojo' }).eq('id', deDamas.id)
+    expect(error).toBeNull()
+    // El género del usuario de pruebas, solo para esta página: su perfil es de todas las corridas.
+    await page.route(/\/rest\/v1\/profiles/, async r => {
+      const respuesta = await r.fetch()
+      const perfil = await respuesta.json().catch(() => null)
+      const conGenero = (p: object) => ({ ...p, genero: 'M' })
+      await r.fulfill({ response: respuesta, json: Array.isArray(perfil) ? perfil.map(conGenero) : perfil && conGenero(perfil) })
+    })
+    await abrir(page, 'clasica', 'Stroke Play')
+    await boton(page, /^Agregar el índice de/).first().click()
+    await llenar(page, { indice: '12.4' })
+    const clasica = await crear(page, false)
+    expect(clasica).toMatchObject({ course_id: deDamas.course_id, modo_juego: 'neto', jugadores: [{ handicap: 12.4, tees: 'blanco' }] })
+    expect(clasica.course_name).not.toContain('DAMAS')
+
+    await abrir(page, 'dos-pasos', 'Stroke Play')
+    await lista(page).first().click()
+    await llenar(page, { indice: '12.4' })
+    await expect(lista(page).first()).toContainText('Blanco')
+    expect(await crear(page, true)).toEqual(clasica)
+  } finally {
+    await cleanupRondaFixture(deDamas.id)
+  }
+})
+
 test('Match Play con 2: la crea, con el mismo cuerpo que la clásica', async ({ page }) => {
   await abrir(page, 'clasica', 'Match Play')
   await boton(page, /^Agregar el índice de/).first().click()
