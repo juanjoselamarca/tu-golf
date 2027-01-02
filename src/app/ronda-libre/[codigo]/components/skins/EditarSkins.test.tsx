@@ -268,6 +268,22 @@ describe('el Rojo es solo de damas', () => {
     expect(await teesDe('Beto Soto')).toEqual(['azul', 'blanco'])
   })
 
+  it('al varón que heredaba el Rojo de la ronda y le queda un solo tee, se le deja elegirlo: sin eso no se podía guardar', async () => {
+    base.tees = [base.AZUL_Y_BLANCO[1], ROJO]
+    montar({ jugadores: CON_CUENTAS.map(j => (j.id === 'j2' ? { ...j, tees: null as unknown as string } : { ...j, tees: 'rojo' })), orden: ORDEN3, teeGlobal: 'rojo' })
+    abrir()
+    await waitFor(async () => expect(await teesDe('Beto Soto')).toEqual(['', 'blanco']))
+    const selector = screen.getByLabelText('Tee de Beto Soto')
+    expect(within(selector).getByText('Elige tee')).toBeTruthy()
+    responder(200, { ok: true })
+    fireEvent.change(selector, { target: { value: 'blanco' } })
+    expect(screen.getByText('Tee Blanco')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /^Guardar/ }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    const { jugadores } = JSON.parse(fetchMock.mock.calls[0][1].body) as { jugadores: { nombre: string; tees: string | null }[] }
+    expect(jugadores.find(j => j.nombre === 'Beto Soto')?.tees).toBe('blanco')
+  })
+
   it('si no se pudo leer el género, se ofrecen todos: editar no se bloquea', async () => {
     base.generos = async () => { throw new Error('sin señal') }
     montar({ jugadores: CON_CUENTAS, orden: ORDEN3 })

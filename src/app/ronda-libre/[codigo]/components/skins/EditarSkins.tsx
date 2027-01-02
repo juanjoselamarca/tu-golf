@@ -12,7 +12,7 @@ import { formatPesos } from '@/lib/format'
 import { nombreOJugadorN } from '@/lib/nombre-de-jugador'
 import type { CourseTee } from '@/lib/data/ronda-libre-nueva'
 import { input, inputNumerico, inputQueBloquea } from '../../../nueva/components/estilos'
-import { SelectorDeTeeDelJugador } from '../../../nueva/components/SelectorDeTeeDelJugador'
+import { hayTeeQueElegir, SelectorDeTeeDelJugador } from '../../../nueva/components/SelectorDeTeeDelJugador'
 import { TarjetaDeRival } from '../../../nueva/components/TarjetaDeRival'
 import {
   MENSAJE_EDITAR_INDICE, MENSAJE_EDITAR_TOPE, sePuedeQuitar, useEditarSkins, type EditorDelSkins, type FilaDelEditor, type JugadorDelSkinsAEditar,
@@ -246,7 +246,7 @@ function FilaExistente({ fila, editor, tees, teeGlobal }: {
           aria-describedby={campo.invalido || campo.dosDecimales ? `${idIndice}-error` : undefined}
           style={{ ...input, ...inputNumerico, ...(campo.bloquea ? inputQueBloquea : null) }}
         />
-        {suyos.length > 1 ? (
+        {hayTeeQueElegir(suyos, tee) ? (
           <SelectorDeTeeDelJugador
             tees={suyos}
             valor={tee}
