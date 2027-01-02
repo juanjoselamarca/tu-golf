@@ -122,9 +122,9 @@ function hcpVisibleEnRonda(p: DBPlayer, eng: RoundEngine): number | null {
           escala: hcp.escala,
         },
         hcp.courseTees,
-        // Solo los hoyos que la cancha tiene: los que `hoyosDeLaVuelta` completó a par 4 no son catálogo, y sin catálogo
-        // manda el par de la ficha, igual que en la lista de inscritos.
-        eng.ctx.courseHoles.filter((h) => h.origen !== null),
+        // Si TODOS los hoyos son relleno a par 4 (`hoyosDeLaVuelta`), la cancha no tiene catálogo y manda el par de la
+        // ficha, igual que en la lista de inscritos. Con catálogo van todos: quitar solo el relleno cambiaría el par.
+        eng.ctx.courseHoles.some((h) => h.origen !== null) ? eng.ctx.courseHoles : [],
       )
     : null
   // Sin WHS, o sin cancha con qué medir: lo inscrito, entero. `+ 0` evita el «-0» de un plus cercano a cero.

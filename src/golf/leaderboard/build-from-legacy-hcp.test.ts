@@ -225,6 +225,17 @@ describe('buildLeaderboardFromLegacy — el HCP a la vista es el de cancha, ente
     expect(players[0].hcpDisplay).toBe(enLaLista(12, 'tee-azul', hcp, []))
   })
 
+  it('catálogo con hoyos repetidos (27 numerados 1-9 tres veces) o incompleto: el mismo HCP que la lista', () => {
+    // Par 35 cada nueve: repetirlo daría 70; con el relleno son 35 + 36 = 71.
+    const nueve: CourseHole[] = Array.from({ length: 9 }, (_, i) => ({ numero: i + 1, par: i === 0 ? 3 : 4, stroke_index: i + 1 }))
+    const hcp = hcpCtx()
+    for (const catalogo of [[...nueve, ...nueve, ...nueve], LB_HOLES.slice(0, 15)]) {
+      const ctx = { ...ctxDe(18, hcp), courseHoles: hoyosDeLaVuelta(catalogo, 18) }
+      const { players } = buildLeaderboardFromLegacy([jugador('a', 12, 18, { teeId: 'tee-azul' })], ctx, 1)
+      expect(players[0].hcpDisplay).toBe(enLaLista(12, 'tee-azul', hcp, catalogo))
+    }
+  })
+
   it('copa de 9 hoyos: el HCP es el del nueve que se juega, Front o Back, igual que la lista', () => {
     const vistos = [1, 10].map((hoyo_inicio) => {
       // Back 9 más largo que el Front, para que confundirlos cambie el número.
