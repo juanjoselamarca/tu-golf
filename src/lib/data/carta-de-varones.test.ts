@@ -16,7 +16,7 @@ const ficha = (id: string) => semilla.tablas.courses.find(c => c.id === id)!
 const SOLO_ROJO = semilla.tablas.courses.filter(c => c.activa && !c.canonical_course_id && teesDe(c.id).length > 0 && teesDe(c.id).every(t => esTeeRojo(t.nombre)))
 
 describe('leerCartaDeVarones', () => {
-  it('las cartas que solo publican el Rojo llevan a la de varones de la misma cancha; con otro par, no', async () => {
+  it('las cartas que solo publican el Rojo llevan a la de varones de la misma cancha; con otro par o sin hoyos que comparar, no', async () => {
     expect(SOLO_ROJO.length).toBeGreaterThan(50)
     const sinResolver: string[] = []
     for (const c of SOLO_ROJO) {
@@ -32,7 +32,10 @@ describe('leerCartaDeVarones', () => {
       }
       expect(await cargarCourseData(id, 'blanco', 18, par), c.nombre as string).toMatchObject({ slope: teesDe(id).find(t => t.nombre === 'blanco')!.slope })
     }
-    expect(sinResolver.sort()).toEqual(['C.G. El Alba - El Alba (DAMAS)', 'C.G. Papudo - Papudo (DAMAS)'])
+    expect(sinResolver.sort()).toEqual([
+      // Sin hoyos en ninguna de las dos fichas: Barquito Chanaral e Iquique. Con otro par: El Alba y Papudo.
+      'C.G. Barquito Chanaral - Barquito Chanaral (DAMAS)', 'C.G. El Alba - El Alba (DAMAS)', 'C.G. Papudo - Papudo (DAMAS)', 'Iquique C.C. - Iquique (DAMAS)',
+    ])
   })
   it('una carta con tees de varones no consulta la base; si una lectura falla, lanza', async () => {
     const leones = SOLO_ROJO.find(c => c.id === '348ce623-f548-4605-b050-5f8d1e02981b')!

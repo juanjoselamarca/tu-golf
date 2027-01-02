@@ -21,6 +21,15 @@ describe('laCartaDeVaronesSirve', () => {
     expect(laCartaDeVaronesSirve({ ...DAMAS, hoyos: hoyos([3, 5]) }, VARONES)).toBe(false)
     expect(laCartaDeVaronesSirve({ ...DAMAS, hoyos: hoyos([4]) }, VARONES)).toBe(false)
   })
+  it('no, si no hay con qué comparar: fichas sin hoyos, sin par total o con un hoyo sin par, aunque estén iguales', () => {
+    const iguales = (c: Partial<CartaParaComparar>) => laCartaDeVaronesSirve({ ...DAMAS, ...c }, { ...VARONES, ...c })
+    expect(iguales({ hoyos: [] })).toBe(false)
+    expect(iguales({ parTotal: null })).toBe(false)
+    expect(iguales({ hoyos: [{ numero: 1, par: 4 }, { numero: 2, par: null }] })).toBe(false)
+    // Una sola de las dos sin hoyos, o con menos.
+    expect(laCartaDeVaronesSirve(DAMAS, { ...VARONES, hoyos: [] })).toBe(false)
+    expect(laCartaDeVaronesSirve(DAMAS, { ...VARONES, hoyos: hoyos([4]) })).toBe(false)
+  })
   it('no, si la hermana no tiene un tee de varones con rating y slope, o trae otro Rojo para la dama', () => {
     expect(laCartaDeVaronesSirve(DAMAS, { ...VARONES, tees: [{ nombre: 'blanco', genero: 'M', rating: null, slope: 128 }] })).toBe(false)
     expect(laCartaDeVaronesSirve(DAMAS, { ...VARONES, tees: [{ nombre: 'rojo', genero: 'M', rating: 69, slope: 120 }] })).toBe(false)
