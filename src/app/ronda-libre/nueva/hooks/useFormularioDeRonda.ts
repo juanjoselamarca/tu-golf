@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react'
 import { FORMAT_META, type FormatoJuego, type ModoJuego } from '@/golf/core/rules'
 import { isTeamFormat } from '@/golf/formats'
+import { teeHeredadoPara } from '@/golf/courses/tee-solo-damas'
 import { teeAlCrear } from '@/golf/ronda-libre/tee-del-jugador'
 import {
   exigeLlevarElScoreDelGrupo,
@@ -457,7 +458,11 @@ export function useFormularioDeRonda() {
     // jugadores que devuelve la base no está garantizado.
     const traidos = r.jugadores
       .filter(j => !j.esCreador)
-      .map(j => rivalVacio({ nombre: j.nombre, handicap: j.handicap, tees: j.tees, profileId: j.perfilId }))
+      // Con su género: sin él, un varón heredaba el Rojo de la ronda. El Rojo que trae de la ronda vieja tampoco vale
+      // (repetir no es elegirlo): queda sin tee propio, como el creador (`fetchRondasRecientes`).
+      .map(j => rivalVacio({
+        nombre: j.nombre, handicap: j.handicap, tees: teeHeredadoPara(j.tees, j.genero), profileId: j.perfilId, genero: j.genero ?? null,
+      }))
     setAnotaPorTodos(true)
     acomodarAlFormato(formatoRepetido, traidos, formato)
   }

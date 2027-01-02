@@ -11,7 +11,7 @@ vi.mock('@/hooks/useAccesoNeto', () => ({
   useAccesoNeto: () => ({ loading: acceso.loading, puedeUsar: () => acceso.pro }),
 }))
 
-import { ID_DEL_CREADOR, useFormularioDeRonda } from './useFormularioDeRonda'
+import { ID_DEL_CREADOR, teeDelRival, useFormularioDeRonda } from './useFormularioDeRonda'
 
 const rondaVieja = (over: Partial<RondaReciente> = {}): RondaReciente => ({
   course_name: 'Club de Golf Los Leones', cancha: { club: 'C.G. Los Leones', recorrido: null }, course_id: null, tees: 'blanco', holes: 18, hoyo_inicio: 1, recorridos: [],
@@ -318,6 +318,19 @@ describe('useFormularioDeRonda — formatos por equipo (R4794T, 07-nov-2026)', (
       { nombre: 'Equipo 1', miembros: [ID_DEL_CREADOR, nico] },
       { nombre: 'Equipo 2', miembros: [pedro, max] },
     ])
+  })
+
+  it('repetir trae el género: un varón no hereda ni conserva el Rojo, una dama sí', () => {
+    const { result } = renderHook(() => useFormularioDeRonda())
+    const jugador = (nombre: string, genero: string | null, tees: string | null) =>
+      ({ nombre, handicap: 10, tees, esCreador: false, perfilId: nombre, genero })
+    act(() => result.current.repetirRonda(rondaVieja({
+      formato_juego: 'stroke_play', tees: 'rojo',
+      jugadores: [jugador('Ana', 'F', 'rojo'), jugador('Nico', 'M', 'rojo'), jugador('Pedro', 'M', null)],
+    })))
+    expect(result.current.rivales.map(r => [r.tees, r.genero])).toEqual([['rojo', 'F'], [null, 'M'], [null, 'M']])
+    expect(result.current.rivales.map(r => teeDelRival(r, result.current.tees))).toEqual(['rojo', null, null])
+    expect(result.current.problemaDelFormulario?.titulo).toBe('Falta un tee')
   })
 
   it('una tarjeta sin nombre dentro de un equipo pide el nombre, no "asignar a un equipo"', () => {
