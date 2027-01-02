@@ -8,9 +8,9 @@ import type { SearchResult } from '../../hooks/usePlayerSearch'
 
 const red = vi.hoisted(() => ({
   creador: {} as CreadorDeRonda, tees: [] as CourseTee[], error: false, reintentar: vi.fn(), teesPedidos: [] as string[],
-  cuentas: [] as SearchResult[], fetch: vi.fn(),
+  cuentas: [] as SearchResult[], fetch: vi.fn(), replace: vi.fn(),
 }))
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: red.replace }) }))
 vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
@@ -105,6 +105,7 @@ const cuerpo = () => JSON.parse(red.fetch.mock.calls.find(([u]) => String(u).inc
 beforeEach(() => {
   Object.assign(red, { creador: creador(), tees: [tee('Azul'), tee('Blanco'), tee('Rojo')], error: false, cuentas: [], teesPedidos: [] })
   red.reintentar.mockReset()
+  red.replace.mockReset()
   red.fetch.mockReset().mockResolvedValue({ ok: true, status: 200, json: async () => ({ codigo: 'ABC123' }) })
   vi.stubGlobal('fetch', red.fetch)
   vi.stubGlobal('scrollTo', vi.fn())
@@ -486,6 +487,37 @@ describe('Match Play', () => {
     expect(screen.getByRole('note').textContent).toContain('Falta el índice de Pía.')
     fireEvent.click(cta())
     expect(red.fetch).not.toHaveBeenCalled()
+  })
+})
+
+describe('al crear', () => {
+  const entrada = () => window.location.pathname + window.location.search
+
+  it('el anotador reemplaza a la única entrada de la pantalla: «atrás» desde él no cae en un formulario listo para otra ronda', async () => {
+    const entradas: string[] = []
+    red.replace.mockImplementation(() => entradas.push(entrada()))
+    red.fetch.mockResolvedValue({ ok: true, status: 200, json: async () => ({ ok: true, codigo: 'ABC123' }) })
+    await alPaso2()
+    expect(entrada()).toBe('/ronda-libre/nueva?vista=paso2')
+    act(() => { cta().click(); cta().click() })
+    await waitFor(() => expect(red.replace).toHaveBeenCalledWith('/ronda-libre/ABC123/score'))
+    expect(entradas).toEqual(['/ronda-libre/nueva'])
+    expect(red.fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('si falla se queda en el paso 2, con su «atrás» intacto, y se puede reintentar', async () => {
+    red.fetch.mockRejectedValueOnce(new Error('sin señal'))
+    await alPaso2()
+    fireEvent.click(cta())
+    await waitFor(() => expect(cta().textContent).toBe('Ir al hoyo 1'))
+    expect(red.fetch).toHaveBeenCalledTimes(1)
+    expect([entrada(), red.replace.mock.calls.length]).toEqual(['/ronda-libre/nueva?vista=paso2', 0])
+    act(() => window.history.back())
+    await enVista('paso1')
+    tocar('Elegir jugadores')
+    await enVista('paso2')
+    fireEvent.click(cta())
+    await waitFor(() => expect(red.fetch).toHaveBeenCalledTimes(2))
   })
 })
 

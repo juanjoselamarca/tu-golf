@@ -160,6 +160,20 @@ test('Match Play con 2: la crea, con el mismo cuerpo que la clásica', async ({ 
   expect(ronda.ronda_libre_jugadores).toHaveLength(2)
 })
 
+test('«atrás» desde el anotador sale de «Nueva ronda», como en la clásica: no queda un formulario listo para crear otra', async ({ page }) => {
+  await page.goto('/dashboard')
+  await abrir(page, 'dos-pasos', 'Stroke Play', 'Gross')
+  const antes = (await enLaBase()).length
+  await crear(page, true)
+  await page.goBack()
+  await page.waitForURL(/\/dashboard/)
+  await expect(page.locator('[data-vista]')).toHaveCount(0)
+  // Y no se vuelve solo: lo que quedaba del «atrás» pedido por la pantalla no llega tarde.
+  await page.waitForTimeout(1_800)
+  expect(new URL(page.url()).pathname).toBe('/dashboard')
+  expect(await enLaBase()).toHaveLength(antes + 1)
+})
+
 test('una cuenta sin índice se avisa y se le puede poner; a un varón no se le ofrece el Rojo', async ({ page }) => {
   await page.route('**/api/profiles/search*', r => r.fulfill({
     json: { results: [{ id: '00000000-0000-4000-8000-000000000001', name: 'Cristián Cuenta', indice: null, genero: 'M' }] },

@@ -27,6 +27,7 @@ import { useRepetirRonda } from './useRepetirRonda'
 import { useSetupDeCancha } from './useSetupDeCancha'
 import { useSkinsDeLaRonda } from './useSkinsDeLaRonda'
 import { useTeesCoherentes } from './useTeesCoherentes'
+import { irALaPrimeraEntrada } from './useVistaDeNuevaRonda'
 import { problemaDeLaTimbaEnJugadores, problemaParaCrearLaTimba, useTimbaDeLaRonda } from './useTimbaDeLaRonda'
 
 /**
@@ -211,8 +212,10 @@ export function useNuevaRonda() {
     // La cancha de la ronda creada es la que se recuerda: si no, una elegida a mano hace semanas le ganaría a la última
     // ronda al abrir (`queSePrecarga`).
     if (form.courseId) recordarUltimaCancha({ id: form.courseId, nombre: form.cancha })
-    // «Ir al hoyo N» lleva al hoyo; `replace`: «atrás» desde el scorer no vuelve a un formulario ya enviado.
-    if (destino) router.replace(destino)
+    // «Ir al hoyo N» lleva al hoyo; `replace`: «atrás» desde el scorer no vuelve a un formulario ya enviado. En la pantalla
+    // de dos pasos hay que volver antes a su primera entrada, también si queda en «Ronda creada».
+    const enLaPrimera = irALaPrimeraEntrada()
+    if (destino) void enLaPrimera.then(() => router.replace(destino))
     // «Ronda creada» abre desde arriba: sin esto heredaba el scroll de la pantalla y su título quedaba fuera de la vista.
     else window.scrollTo({ top: 0 })
     // Una sola vez, al crear: `creada` no vuelve a cambiar.

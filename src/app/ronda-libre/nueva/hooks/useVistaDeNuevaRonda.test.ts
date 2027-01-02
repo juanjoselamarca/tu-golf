@@ -3,7 +3,7 @@
 import { StrictMode } from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { useVistaDeNuevaRonda } from './useVistaDeNuevaRonda'
+import { irALaPrimeraEntrada, useVistaDeNuevaRonda } from './useVistaDeNuevaRonda'
 
 const RUTA = '/ronda-libre/nueva'
 const url = () => window.location.pathname + window.location.search
@@ -220,5 +220,43 @@ describe('useVistaDeNuevaRonda — lo que no corresponde', () => {
     expect(p.v().vista).toBe('agregar')
     await telefono(() => p.v().volverA('paso1'))
     expect(p.donde()).toEqual(['paso1', null])
+  })
+})
+
+describe('irALaPrimeraEntrada — antes de salir con la ronda creada', () => {
+  it('desde el paso 2 (con una hoja también) deja la pantalla en su única entrada, y recién ahí sigue', async () => {
+    const p = montar()
+    abrir(p, 'paso2')
+    act(() => p.v().abrirHoja('ficha'))
+    p.unmount() // Con la ronda creada la pantalla ya no está: nadie más mueve el historial.
+    const ir = vi.spyOn(window.history, 'go')
+    await irALaPrimeraEntrada()
+    expect(ir.mock.calls).toEqual([[-2]])
+    expect(url()).toBe(RUTA)
+  })
+
+  it('en la pantalla clásica, o ya en la primera, no se mueve', async () => {
+    const ir = vi.spyOn(window.history, 'go')
+    await irALaPrimeraEntrada()
+    montar()
+    await irALaPrimeraEntrada()
+    expect(ir).not.toHaveBeenCalled()
+  })
+
+  it('si el navegador no avisa, sigue igual: la ronda ya está creada', async () => {
+    vi.useFakeTimers()
+    try {
+      const p = montar()
+      abrir(p, 'paso2')
+      vi.spyOn(window.history, 'go').mockImplementation(() => {})
+      const listo = vi.fn()
+      void irALaPrimeraEntrada().then(listo)
+      await vi.advanceTimersByTimeAsync(500)
+      expect(listo).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(listo).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

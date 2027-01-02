@@ -13,6 +13,9 @@ const CLAVE = 'nuevaRonda'
 /** Cuánto se espera el `popstate` de un «atrás» pedido desde la pantalla antes de volver a aceptar toques. */
 const ESPERA_DEL_HISTORIAL_MS = 500
 
+/** Lo mismo al salir con la ronda creada: más largo, porque seguir antes de que se mueva deja al jugador fuera del anotador. */
+const ESPERA_AL_SALIR_MS = 1500
+
 const siempre = () => true
 
 type Marca = EstadoDeNavegacion & { visita: string }
@@ -24,6 +27,27 @@ function urlDe({ vista }: EstadoDeNavegacion): string {
   else params.set(PARAMETRO, vista)
   const query = params.toString()
   return `${window.location.pathname}${query ? `?${query}` : ''}`
+}
+
+/**
+ * Con la ronda creada, vuelve a la entrada del paso 1 para que la navegación que sigue la reemplace: si se reemplaza la del
+ * paso 2, «atrás» desde el anotador cae en un formulario listo para crear otra ronda. Queda como la pantalla clásica, que
+ * tiene una sola entrada (en ella esto no hace nada). `history.go` es asíncrono: se resuelve cuando el historial ya se movió.
+ */
+export function irALaPrimeraEntrada(): Promise<void> {
+  const marca = (window.history.state as Record<string, Partial<Marca> | undefined> | null)?.[CLAVE]
+  const pasos = esVista(marca?.vista) ? pasosHasta({ vista: marca.vista, hoja: esHoja(marca.hoja) ? marca.hoja : null }, INICIO) : 0
+  if (pasos === 0) return Promise.resolve()
+  return new Promise(resolve => {
+    const seguir = () => {
+      clearTimeout(plazo)
+      window.removeEventListener('popstate', seguir)
+      resolve()
+    }
+    const plazo = setTimeout(seguir, ESPERA_AL_SALIR_MS)
+    window.addEventListener('popstate', seguir)
+    window.history.go(-pasos)
+  })
 }
 
 /**
