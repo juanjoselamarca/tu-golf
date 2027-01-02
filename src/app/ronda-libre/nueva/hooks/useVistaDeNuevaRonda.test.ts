@@ -235,6 +235,52 @@ describe('irALaPrimeraEntrada — antes de salir con la ronda creada', () => {
     expect(url()).toBe(RUTA)
   })
 
+  it('tras recargar (una o más veces) pasa también por debajo de las entradas de las visitas anteriores', async () => {
+    window.history.replaceState(null, '', '/dashboard')
+    window.history.pushState(null, '', RUTA)
+    for (const vistas of [['paso2', 'agregar'], ['paso2']] as const) {
+      const vieja = montar()
+      abrir(vieja, ...vistas)
+      vieja.unmount() // Recargar: la entrada de ahora queda con la marca de una visita que ya no existe.
+    }
+    const p = montar()
+    abrir(p, 'paso2')
+    p.unmount()
+    const ir = vi.spyOn(window.history, 'go')
+    await irALaPrimeraEntrada()
+    expect(ir.mock.calls).toEqual([[-4]])
+    expect(url()).toBe(RUTA)
+    await telefono(() => window.history.back())
+    expect(url()).toBe('/dashboard')
+  })
+
+  it('tras recargar y volver con «atrás» a una entrada vieja, cuenta desde esa', async () => {
+    window.history.replaceState(null, '', '/dashboard')
+    window.history.pushState(null, '', RUTA)
+    const vieja = montar()
+    abrir(vieja, 'paso2')
+    vieja.unmount()
+    const p = montar()
+    await telefono(() => window.history.back())
+    abrir(p, 'paso2')
+    p.unmount()
+    const ir = vi.spyOn(window.history, 'go')
+    await irALaPrimeraEntrada()
+    expect(ir.mock.calls).toEqual([[-1]])
+    await telefono(() => window.history.back())
+    expect(url()).toBe('/dashboard')
+  })
+
+  it('pedida dos veces seguidas (StrictMode corre el efecto dos veces) mueve el historial una sola vez', async () => {
+    const p = montar()
+    abrir(p, 'paso2')
+    p.unmount()
+    const ir = vi.spyOn(window.history, 'go')
+    await Promise.all([irALaPrimeraEntrada(), irALaPrimeraEntrada()])
+    expect(ir.mock.calls).toEqual([[-1]])
+    expect(url()).toBe(RUTA)
+  })
+
   it('en la pantalla clásica, o ya en la primera, no se mueve', async () => {
     const ir = vi.spyOn(window.history, 'go')
     await irALaPrimeraEntrada()

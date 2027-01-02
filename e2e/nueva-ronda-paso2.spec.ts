@@ -160,9 +160,17 @@ test('Match Play con 2: la crea, con el mismo cuerpo que la clásica', async ({ 
   expect(ronda.ronda_libre_jugadores).toHaveLength(2)
 })
 
-test('«atrás» desde el anotador sale de «Nueva ronda», como en la clásica: no queda un formulario listo para crear otra', async ({ page }) => {
+for (const recarga of [false, true]) test(`«atrás» desde el anotador sale de «Nueva ronda», como en la clásica: no queda un formulario listo para crear otra${recarga ? ' (recargó en el paso 2)' : ''}`, async ({ page }) => {
   await page.goto('/dashboard')
   await abrir(page, 'dos-pasos', 'Stroke Play', 'Gross')
+  if (recarga) {
+    await page.reload()
+    await vista(page, 'paso1')
+    await expect(boton(page, /^Cambiar la cancha/)).toBeVisible({ timeout: 30_000 })
+    await boton(page, /^Gross/).click()
+    await boton(page, 'Elegir jugadores').click()
+    await vista(page, 'paso2')
+  }
   const antes = (await enLaBase()).length
   await crear(page, true)
   await page.goBack()
