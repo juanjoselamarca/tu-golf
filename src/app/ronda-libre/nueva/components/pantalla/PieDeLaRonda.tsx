@@ -26,7 +26,8 @@ export const botonDelPieStyle = (habilitado: boolean, creando: boolean): CSSProp
 
 /**
  * El botón de la pantalla, pegado abajo: dice adónde lleva («Ir al hoyo 10») o qué falta. El detalle del problema va en
- * un `role="status"` siempre montado (uno que aparece junto con su texto no siempre se anuncia).
+ * un `role="status"` siempre montado (uno que aparece junto con su texto no siempre se anuncia). Ahí va también, solo para el
+ * lector de pantalla, qué falta: lo que se ve en el botón no se anuncia, y «Reintenta» sin la causa no dice nada.
  *
  * El detalle y «Reintentar» van en una fila ARRIBA del botón: el pie crece hacia arriba y el botón nunca cambia de lugar.
  * Cargando, la fila conserva su alto: un segundo toque donde estaba «Reintentar» cae en ella y no en la pantalla de atrás.
@@ -39,10 +40,11 @@ export function PieDeLaRonda({ cta, creando, onCrear, onReintentar }: {
   return (
     <div style={pieStyle}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: conLugar ? 48 : undefined }}>
-        <div id="nueva-ronda-aviso" role="status" style={{ ...estiloDeAviso(cta.problema), flex: 1, minWidth: 0, textAlign: onReintentar ? 'left' : 'center' }}>
+        <div role="status" style={{ ...estiloDeAviso(cta.problema), flex: 1, minWidth: 0, textAlign: onReintentar ? 'left' : 'center' }}>
           {/* En la línea del texto y no en su propia columna: con letra grande a 320 px el detalle cabe en dos líneas. */}
           {onReintentar && <AlertTriangle size={18} strokeWidth={1.75} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-4px', marginRight: 4, color: 'var(--error-fg)' }} />}
-          {detalle}
+          {cta.problema && <span className="sr-only">{cta.problema.titulo}. </span>}
+          <span id="nueva-ronda-aviso">{detalle}</span>
         </div>
         {onReintentar && <BotonReintentar alLado onReintentar={onReintentar} />}
       </div>

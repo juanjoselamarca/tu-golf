@@ -302,7 +302,9 @@ test('la pantalla de siempre a 320 px con letra al 130 %: un solo «Reintentar»
   await abrir(page, 'clasica', 'Stroke Play', 'Neto')
   await page.addStyleTag({ content: 'html,body,body *{-webkit-text-size-adjust:130%!important;text-size-adjust:130%!important}' })
   await expect(cta(page)).toHaveText('No cargaron los tees')
-  await expect(page.getByText('No cargaron los tees')).toHaveCount(1)
+  // A la vista una sola vez (el botón); la otra es del aviso para el lector de pantalla.
+  await expect(page.locator(':not(.sr-only)').filter({ hasText: /^No cargaron los tees$/ })).toHaveCount(1)
+  await expect(page.getByRole('status').filter({ hasText: 'No cargaron los tees. Reintenta' })).toHaveCount(1)
   await expect(boton(page, 'Reintentar')).toHaveCount(1)
   for (const y of [0, 100_000]) {
     await page.evaluate(alto => window.scrollTo(0, alto), y)

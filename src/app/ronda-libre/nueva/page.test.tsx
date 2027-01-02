@@ -113,7 +113,11 @@ describe('la pantalla de siempre, con la cancha sin cargar', () => {
     const cta = document.getElementById('nueva-ronda-cta')!
     expect(reintentar()).toHaveLength(1)
     expect(cta.parentElement!.contains(reintentar()[0])).toBe(true)
-    expect(screen.getAllByText(/No cargaron los tees/)).toEqual([cta])
+    // Lo dice el botón; para el lector de pantalla va además en el aviso, antes de qué hacer.
+    const aViva = screen.getAllByText(/No cargaron los tees/).filter(e => !e.classList.contains('sr-only'))
+    expect(aViva).toEqual([cta])
+    expect(screen.getByRole('status').textContent).toBe('No cargaron los tees. Reintenta o cambia la cancha.')
+    expect(document.getElementById(cta.getAttribute('aria-describedby')!)!.textContent).toBe('Reintenta o cambia la cancha.')
     expect(screen.queryByRole('alert')).toBeNull()
     act(() => reintentar()[0].click())
     expect(red.reintentar).toHaveBeenCalledTimes(1)
@@ -122,7 +126,7 @@ describe('la pantalla de siempre, con la cancha sin cargar', () => {
   it('mientras reintenta, un solo «Cargando la cancha…» y nada que tocar', () => {
     red.cancha.reintentando = true
     render(<NuevaRondaLibrePage />)
-    expect(screen.getAllByText('Cargando la cancha…')).toEqual([document.getElementById('nueva-ronda-cta')])
+    expect(screen.getAllByText(/Cargando la cancha…/).filter(e => !e.classList.contains('sr-only'))).toEqual([document.getElementById('nueva-ronda-cta')])
     expect(reintentar()).toHaveLength(0)
   })
 
