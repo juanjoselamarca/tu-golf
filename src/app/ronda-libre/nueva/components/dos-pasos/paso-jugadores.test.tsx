@@ -197,6 +197,28 @@ describe('agregar: cuentas e invitados', () => {
     expect(cuerpo().jugadores[1]).toMatchObject({ nombre: 'Cristián', perfil_sugerido_id: 'p-cris', handicap: 4.5, tees: 'blanco', is_guest: false })
   })
 
+  it('creadora en Rojo y un varón recordado que salió de Rojo: no lo hereda, y no se crea hasta elegirle tee', async () => {
+    red.creador = creador({ rondasRecientes: [ronda([jugador('Hugo', { genero: 'M', perfilId: 'p-hugo', tees: 'rojo' })], { tees: 'rojo' })] })
+    await alPaso2()
+    abrirDe('Ana')
+    tocar('Rojo', ficha()); tocar('Listo', ficha())
+    await hojaCerrada()
+    await agregar(/^Hugo/)
+    expect(nombres()[0]).toContain('Rojo')
+    expect(nombres()[1]).toContain('Elige tee')
+    expect(nombres()[1]).not.toContain('Rojo')
+    expect(cta().disabled).toBe(true)
+    expect(cta().textContent).toMatch(/tee/i)
+    fireEvent.click(cta())
+    expect(red.fetch).not.toHaveBeenCalled()
+    abrirDe('Hugo')
+    tocar('Azul', ficha()); tocar('Listo', ficha())
+    await hojaCerrada()
+    fireEvent.click(cta())
+    await waitFor(() => expect(red.fetch).toHaveBeenCalled())
+    expect(cuerpo().jugadores.map((j: { tees: string }) => j.tees)).toEqual(['rojo', 'azul'])
+  })
+
   it('un invitado en neto pasa por su ficha y entra junto a los ya elegidos', async () => {
     await alPaso2()
     tocar('Agregar jugador')
