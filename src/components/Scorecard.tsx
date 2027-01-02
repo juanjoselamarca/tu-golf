@@ -141,12 +141,12 @@ function sumT(st: HS[]): Tot {
 // SHARED COMPONENTS
 // ═══════════════════════════════════════════════════════════
 
-function StrokeDots({ count }: { count: number }) {
-  if (count === 0) return null
+function StrokeDots({ count, tam = K.dotSize }: { count: number; tam?: number }) {
+  if (count <= 0) return null
   return (
-    <span style={{ display: 'inline-flex', gap: 2, alignItems: 'center' }}>
+    <span role="img" aria-label={count === 1 ? '1 palo' : `${count} palos`} style={{ display: 'inline-flex', gap: 2, alignItems: 'center' }}>
       {Array.from({ length: count }, (_, i) => (
-        <span key={i} style={{ width: K.dotSize, height: K.dotSize, borderRadius: '50%', background: K.dotColor, display: 'inline-block' }} />
+        <span key={i} style={{ width: tam, height: tam, borderRadius: '50%', background: K.dotColor, display: 'inline-block' }} />
       ))}
     </span>
   )
@@ -274,34 +274,32 @@ const MobileHalf = memo(function MobileHalf({ label, st, tot, modo, fmt, ext, le
       )}
 
       {/* DOTS */}
-      {isN && (
-        <GR cols={cols} h={16} bg={K.bgS} bb={false}>
-          {rot('')}
-          {st.map(s => <Cell key={s.hole.numero}><StrokeDots count={s.strokes} /></Cell>)}
+      {isN && (!rotulos || st.some(s => s.strokes > 0)) && (
+        <GR cols={cols} h={rotulos ? 24 : 16} bg={K.bgS} bb={false}>
+          {rot('Palos')}
+          {st.map(s => <Cell key={s.hole.numero}><StrokeDots count={s.strokes} tam={rotulos ? 6 : undefined} /></Cell>)}
           {relleno}
           <TotCell><TX t="" sz={0} c="transparent" /></TotCell>
         </GR>
       )}
 
-      {/* NETO */}
-      {isN && !isSt && (
+      {/* NETO hoyo a hoyo: no va en la tarjeta que se abre en la tabla (Juanjo, 1-ene-2027): basta con los palos. */}
+      {isN && !isSt && !rotulos && (
         <GR cols={cols} h={24} bg={K.bgS}>
-          {rot('Neto')}
-          {st.map(s => <Cell key={s.hole.numero}><TX t={s.neto != null ? String(s.neto) : ''} sz={szMin(10)} c={K.ts} w={500} it /></Cell>)}
-          {relleno}
-          <TotCell bg={K.bgS}><TX t={tot.n > 0 ? String(tot.n) : ''} sz={szMin(11)} c={K.ts} w={700} it /></TotCell>
+          {st.map(s => <Cell key={s.hole.numero}><TX t={s.neto != null ? String(s.neto) : ''} sz={10} c={K.ts} w={500} it /></Cell>)}
+          <TotCell bg={K.bgS}><TX t={tot.n > 0 ? String(tot.n) : ''} sz={11} c={K.ts} w={700} it /></TotCell>
         </GR>
       )}
 
       {/* STABLEFORD — mejora #5: label "PTS" en total cell */}
       {isSt && (
         <>
-          <GR cols={cols} h={24} bg={K.bgS} bb={false}>
-            {rot('Neto')}
-            {st.map(s => <Cell key={s.hole.numero}><TX t={s.neto != null ? String(s.neto) : ''} sz={szMin(10)} c={K.ts} w={500} it /></Cell>)}
-            {relleno}
-            <TotCell bg={K.bgS}><TX t={tot.n > 0 ? String(tot.n) : ''} sz={szMin(10)} c={K.ts} w={600} it /></TotCell>
-          </GR>
+          {!rotulos && (
+            <GR cols={cols} h={24} bg={K.bgS} bb={false}>
+              {st.map(s => <Cell key={s.hole.numero}><TX t={s.neto != null ? String(s.neto) : ''} sz={10} c={K.ts} w={500} it /></Cell>)}
+              <TotCell bg={K.bgS}><TX t={tot.n > 0 ? String(tot.n) : ''} sz={10} c={K.ts} w={600} it /></TotCell>
+            </GR>
+          )}
           <GR cols={cols} h={28} bg={K.bgS}>
             {rot('Puntos')}
             {st.map(s => <Cell key={s.hole.numero}><TX t={s.stabPts != null ? String(s.stabPts) : ''} sz={szMin(12)} c={K.gold} w={700} /></Cell>)}
