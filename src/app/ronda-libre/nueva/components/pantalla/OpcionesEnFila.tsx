@@ -7,7 +7,7 @@ import { FONT_SIZE } from '@/lib/font-size'
 export interface OpcionEnFila<T extends string> {
   valor: T
   texto: string
-  /** Segunda línea, más chica («2 jug.», «con hándicap»). */
+  /** Segunda línea, más chica («2 jugadores», «con hándicap»). */
   detalle?: string
   /** Se ve, pero tocarla hace `onDeshabilitada` (o nada): «Próximamente», «Pro». */
   deshabilitada?: boolean

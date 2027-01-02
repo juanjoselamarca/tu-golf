@@ -19,7 +19,7 @@ export function nombreDelJuego(e: EleccionDeJuego): string {
   return FORMAT_META[e].label
 }
 
-/** «1 a 4 jug.»: cuántos lo juegan, con los límites de su validador. */
+/** «1 a 4 jugadores»: cuántos lo juegan, con los límites de su validador. */
 export function jugadoresDelJuego(e: EleccionDeJuego): string {
   if (e === 'timba') return rotuloDeJugadores(LIMITES_JUEGO.jugadores.min, LIMITES_JUEGO.jugadores.max)
   if (e === 'skins') return rotuloDeJugadores(LIMITES_SKINS.jugadores.min, maxRivales('stroke_play') + 1)

@@ -42,11 +42,11 @@ export function jugadoresDePlantilla(p: PlantillaJuego): string {
 }
 
 /**
- * «2 jug.», «1 a 4 jug.»: la segunda línea de cada juego (también stroke play, y la fila queda pareja) y de cada
+ * «2 jugadores», «1 a 4 jugadores»: la segunda línea de cada juego (también stroke play, y la fila queda pareja) y de cada
  * plantilla de la Timba. Un solo formato en toda la sección Juego.
  */
 export function rotuloDeJugadores(min: number, max: number): string {
-  return min === max ? `${min} jug.` : `${min} a ${max} jug.`
+  return min === max ? `${min} jugadores` : `${min} a ${max} jugadores`
 }
 
 // Fuente única en el dominio (la usan también el scorer y la pestaña Juego).
