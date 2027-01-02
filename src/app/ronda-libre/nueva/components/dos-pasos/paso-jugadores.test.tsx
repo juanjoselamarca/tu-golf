@@ -216,6 +216,18 @@ describe('agregar: cuentas e invitados', () => {
     expect(cuerpo().jugadores[2]).toMatchObject({ nombre: 'Lalo', handicap: 18.5, tees: 'blanco', is_guest: true, telefono_invitado: '912345678' })
   })
 
+  it('dos personas con el mismo nombre: el segundo se agrega igual, como en la clásica', async () => {
+    await alPaso2(undefined, 'Gross')
+    for (let i = 0; i < 2; i++) {
+      tocar('Agregar jugador')
+      await enVista('agregar')
+      escribir('Nombre', 'Lalo')
+      tocar('Agregar a Lalo sin cuenta')
+      await enVista('paso2')
+    }
+    expect(nombres()).toEqual(['Ana(tú)', 'Lalo', 'Lalo'])
+  })
+
   it('en gross el invitado entra directo, sin pedirle índice', async () => {
     await alPaso2(undefined, 'Gross')
     tocar('Agregar jugador')

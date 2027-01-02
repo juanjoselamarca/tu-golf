@@ -46,7 +46,8 @@ export function useAgregarJugadores({ nueva, puedeSumar }: { nueva: NuevaRonda; 
     : nueva.frecuentes.filter(s => estaLibre(s, enLaRonda))
   const conocidos = sugerencias.filter(s => s.origen === 'reciente')
   const nombreNuevo = texto.trim()
-  const yaSugerido = [...conocidos, ...elegidos, ...jugadores].some(s => normalizarNombre(s.nombre) === normalizarNombre(nombreNuevo))
+  // Dos personas pueden llamarse igual: solo no se repite a quien ya se está ofreciendo arriba.
+  const yaSugerido = conocidos.some(s => normalizarNombre(s.nombre) === normalizarNombre(nombreNuevo))
 
   const alternar = (s: SugerenciaDeJugador) => {
     setElegidos(previos => {
