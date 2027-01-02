@@ -86,7 +86,7 @@ export function ScorerHeader({
               </>
             ) : (
               <>
-                <div style={{ fontSize: '16px', fontWeight: 700, color: showStableford ? 'var(--brand-on-bg)' : displayOverUnder < 0 ? '#93C5FD' : displayOverUnder === 0 ? theme.textMuted : '#FCD34D' }}>
+                <div style={{ fontSize: '16px', fontWeight: 700, color: showStableford ? 'var(--brand-on-bg)' : displayOverUnder < 0 ? 'var(--score-birdie-fg)' : displayOverUnder === 0 ? theme.textMuted : 'var(--score-bogey-fg)' }}>
                   {holesPlayed > 0 ? (showStableford ? `${totalStableford} pts` : displayOverUnder > 0 ? `+${displayOverUnder}` : displayOverUnder === 0 ? 'E' : displayOverUnder) : '—'}
                 </div>
                 <div style={{ fontSize: '8px', color: theme.textFaint, letterSpacing: '0.04em', fontFamily: 'DM Mono, monospace' }}>

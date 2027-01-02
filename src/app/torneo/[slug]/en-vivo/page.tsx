@@ -85,6 +85,7 @@ export default async function LivePage(props: PageProps) {
       teams={data.teams}
       copa={data.copa}
       llave={data.llave}
+      hoyosDeLasTarjetas={data.hoyosDeLasTarjetas}
       categories={data.categories}
       groups={data.groups}
       audiencia={esOrganizador ? 'organizer' : 'player'}

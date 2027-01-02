@@ -17,7 +17,7 @@
 import { desempateDelTorneo } from '@/golf/torneo/desempate-del-torneo'
 import { juegaConPuntosPropios, tablaStablefordDelTorneo } from '@/golf/formats/tabla-stableford'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { LivePlayer, LiveTournament, LiveFormat, LiveMode, LiveTeam } from '@/app/torneo/[slug]/en-vivo/types'
+import type { HoyoDeLaTarjeta, LivePlayer, LiveTournament, LiveFormat, LiveMode, LiveTeam } from '@/app/torneo/[slug]/en-vivo/types'
 import type { Player } from '@/lib/golf-data'
 import type { LeerIndicesDePerfil } from '@/lib/data/indices-de-perfil-lectura'
 import type { LeerNombresDePerfil } from '@/lib/data/nombres-de-perfil-lectura'
@@ -27,6 +27,10 @@ import type { EstadoPorTarjeta } from './teamLeaderboard'
 import { armarEquiposDelBoard } from './equipos-del-board'
 import { buildLeaderboardFromLegacy } from '@/golf/leaderboard/build-from-legacy'
 import type { TournamentLeaderboardContext } from '@/golf/leaderboard/types'
+import { hoyosDeLaTarjeta } from '@/golf/leaderboard/tarjeta-del-jugador'
+import { redondearHandicapWHS } from '@/golf/core/stroke-index'
+import { etiquetaHcpPct, hcpPctDelTorneo } from '@/golf/core/playing-handicap'
+import { componenteDelLeaderboard } from '@/lib/torneo/componente-del-leaderboard'
 import {
   fetchCourseHolesOLanza, fetchLegacyHcpContext, fetchLegacyPlayers, fetchRondaLibreJugadoresConCourseHcp, fetchRoundContexts, type Client,
 } from './leaderboard'
@@ -46,6 +50,9 @@ import { copaPorIniciar, formatoRealDelTorneo, seJuegaComoCopa } from '@/golf/fo
 import { torneoSinEmpezar } from '@/golf/tournament-status'
 import { tournamentFollowScopes, type FollowScope } from '@/golf/notifications/tournament-follow'
 
+
+const hoyosParaLaTarjeta = (hoyos: readonly HoyoDeLaTarjeta[], totalHoyos: number): HoyoDeLaTarjeta[] =>
+  hoyosDeLaTarjeta(hoyos, totalHoyos).map(({ numero, par, stroke_index }) => ({ numero, par, stroke_index }))
 
 function normalizeModo(raw: unknown): LiveMode {
   if (raw === 'neto' || raw === 'gross') return raw
@@ -127,6 +134,11 @@ export interface TorneoEnVivo {
   equiposNoDisponibles?: boolean
   /** Retirados (WD) y descalificados (DQ): fuera del ranking, al pie (#813). Sólo si hay alguno. */
   fuera?: WithdrawnEntry[]
+  /**
+   * Tabla individual: los hoyos con que se pinta la tarjeta de cada jugador, por ronda. `porRonda` solo trae las que se
+   * juegan en otra cancha que la 1. Ausente en los demás formatos y en una respuesta armada antes de que existiera.
+   */
+  hoyosDeLasTarjetas?: { base: HoyoDeLaTarjeta[]; porRonda?: Record<number, HoyoDeLaTarjeta[]> }
   categories: Array<{ id: string; name: string }>
   groups: Array<{ id: string; name: string }>
   /** Match play por grupos: los matches y el marcador de la copa (LB-4). */
@@ -163,6 +175,7 @@ function filaEnVivo(p: Player, meta: { categoryId?: string | null; categoryName?
     vs_par: p.total,
     thru: p.holes,
     clave_empate: p.claveEmpate,
+    ...(meta.filasEnBruto ? {} : { tarjeta: { hcp: p.hcp == null ? null : redondearHandicapWHS(p.hcp), ronda: p.latestRound ?? 1 } }),
     group_id: meta.groupId ?? null,
     category_id: meta.categoryId ?? null,
     ...(meta.followPlayerId ? { follow_player_id: meta.followPlayerId } : {}),
@@ -219,6 +232,7 @@ export async function armarTorneoEnVivo(
 
   let players: JugadorEnVivo[]
   let fuera: WithdrawnEntry[]
+  let hoyosPorRonda: Record<number, HoyoDeLaTarjeta[]> = {}
   /** Estado WD/DQ por tarjeta, leído UNA vez y reusado por los equipos. */
   let porTarjeta: EstadoPorTarjeta = new Map()
   if (caminoRondaLibre) {
@@ -254,6 +268,7 @@ export async function armarTorneoEnVivo(
       fetchWithdrawnPlayers(supabase, row.id, opciones.leerNombres),
     ])
     fuera = retirados
+    hoyosPorRonda = Object.fromEntries(Array.from(rounds, ([n, r]) => [n, hoyosParaLaTarjeta(r.courseHoles, r.totalHoyos)]))
     const grupoDeJugador = new Map<string, string>()
     for (const g of grupos) for (const gp of g.tournament_group_players ?? []) grupoDeJugador.set(gp.player_id, g.id)
     const metaPorId = new Map(dbPlayers.map((p) => [p.id, { categoryId: p.category_id ?? null, categoryName: p.categories?.name ?? undefined }]))
@@ -262,6 +277,7 @@ export async function armarTorneoEnVivo(
       filaEnVivo(p, { ...(p.id ? metaPorId.get(p.id) : {}), groupId: (p.id && grupoDeJugador.get(p.id)) || null }))
   }
 
+  const etiquetaDelHcp = etiquetaHcpPct(hcpPctDelTorneo(row))
   const tournament: TorneoEnVivo['tournament'] = {
     id: row.id,
     slug: row.slug,
@@ -284,6 +300,8 @@ export async function armarTorneoEnVivo(
     // Fuente única de liveness (misma que /torneo): date-aware, no solo status.
     live: torneoEnVivo(row.status, row.date_start, row.date_end, new Date()),
     puntosPropios: juegaConPuntosPropios(row),
+    ...(etiquetaDelHcp ? { etiquetaHcpPct: etiquetaDelHcp } : {}),
+    ...(juegaConPuntosPropios(row) ? { tablaStableford: tablaStablefordDelTorneo(row) } : {}),
     // Solo si el torneo lo guardó: un torneo sin modo (todos los de antes) sale idéntico.
     ...(modoDeMatchPlayGuardado(row.bracket_mode) ? { bracket_mode: modoDeMatchPlayGuardado(row.bracket_mode) } : {}),
   }
@@ -339,6 +357,9 @@ export async function armarTorneoEnVivo(
     tournament,
     players,
     teams,
+    ...(componenteDelLeaderboard(vista.formato, { copa: !!copa, bracketMode: tournament.bracket_mode }) === 'individual'
+      ? { hoyosDeLasTarjetas: { base: hoyosParaLaTarjeta(boardHoles, holeCount), ...(Object.keys(hoyosPorRonda).length > 0 ? { porRonda: hoyosPorRonda } : {}) } }
+      : {}),
     ...(copa ? { copa } : {}),
     ...(llave ? { llave } : {}),
     ...(equiposNoDisponibles ? { equiposNoDisponibles } : {}),

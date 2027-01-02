@@ -13,6 +13,7 @@
  * NO MODIFICAR sin verificar los dos call sites arriba.
  */
 
+import { labelResultado } from '@/golf/core/rules'
 import { calcularScoreRonda } from '@/golf/core/round-score'
 import { strokesRecibidosEnHoyo } from '@/golf/core/scoring'
 import { normalizeStrokeIndexMap } from '@/golf/core/stroke-index'
@@ -49,14 +50,13 @@ export function haptic(p: number | number[]) {
   if (typeof navigator !== 'undefined' && navigator.vibrate) navigator.vibrate(p)
 }
 
+/** El nombre sale de `labelResultado`, la fuente única: escrito acá de nuevo, un −3 decía «Eagle». */
 export function getChipLabel(gross: number, par: number): string {
   const d = gross - par
-  if (d <= -2) return `Eagle  ${d}`
-  if (d === -1) return 'Birdie  −1'
   if (d === 0) return 'Par'
-  if (d === 1) return 'Bogey  +1'
-  if (d === 2) return 'Doble  +2'
-  return `+${d}`
+  if (d > 2) return `+${d}`
+  const nombre = labelResultado(d)
+  return `${nombre[0].toUpperCase()}${nombre.slice(1)}  ${d < 0 ? '−' : '+'}${Math.abs(d)}`
 }
 
 /* ── [codigo]/page.tsx helpers ───────────────────────────────────────── */

@@ -37,6 +37,7 @@ vi.mock('@/lib/data/tournaments/en-vivo', () => ({
   armarTorneoEnVivo: vi.fn(async (..._a: unknown[]) => ({
     tournament: { slug: 'copa-verano', name: 'Copa Verano' },
     players: [], teams: [], categories: [], groups: [], fuera: [],
+    hoyosDeLasTarjetas: { base: [{ numero: 1, par: 4, stroke_index: 1 }] },
   })),
 }))
 vi.mock('@/lib/data/indices-de-perfil', () => ({ indicesDePerfil: vi.fn() }))
@@ -50,8 +51,9 @@ vi.mock('./EnVivoDesdeLive', () => ({
   default: ({ slug, matchAbierto }: { slug: string; matchAbierto?: string | null }) => <p>DESDE LIVE {slug}{matchAbierto ? ` match=${matchAbierto}` : ''}</p>,
 }))
 vi.mock('./LiveView', () => ({
-  default: ({ audiencia, matchAbierto, siguientePaso, tarjetaRegistrada }: { audiencia: string; matchAbierto?: string | null; siguientePaso?: import('@/lib/torneo/siguiente-del-anotador').SiguientePasoDelAnotador | null; tarjetaRegistrada?: boolean }) => (
+  default: ({ audiencia, matchAbierto, siguientePaso, tarjetaRegistrada, hoyosDeLasTarjetas }: { hoyosDeLasTarjetas?: { base: unknown[] }; audiencia: string; matchAbierto?: string | null; siguientePaso?: import('@/lib/torneo/siguiente-del-anotador').SiguientePasoDelAnotador | null; tarjetaRegistrada?: boolean }) => (
     <>
+      <p>HOYOS {hoyosDeLasTarjetas?.base.length}</p>
       {tarjetaRegistrada && <p>REGISTRADA</p>}
       <p>LIVEVIEW {audiencia}{matchAbierto ? ` match=${matchAbierto}` : ''}</p>
       {siguientePaso && <p>PASO {siguientePaso.tipo} {siguientePaso.tipo === 'anotar' ? siguientePaso.href : siguientePaso.opciones.map(o => o.href).join(' ')}</p>}
@@ -97,6 +99,11 @@ describe('/torneo/[slug]/en-vivo — sin sesión (LB-14)', () => {
     estado.user = { id: 'u-free' }
     await pintar()
     expect(vi.mocked(armarTorneoEnVivo).mock.calls.at(-1)?.[2]).toEqual(anonimo)
+  })
+
+  it('la carga inicial lleva los hoyos de las tarjetas: un torneo terminado no sondea y sin ellos no se abre ninguna', async () => {
+    await pintar()
+    expect(screen.getByText('HOYOS 1')).toBeTruthy()
   })
 })
 
