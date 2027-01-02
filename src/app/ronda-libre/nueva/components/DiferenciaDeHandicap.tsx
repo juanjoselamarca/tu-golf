@@ -70,8 +70,8 @@ function Detalle({ jugadorA, jugadorB, hoyos }: Props) {
     <div style={{ fontSize: FONT_SIZE.caption, color: colores.texto2, lineHeight: 1.6 }}>
       {ventaja === 0 ? (
         // En 9 hoyos dos HCP distintos pueden dar los mismos golpes: no se afirma
-        // "mismo handicap" junto a dos HCP que no lo son.
-        enNueve ? 'Sin strokes de ventaja en 9 hoyos' : 'Mismo handicap — sin strokes de ventaja'
+        // "mismo hándicap" junto a dos HCP que no lo son.
+        enNueve ? 'Sin strokes de ventaja en 9 hoyos' : 'Mismo hándicap — sin strokes de ventaja'
       ) : (
         <>
           <strong>{receptor}</strong> recibe{' '}
