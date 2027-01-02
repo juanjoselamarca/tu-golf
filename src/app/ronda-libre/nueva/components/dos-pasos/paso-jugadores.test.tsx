@@ -589,17 +589,6 @@ describe('los tees y los otros formatos', () => {
     expect(boton('Reintentar').compareDocumentPosition(cta()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
-  it('un formato de equipo no se puede crear todavía: se dice y se vuelve', async () => {
-    render(<Pantalla />)
-    tocar('Scramble')
-    tocar('Elegir equipos')
-    await enVista('paso2')
-    expect(cta()).toBeNull()
-    expect(screen.getByRole('note').textContent).toContain('todavía no se puede crear')
-    tocar('Cambiar formato')
-    await enVista('paso1')
-  })
-
   it('el resumen de arriba vuelve al paso 1', async () => {
     await alPaso2()
     tocar('18 hoyos, Stroke Play, Neto')

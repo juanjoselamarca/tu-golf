@@ -1,9 +1,10 @@
 'use client'
 
 import { ID_DEL_CREADOR } from './equipos-del-formulario'
-import { avisosDeIndice } from './avisos-de-indice'
+import { avisosDeIndice, ctaSinRepetir } from './avisos-de-indice'
 import type { Vista } from './navegacion-de-nueva-ronda'
 import { useAgregarJugadores } from './useAgregarJugadores'
+import { ctaConHuecos, useEquiposDelPaso2 } from './useEquiposDelPaso2'
 import { useEstadoAlDia } from './useEstadoAlDia'
 import type { NuevaRonda } from './useNuevaRonda'
 
@@ -42,13 +43,12 @@ export function usePasoDeJugadores(nueva: NuevaRonda) {
   const { creador, form, jugadores } = nueva
   const [enFicha, setEnFicha, leerEnFicha] = useEstadoAlDia<string | null>(null)
 
-  // Equipos, Timba y Skins necesitan más que una lista (repartir, parejas, reglas): son la etapa 6 del plan. Hasta entonces
-  // este paso no deja crearlos, en vez de crear algo a medias.
-  const disponible = !form.esFormatoDeEquipo && nueva.juego === null
+  // «Solo equipos»: van los equipos con el HCP del club, sin jugadores.
+  const { soloEquipos } = nueva.club
   // «Cada uno la suya»: los demás se unen por el enlace. Los que ya se escribieron no viajan (`rivalesEnJuego`), así que
-  // tampoco se muestran ni se puede agregar a nadie; quedan guardados por si vuelve a «La llevo yo».
+  // tampoco se muestran ni se puede agregar a nadie; quedan guardados por si vuelve a «La llevo yo». Por equipos no existe.
   const cadaUnoLaSuya = form.preguntaQuienAnota && !form.anotaPorTodos
-  const puedeSumar = disponible && !cadaUnoLaSuya
+  const puedeSumar = !soloEquipos && !cadaUnoLaSuya
 
   const lista: JugadorDelPaso2[] = jugadores.map(j => {
     const rival = form.rivales.find(r => r.id === j.id)
@@ -81,18 +81,23 @@ export function usePasoDeJugadores(nueva: NuevaRonda) {
   }
 
   const agregar = useAgregarJugadores({ nueva, puedeSumar })
+  const porEquipos = useEquiposDelPaso2(nueva, lista)
+  const avisos = soloEquipos ? [] : avisosDeIndice({ formato: nueva.formatoQueViaja, modo: form.modo, jugadores })
 
   return {
-    disponible, lista, cadaUnoLaSuya, agregar,
-    avisos: avisosDeIndice({ formato: nueva.formatoQueViaja, modo: form.modo, jugadores }),
-    /** «Tarjeta» se elige mientras haya a quién anotarle; en «Cada uno la suya» sigue a la vista para poder volver. */
-    eligeTarjeta: disponible && form.preguntaQuienAnota && (form.hayGente || cadaUnoLaSuya),
+    lista, cadaUnoLaSuya, agregar, porEquipos, avisos,
+    cta: ctaSinRepetir(ctaConHuecos(nueva.cta, porEquipos.equipos), avisos, nueva.reintentar != null),
+    /**
+     * «Tarjeta» se elige mientras haya a quién anotarle; en «Cada uno la suya» sigue a la vista para poder volver. Timba y Skins
+     * la lleva uno solo (sus puntos van por jugador): al elegirlos queda «La llevo yo» y no hay otra que ofrecer.
+     */
+    eligeTarjeta: form.preguntaQuienAnota && (cadaUnoLaSuya || (form.hayGente && nueva.juego === null)),
     /** El jugador de la ficha abierta; `null` si ya no está en la ronda. */
     enFicha: lista.find(j => j.id === enFicha) ?? null,
     elegirFicha: setEnFicha,
     cambiarJugador, quitarJugador,
     /** Para la navegación, que pregunta en el mismo toque en que se eligió a quién mostrar. */
-    hayFicha: () => disponible && lista.some(j => j.id === leerEnFicha()),
+    hayFicha: () => !soloEquipos && lista.some(j => j.id === leerEnFicha()),
     puedeEstar: (vista: Vista) => {
       if (vista === 'agregar') return agregar.cupo > 0
       if (vista === 'ficha') return agregar.cupo > 0 && agregar.hayInvitado()

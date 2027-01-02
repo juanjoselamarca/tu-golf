@@ -137,6 +137,10 @@ const PERFIL_CARGANDO: ProblemaDeLaRonda = {
   detalle: 'Todavía estamos cargando tu perfil. Espera un segundo e intenta de nuevo.',
 }
 
+/** A un equipo le falta gente: no hay compañero, o alguno quedó bajo el mínimo del formato. */
+export const FALTA_UN_COMPANERO = 'Falta un compañero'
+export const EQUIPOS_INCOMPLETOS = 'Equipos incompletos'
+
 /** Lo usa también el zod de POST /api/ronda-libre/create, para que el tope responda con la misma frase. */
 export const DETALLE_DEMASIADOS_EQUIPOS_DE_CLUB = `Este modo admite hasta ${MAX_EQUIPOS_DE_CLUB} equipos.`
 
@@ -253,7 +257,7 @@ function problemaDeCantidad({ formato, jugadores }: RondaAValidar): ProblemaDeLa
   if (jugadores.length < minimo) {
     const porEquipo = jugadoresPorEquipo(formato)
     return {
-      titulo: 'Falta un compañero',
+      titulo: FALTA_UN_COMPANERO,
       detalle: porEquipo
         ? `${label} se juega en equipos de al menos ${porEquipo.min}: agrega un compañero.`
         : `${label} necesita al menos ${minimo} jugadores.`,
@@ -314,7 +318,7 @@ function problemaDeEquipos({ formato, jugadores, equipos }: RondaAValidar): Prob
   ) return null
 
   return {
-    titulo: 'Equipos incompletos',
+    titulo: EQUIPOS_INCOMPLETOS,
     detalle: porEquipo.min === porEquipo.max
       ? `${FORMAT_META[formato]?.label} requiere exactamente ${porEquipo.min} jugadores por equipo.`
       : `Asigna todos los jugadores a un equipo (mínimo ${porEquipo.min} por equipo).`,

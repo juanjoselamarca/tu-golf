@@ -1,12 +1,12 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
 import type { ModoJuego } from '@/golf/core/rules'
 import { esHandicapDeClubValido, handicapDeClubDesdeTexto, handicapDeClubMaximo, type QuienAnota } from '@/golf/ronda-libre/equipos-de-club'
 import { NOMBRE_EQUIPO_MAX, nombreDeEquipo, nombreVisibleDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
 import { DETALLE_DEMASIADOS_EQUIPOS_DE_CLUB } from '@/golf/ronda-libre/validar-nueva-ronda'
 import { NOMBRE_JUGADOR_DE_DRIVE_MAX } from '@/golf/formats/drives-scramble'
 import type { EquipoDeClubDelFormulario } from '../hooks/useEquiposDeClub'
+import { useFocoAlAgregar } from '../hooks/useFocoAlAgregar'
 import { colores, etiqueta, input, inputQueBloquea, opcion } from './estilos'
 import { SelectorAnotarDrives } from './SelectorAnotarDrives'
 import { FONT_SIZE } from '@/lib/font-size'
@@ -166,13 +166,7 @@ export function EquiposDeClub(props: Props) {
   const esNeto = props.modo === 'neto'
   const maximo = handicapDeClubMaximo(props.holes)
 
-  // Al agregar un equipo, el foco va a su nombre: con una mano, el teclado queda abierto donde se escribe.
-  const nombres = useRef<Array<HTMLInputElement | null>>([])
-  const cuantosAntes = useRef(props.equipos.length)
-  useEffect(() => {
-    if (props.equipos.length > cuantosAntes.current) nombres.current[props.equipos.length - 1]?.focus()
-    cuantosAntes.current = props.equipos.length
-  }, [props.equipos.length])
+  const refDelNombre = useFocoAlAgregar(props.equipos.length)
 
   return (
     <div>
@@ -227,7 +221,7 @@ export function EquiposDeClub(props: Props) {
 
               <input
                 id={idNombre}
-                ref={el => { nombres.current[i] = el }}
+                ref={refDelNombre(i)}
                 type="text"
                 value={equipo.nombre}
                 placeholder={nombreDeEquipo(i)}

@@ -38,7 +38,7 @@ import { problemaDeLaTimbaEnJugadores, problemaParaCrearLaTimba, useTimbaDeLaRon
  */
 type AccionAcopladaDelFormulario =
   | 'elegirFormato' | 'setModo' | 'elegirCancha' | 'limpiarCancha' | 'elegirHoyos' | 'setTees'
-  | 'agregarEquipoRival' | 'quitarEquipo' | 'moverAlEquipo' | 'repetirRonda' | 'precargarUltimaRonda'
+  | 'agregarEquipoRival' | 'quitarEquipo' | 'moverAlEquipo' | 'juntarEquipos' | 'repartirEquipos' | 'repetirRonda' | 'precargarUltimaRonda'
 export type FormularioParaLaVista = Omit<FormularioDeRonda, AccionAcopladaDelFormulario>
 /** Timba y Skins se eligen y se sueltan con `elegirTimba`, `elegirSkins` y `elegirFormato`. */
 type JuegoParaLaVista<J> = Omit<J, 'elegir' | 'soltar'>
@@ -297,6 +297,8 @@ export function useNuevaRonda() {
     agregarEquipo: () => { repetir.descartar(); form.agregarEquipoRival() },
     quitarEquipo: (i: number) => { repetir.descartar(); form.quitarEquipo(i) },
     moverAlEquipo: (id: string) => { repetir.descartar(); form.moverAlEquipo(id) },
+    juntarEquipos: () => { repetir.descartar(); form.juntarEquipos() },
+    repartirEquipos: () => { repetir.descartar(); form.repartirEquipos() },
 
     cta, creando, reintentar,
     /** El botón del paso 1 de la pantalla de dos pasos: frena solo por lo que se arregla ahí. */

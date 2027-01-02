@@ -36,11 +36,13 @@ import { nombreDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
 import { fechaLocal } from './fecha-de-la-ronda'
 import type { NuevesRepetidos } from './useSetupDeCancha'
 
+export const FALTA_UN_NOMBRE = 'Falta un nombre'
+
 /** El aviso único de "falta escribir un nombre" del asistente (formatos de equipo y Timba libre). */
 export function problemaPorNombresQueFaltan(cuantos: number): ProblemaDeLaRonda | null {
   if (cuantos <= 0) return null
   return {
-    titulo: 'Falta un nombre',
+    titulo: FALTA_UN_NOMBRE,
     detalle: cuantos === 1
       ? 'Escribe el nombre del jugador que falta.'
       : `Escribe el nombre de los ${cuantos} jugadores que faltan.`,
