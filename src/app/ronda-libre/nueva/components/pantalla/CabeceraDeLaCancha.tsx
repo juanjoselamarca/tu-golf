@@ -6,7 +6,7 @@ import { EscudoDelClub } from '@/components/mi-golf/resumen/piezas'
 import type { RondaReciente } from '@/lib/data/ronda-libre-nueva'
 import type { EstadoDeCancha } from '../../hooks/useSetupDeCancha'
 import { RondasRecientes } from '../RondasRecientes'
-import { AvisosDeLaCancha } from './AvisosDeLaCancha'
+import { AvisoDeDatosParciales } from './AvisosDeLaCancha'
 import { identidadDelClub } from './identidad-del-club'
 import { botonDeTextoStyle } from './Seccion'
 import { FONT_SIZE } from '@/lib/font-size'
@@ -15,7 +15,7 @@ interface Props {
   cancha: string
   /** Todavía no se sabe con qué cancha abre (la última ronda viene en camino): ni buscador ni tarjeta. */
   cargando: boolean
-  setup: EstadoDeCancha
+  setup: Pick<EstadoDeCancha, 'details'>
   onElegirCancha: (c: { id: string | null; nombre: string }) => void
   rondasRecientes: RondaReciente[]
   onRepetir: (ronda: RondaReciente) => void
@@ -75,7 +75,7 @@ export function CabeceraDeLaCancha({ cancha, cargando, setup, onElegirCancha, ro
         <TarjetaDelClub nombre={cancha} onCambiar={() => setBuscando(true)} />
       )}
 
-      {cancha && <AvisosDeLaCancha setup={setup} />}
+      {cancha && <AvisoDeDatosParciales details={setup.details} />}
     </div>
   )
 }

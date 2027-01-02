@@ -296,6 +296,21 @@ test('320 px con letra al 130 %: con los tees caídos el pie no tapa «Poner ín
   expect(poner.y + poner.height).toBeLessThanOrEqual(pie.y)
 })
 
+test('la pantalla de siempre a 320 px con letra al 130 %: un solo «Reintentar», a la vista y que se puede tocar', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.route(/\/rest\/v1\/course_tees/, r => r.abort())
+  await abrir(page, 'clasica', 'Stroke Play', 'Neto')
+  await page.addStyleTag({ content: 'html,body,body *{-webkit-text-size-adjust:130%!important;text-size-adjust:130%!important}' })
+  await expect(cta(page)).toHaveText('No cargaron los tees')
+  await expect(page.getByText('No cargaron los tees')).toHaveCount(1)
+  await expect(boton(page, 'Reintentar')).toHaveCount(1)
+  for (const y of [0, 100_000]) {
+    await page.evaluate(alto => window.scrollTo(0, alto), y)
+    await expect(boton(page, 'Reintentar')).toBeInViewport({ ratio: 1 })
+    await boton(page, 'Reintentar').click({ trial: true })
+  }
+})
+
 test('«atrás» y «adelante» del navegador: nada se agrega dos veces ni queda trabado', async ({ page }) => {
   await abrir(page, 'dos-pasos', 'Match Play')
   await boton(page, 'Agregar jugador').click()

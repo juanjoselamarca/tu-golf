@@ -20,12 +20,18 @@ export function AvisosDeLaCancha({ setup }: { setup: Pick<EstadoDeCancha, 'error
           <BotonReintentar onReintentar={setup.reintentar} apagado={!setup.error} />
         </div>
       )}
-      {setup.details && !setup.details.has_holes && (
-        <div role="note" style={{ ...avisoQueFalta, display: 'flex', alignItems: 'center', gap: 8, textAlign: 'left' }}>
-          <AlertTriangle size={20} strokeWidth={1.75} aria-hidden="true" style={{ flex: 'none', color: 'var(--status-warn-fg)' }} />
-          Datos parciales: el scoring puede no ser exacto.
-        </div>
-      )}
+      <AvisoDeDatosParciales details={setup.details} />
     </>
+  )
+}
+
+/** Solo lo de los datos parciales: en la pantalla de siempre, que los tees no cargaron lo dice su pie, que siempre se ve. */
+export function AvisoDeDatosParciales({ details }: Pick<EstadoDeCancha, 'details'>) {
+  if (!details || details.has_holes) return null
+  return (
+    <div role="note" style={{ ...avisoQueFalta, display: 'flex', alignItems: 'center', gap: 8, textAlign: 'left' }}>
+      <AlertTriangle size={20} strokeWidth={1.75} aria-hidden="true" style={{ flex: 'none', color: 'var(--status-warn-fg)' }} />
+      Datos parciales: el scoring puede no ser exacto.
+    </div>
   )
 }

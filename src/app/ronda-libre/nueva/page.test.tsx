@@ -6,7 +6,7 @@ import type { RondaReciente } from '@/lib/data/ronda-libre-nueva'
 import type { CreadorDeRonda } from './hooks/useCreadorDeRonda'
 import { TOPE_PARA_DECIDIR_MS } from './hooks/usePantallaDeNuevaRonda'
 
-const red = vi.hoisted(() => ({ creador: {} as CreadorDeRonda, pantalla: vi.fn(), creando: false }))
+const red = vi.hoisted(() => ({ creador: {} as CreadorDeRonda, pantalla: vi.fn(), creando: false, cancha: { error: false, reintentando: false, conHoyos: true }, reintentar: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
 vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }))
@@ -24,8 +24,8 @@ vi.mock('./hooks/useEmbudoDeNuevaRonda', () => ({
 }))
 vi.mock('./hooks/useSetupDeCancha', () => ({
   useSetupDeCancha: () => ({
-    details: { par_total: 72 }, tees: [], loops: [], recorridosElegidos: [], setRecorridosElegidos: vi.fn(),
-    cargando: false, error: false, reintentar: vi.fn(),
+    details: red.cancha.error ? null : { par_total: 72, has_holes: red.cancha.conHoyos }, tees: [], loops: [], recorridosElegidos: [], setRecorridosElegidos: vi.fn(),
+    cargando: red.cancha.reintentando, error: red.cancha.error, reintentando: red.cancha.reintentando, reintentar: red.reintentar,
   }),
 }))
 vi.mock('./hooks/useHandicapDeCancha', () => ({
@@ -62,6 +62,8 @@ const pasar = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsyn
 beforeEach(() => {
   red.creador = creador()
   red.creando = false
+  red.cancha = { error: false, reintentando: false, conHoyos: true }
+  red.reintentar.mockReset()
   red.pantalla.mockReset()
   vi.stubGlobal('fetch', vi.fn((url: string) => (url === '/api/ronda-libre/pantalla' ? red.pantalla() : new Promise(() => {}))))
   enLaUrl('')
@@ -98,6 +100,36 @@ describe('Nueva ronda con el interruptor apagado', () => {
     expect(cambios).toHaveLength(0)
     expect(container.innerHTML).toBe(alDibujar)
     expect([...container.querySelectorAll('*')].every((n, i) => n === nodos[i])).toBe(true)
+  })
+})
+
+describe('la pantalla de siempre, con la cancha sin cargar', () => {
+  const reintentar = () => screen.queryAllByRole('button', { name: 'Reintentar' })
+  beforeEach(() => { red.pantalla.mockReturnValue(contesta('apagado')) })
+
+  it('un solo aviso y un solo «Reintentar», en el pie pegado abajo', () => {
+    red.cancha.error = true
+    render(<NuevaRondaLibrePage />)
+    const cta = document.getElementById('nueva-ronda-cta')!
+    expect(reintentar()).toHaveLength(1)
+    expect(cta.parentElement!.contains(reintentar()[0])).toBe(true)
+    expect(screen.getAllByText(/No cargaron los tees/)).toEqual([cta])
+    expect(screen.queryByRole('alert')).toBeNull()
+    act(() => reintentar()[0].click())
+    expect(red.reintentar).toHaveBeenCalledTimes(1)
+  })
+
+  it('mientras reintenta, un solo «Cargando la cancha…» y nada que tocar', () => {
+    red.cancha.reintentando = true
+    render(<NuevaRondaLibrePage />)
+    expect(screen.getAllByText('Cargando la cancha…')).toEqual([document.getElementById('nueva-ronda-cta')])
+    expect(reintentar()).toHaveLength(0)
+  })
+
+  it('«Datos parciales» sigue bajo la cancha', () => {
+    red.cancha.conHoyos = false
+    render(<NuevaRondaLibrePage />)
+    expect(document.getElementById('nueva-ronda-cancha')!.textContent).toContain('Datos parciales')
   })
 })
 
