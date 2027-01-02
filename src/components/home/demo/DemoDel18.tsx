@@ -28,6 +28,7 @@ const D = HOME.demo
 const ORDEN: Pantalla[] = ['tabla', 'anotar', 'imagen']
 const SIN_FECHA = { date_start: null }
 const nada = () => false
+const SIN_LA_IMAGEN = { armando: D.armandoImagen, demora: D.demoraImagen, fallo: D.sinImagen }
 
 type Partida = ReturnType<typeof usePartidaDel18>
 
@@ -139,8 +140,7 @@ function LaImagen({ p }: { p: Partida }) {
         {/* Un blob recién dibujado en el navegador: `next/image` no aporta nada. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {p.imagen.estado === 'lista' && <img src={p.imagen.url} alt={D.imagenAlt} />}
-        {p.imagen.estado === 'armando' && <p role="status">{D.armandoImagen}</p>}
-        {p.imagen.estado === 'fallo' && <p role="status">{D.sinImagen}</p>}
+        {p.imagen.estado !== 'lista' && <p role="status">{SIN_LA_IMAGEN[p.imagen.estado]}</p>}
       </div>
       <div className="tel-pie">
         <button type="button" className="tel-boton suave" onClick={p.jugar}>{D.otraVez}</button>

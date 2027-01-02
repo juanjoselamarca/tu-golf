@@ -17,7 +17,7 @@ const NUMERO_MS = 150
 /** Green al atardecer, con el cielo arriba para el título. */
 const FOTO = GALERIA_DE_PORTADA.find((f) => f.src.includes('02-green-atardecer')) ?? GALERIA_DE_PORTADA[0]
 
-export type ImagenDeLaDemo = { estado: 'armando' | 'fallo' } | { estado: 'lista'; url: string }
+export type ImagenDeLaDemo = { estado: 'armando' | 'demora' | 'fallo' } | { estado: 'lista'; url: string }
 const ARMANDO: ImagenDeLaDemo = { estado: 'armando' }
 
 /** El generador se baja recién al finalizar: no pesa en la entrada. */
@@ -92,8 +92,13 @@ export function usePartidaDel18(telefono: RefObject<HTMLElement | null>) {
     luego(() => setCerrada(true), CIERRE_MS)
     posthog?.capture('home_demo_finalizada', { golpes_en_el_18: finales[ULTIMO] })
     const esta = ++vuelta.current
-    luego(() => setImagen((i) => (i.estado === 'armando' ? { estado: 'fallo' } : i)), ESPERA_IMAGEN_MS)
-    armarImagen(misGolpes(finales)).then(
+    let respondio = false
+    luego(() => {
+      if (respondio) return
+      setImagen({ estado: 'demora' })
+      captureError(new Error('La imagen de la demo se demoró demasiado'), { context: 'home.demo.imagen' })
+    }, ESPERA_IMAGEN_MS)
+    armarImagen(misGolpes(finales)).finally(() => { respondio = true }).then(
       (nueva) => {
         if (vuelta.current !== esta) { URL.revokeObjectURL(nueva); return }
         url.current = nueva

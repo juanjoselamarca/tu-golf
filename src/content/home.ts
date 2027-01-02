@@ -73,6 +73,7 @@ export const HOME = {
     verImagen: 'Ver la imagen del resultado',
     imagenAlt: 'Imagen del resultado, lista para compartir',
     armandoImagen: 'Armando la imagen…',
+    demoraImagen: 'La imagen se está demorando.',
     sinImagen: 'No se pudo armar la imagen.',
     otraVez: 'Jugar de nuevo',
     crear: 'Crear cuenta',

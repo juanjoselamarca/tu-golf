@@ -22,6 +22,7 @@ export default function CopaEnElTelefono({ fase, vez }: { fase: FaseDeLaCopa; ve
     const telefono = pantalla?.parentElement
     if (!telefono) return
     const medir = () => {
+      if (!telefono.clientWidth) return
       const zoom = telefono.clientWidth / ANCHO_DEL_TELEFONO
       // El alto también es el del teléfono: el aviso y la celebración quedan siempre a la vista.
       setMedida({ zoom, height: telefono.clientHeight / zoom })

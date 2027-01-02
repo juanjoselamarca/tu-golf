@@ -45,6 +45,13 @@ describe('la partida de la portada', () => {
     expect(final(6, 'imagen')).toBe('Esta vez ganó Tiger.')
   })
 
+  it('el renglón siempre cabe en una línea del celular: dos empujan el teléfono y cortan su botón', () => {
+    const dichos = [3, 4, 5, 6, 7, 8, 9].flatMap((g) => [
+      diceAl({ 18: g }), ...(['tabla', 'imagen'] as const).map((pantalla) => diceAl({ 18: g }, { pantalla, cerrada: true })),
+    ]).concat(diceAl({}), diceAl({ 17: 9 }), ...[true, false].map((tigerTermino) => diceAl({}, { pantalla: 'tabla', tigerTermino })))
+    expect(dichos.filter((d) => d.length > 42)).toEqual([])
+  })
+
   it('la imagen lleva los números de la tabla, y el hándicap siempre entero', () => {
     const img = imagenDelResultado(misGolpes({ 18: 4 }))
     expect(img.filas.map((f) => [f.posicion, f.nombres[0], ...f.valores])).toEqual([
