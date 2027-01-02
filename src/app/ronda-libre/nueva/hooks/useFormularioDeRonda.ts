@@ -37,6 +37,7 @@ import { useDiaDeHoy } from './useDiaDeHoy'
 import type { NuevesRepetidos } from './useSetupDeCancha'
 
 export const FALTA_UN_NOMBRE = 'Falta un nombre'
+export const FALTA_UN_TEE = 'Falta un tee'
 
 /** El aviso único de "falta escribir un nombre" del asistente (formatos de equipo y Timba libre). */
 export function problemaPorNombresQueFaltan(cuantos: number): ProblemaDeLaRonda | null {
@@ -59,7 +60,7 @@ export function problemaPorTeesQueFaltan(
   const detalle = !faltaElDelCreador ? `Elige el tee de ${nombres}.`
     : nombres ? `Elige tu tee y el de ${nombres}.`
       : 'Elige tu tee.'
-  return { titulo: 'Falta un tee', detalle }
+  return { titulo: FALTA_UN_TEE, detalle }
 }
 
 export { ID_DEL_CREADOR } from './equipos-del-formulario'

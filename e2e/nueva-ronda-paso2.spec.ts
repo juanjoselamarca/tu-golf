@@ -247,9 +247,9 @@ test('Match Play con 2: la crea, con el mismo cuerpo que la clásica', async ({ 
   // Sin índice no se crea: lo piden el cuadro de cada fila y el botón, sin un aviso que lo repita.
   await expect(page.getByRole('note')).toHaveCount(0)
   await expect(cta(page)).toHaveText('Índice requerido')
-  await filaDe(page, 0).click()
+  await cta(page).click() // Abre la ficha del primero que no lo tiene: el creador y después Andrés.
   await llenar(page, { indice: '12.4' })
-  await filaDe(page, 1).click()
+  await cta(page).click()
   await llenar(page, { indice: '20' })
   await expect(page.getByText(/recibe/).first()).toBeVisible()
   const nueva = await crear(page, true)

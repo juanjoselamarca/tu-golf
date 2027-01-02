@@ -4,6 +4,7 @@ import { esIndiceDeHandicapValido } from '@/golf/handicap-index-range'
 import { TITULO_CARTA_DE_DAMAS } from '@/golf/ronda-libre/neto-sin-tee'
 import { ID_DEL_CREADOR } from './equipos-del-formulario'
 import { avisosDeIndice, ctaSinRepetir, frenaElIndice } from './avisos-de-indice'
+import { dondeSeResuelve } from './donde-se-resuelve'
 import type { Vista } from './navegacion-de-nueva-ronda'
 import { useAgregarJugadores } from './useAgregarJugadores'
 import { ctaConHuecos, useEquiposDelPaso2 } from './useEquiposDelPaso2'
@@ -96,10 +97,16 @@ export function usePasoDeJugadores(nueva: NuevaRonda) {
   // Con alguien sin tee en la carta, poner un índice no destraba nada: el botón dice lo que sí.
   const ronda = { formato: nueva.formatoQueViaja, modo: form.modo, jugadores: jugadores.map(j => ({ ...j, sinHcp: nueva.sinHcp(j) })) }
   const avisos = soloEquipos || nueva.cta.problema?.titulo === TITULO_CARTA_DE_DAMAS ? [] : avisosDeIndice(ronda)
+  const conHuecos = ctaConHuecos(nueva.cta, porEquipos.equipos)
+  const cta = ctaSinRepetir(conHuecos, !soloEquipos && frenaElIndice(ronda), nueva.reintentar != null)
 
   return {
     lista, cadaUnoLaSuya, agregar, porEquipos, avisos,
-    cta: ctaSinRepetir(ctaConHuecos(nueva.cta, porEquipos.equipos), !soloEquipos && frenaElIndice(ronda), nueva.reintentar != null),
+    cta,
+    /** Lo que abre el botón cuando nombra una falta; en «Solo equipos» todo se escribe ahí mismo. */
+    seResuelve: soloEquipos ? null : dondeSeResuelve({
+      cta, neto: form.modo === 'neto', formato: nueva.formatoQueViaja, lista, faltaGente: conHuecos !== nueva.cta, cupo: agregar.cupo, hcpPorRevisar: nueva.hcpPorRevisar,
+    }),
     /**
      * «Tarjeta» se elige mientras haya a quién anotarle; en «Cada uno la suya» sigue a la vista para poder volver. Timba y Skins
      * la lleva uno solo (sus puntos van por jugador): al elegirlos queda «La llevo yo» y no hay otra que ofrecer.

@@ -181,6 +181,8 @@ async function quieta() {
 const tocar = (b: Element) => { fireEvent.click(b) }
 const botones = (en: ParentNode) => [...en.querySelectorAll('button')].filter(b => !b.disabled)
 const boton = (rotulado: RegExp, en: ParentNode = document) => botones(en).find(b => rotulado.test(rotulo(b)))
+/** El botón crea; si nombra una falta también se toca, pero abre dónde arreglarla. */
+const seCrea = () => !cta()!.disabled && /^Ir al hoyo/.test(cta()!.textContent ?? '')
 const TEXTOS = ['', 'Juan', 'María José Soto', '4', '12', '12.5', '+2', 'abc', '99']
 
 /** El cuerpo que se manda al tocar «Ir al hoyo» (el servidor responde que no, así la pantalla sigue abierta). */
@@ -299,8 +301,8 @@ async function caminar(azar: Azar, traza: string[]) {
     await ir(boton(/^Cambiar la cancha/), 'la cancha')
     await ir(boton(/20 dic/), 'repetir la ronda')
     await ir(boton(/^Elegir (jugadores|equipos)/), 'Elegir jugadores')
-    if (red.formatoDePartida) expect([cta()!.textContent, cta()!.disabled]).toEqual([expect.stringContaining('Ir al hoyo'), false])
-    if (!cta()!.disabled) await crearYRevisar()
+    if (red.formatoDePartida) expect(seCrea(), cta()!.textContent ?? '').toBe(true)
+    if (seCrea()) await crearYRevisar()
   }
   if (red.enSoloRojo) {
     // Una dama y un varón en la carta que solo publica el Rojo: en neto se dice qué falta, y gross lo destraba.
@@ -350,7 +352,7 @@ async function caminar(azar: Azar, traza: string[]) {
     for (const caja of cajas()) expect(caja).toMatch(/: (\+?\d+|—|Índice)$/)
     // El pie siempre dice algo: a qué hoyo va o qué falta.
     expect(cta()!.textContent?.trim(), 'pie mudo').toBeTruthy()
-    const lista = !cta()!.disabled
+    const lista = seCrea()
     if (!azar.si(lista ? (red.conMotor ? 1 : 0.6) : 0.3)) continue
     const mandado = lista ? await crearYRevisar() : null
     // El mismo estado, dibujado por la clásica: frena lo mismo y, si crea, manda lo mismo.
@@ -375,7 +377,7 @@ async function caminar(azar: Azar, traza: string[]) {
   await ir(boton(/^Gross/), 'Gross')
   await ir(boton(/^Elegir jugadores/), 'Elegir jugadores')
   expect(vista()).toBe('paso2')
-  for (let i = 0; cta()!.disabled; i++) {
+  for (let i = 0; !seCrea(); i++) {
     expect(i, `no se puede destrabar: ${cta()!.textContent}`).toBeLessThan(5)
     const filas = [...document.querySelectorAll('ul[aria-label="Jugadores"] > li')]
     const otra = filas.length > 1

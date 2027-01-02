@@ -323,6 +323,8 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
     hcpMostrado,
     /** La carta no publica un tee suyo: no tiene HCP en ella, y un índice no se lo daría. */
     sinHcp,
+    /** De quién es el HCP a mano que no existe con su tee. */
+    hcpPorRevisar: hcpAMano.porRevisar,
     /** Pide los datos de un tee que todavía nadie juega: el del invitado que se está agregando. */
     cotizarTee: setTeeACotizar,
     diferenciaDelMatch: esMatchNeto ? { jugadorA: ladoDelMatch(jugadores[0]), jugadorB: ladoDelMatch(jugadores[1]) } : null,

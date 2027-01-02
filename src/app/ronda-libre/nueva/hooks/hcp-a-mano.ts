@@ -32,6 +32,9 @@ export function hcpManualDeLaRonda(modo: ModoJuego, hcpManualDe: (id: string) =>
   return modo === 'neto' ? hcpManualDe : () => null
 }
 
+/** El HCP escrito que no existe con ese tee: de quién es y con qué título frena. */
+export interface HcpPorRevisar { id: string; titulo: string }
+
 /**
  * «HCP a mano» (solo esta ronda): el creador escribe el HCP de un jugador y la ronda juega con el índice que, con su
  * tee y en esta ronda, muestra exactamente ese HCP (`indiceParaHcp`, la inversa del motor).
@@ -47,8 +50,9 @@ export function conHcpAMano<J extends { id: string; nombre: string; indice: numb
   jugadores: J[],
   hcpManualDe: (id: string) => number | null,
   indiceParaHcp: (hcp: number, tee: string | null) => IndiceParaHcp,
-): { jugadores: (J & { hcpManual: number | null; indicePropio: number | null })[]; problema: ProblemaDeLaRonda | null; reintentable: boolean } {
+): { jugadores: (J & { hcpManual: number | null; indicePropio: number | null })[]; problema: ProblemaDeLaRonda | null; reintentable: boolean; porRevisar: HcpPorRevisar | null } {
   let problema: ProblemaDeLaRonda | null = null
+  let porRevisar: HcpPorRevisar | null = null
   let reintentable = false
   const resueltos = jugadores.map(j => {
     const hcp = hcpManualDe(j.id)
@@ -65,8 +69,9 @@ export function conHcpAMano<J extends { id: string; nombre: string; indice: numb
           ? { titulo: 'No pudimos cargar la cancha', detalle: `Sin ella no se puede usar el HCP ${formatearHandicap(hcp)} de ${j.nombre}.` }
           : { titulo: `HCP ${formatearHandicap(hcp)} no existe con ese tee`, detalle: `Revisa el HCP de ${j.nombre}.`, esError: true }
       reintentable = r.estado === 'sin-dato'
+      if (r.estado === 'fuera-de-rango') porRevisar = { id: j.id, titulo: problema.titulo }
     }
     return { ...j, hcpManual: hcp, indicePropio: j.indice, indice: null }
   })
-  return { jugadores: resueltos, problema, reintentable }
+  return { jugadores: resueltos, problema, reintentable, porRevisar }
 }

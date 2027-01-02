@@ -18,6 +18,13 @@ describe('PieDeLaRonda: un problema sin detalle', () => {
     expect(screen.getByRole('button').hasAttribute('aria-describedby')).toBe(false)
   })
 
+  it('con dónde resolverlo, el botón se toca y abre eso; nunca crea', () => {
+    const [onCrear, onResolver] = [vi.fn(), vi.fn()]
+    render(<PieDeLaRonda cta={{ texto: 'Falta un tee', habilitado: false, problema: { titulo: 'Falta un tee', detalle: '' } }} creando={false} onCrear={onCrear} onResolver={onResolver} />)
+    screen.getByRole('button').click()
+    expect([onResolver.mock.calls.length, onCrear.mock.calls.length]).toEqual([1, 0])
+  })
+
   it('con detalle, se ve y describe al botón', () => {
     pie('Falta el de Pía.')
     expect(screen.getByRole('button', { description: 'Falta el de Pía.' })).toBeTruthy()
