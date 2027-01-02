@@ -15,7 +15,7 @@ const CON_MOTOR = Number(process.env.CAMINATA_CON_MOTOR ?? Math.ceil(SECUENCIAS 
 const PASOS = Number(process.env.CAMINATA_PASOS ?? 15)
 
 const red = vi.hoisted(() => ({
-  creador: {} as CreadorDeRonda, variante: 'dos-pasos' as 'dos-pasos' | 'clasica', conMotor: false, enSoloRojo: false, cliente: (): unknown => ({}), fetch: vi.fn(),
+  creador: {} as CreadorDeRonda, variante: 'dos-pasos' as 'dos-pasos' | 'clasica', conMotor: false, enSoloRojo: false, formatoDePartida: null as string | null, cliente: (): unknown => ({}), fetch: vi.fn(),
   canchas: [] as { id: string | null; nombre: string }[], setups: {} as Record<string, SetupDeCancha>,
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
@@ -81,7 +81,7 @@ vi.mock('@/lib/data/skins-ronda-nueva', async original => ({
 }))
 
 import { cargarCourseData, resolverCourseHandicapDisplay, cargarCourseDataParaMostrar } from '@/golf/core/course-handicap'
-import { isSharedBallFormat, isTeamFormat, KNOWN_FORMAT_KEYS } from '@/golf/formats'
+import { isMatchPlayFormat, isSharedBallFormat, isTeamFormat, KNOWN_FORMAT_KEYS } from '@/golf/formats'
 import { formatearHandicap } from '@/golf/handicap-index-range'
 import { teeNoExisteParaElGenero } from '@/golf/courses/tee-solo-damas'
 import { sinHcpPorTee } from '@/golf/ronda-libre/neto-sin-tee'
@@ -138,11 +138,16 @@ function creadorAlAzar(azar: Azar): CreadorDeRonda {
   if (red.enSoloRojo) Object.assign(ronda, {
     formato_juego: 'stroke_play', modo_juego: 'neto', jugadores: [{ nombre: 'Nico', handicap: 8, tees: null, esCreador: false, perfilId: 'p1', genero: 'M' }],
   })
-  const nuevo = !red.conMotor && !red.enSoloRojo && azar.si(0.3)
+  if (red.formatoDePartida) Object.assign(ronda, {
+    formato_juego: red.formatoDePartida, jugadores: ronda.jugadores.concat(ronda.jugadores, ronda.jugadores).slice(0, isMatchPlayFormat(red.formatoDePartida) ? 1 : 3)
+      .map((j, i) => ({ ...j, nombre: NOMBRES[i], handicap: 8 + i, tees: 'azul', perfilId: null })),
+  })
+  const nuevo = !red.conMotor && !red.enSoloRojo && !red.formatoDePartida && azar.si(0.3)
   return {
     userId: 'u1', nombre: 'Ana', indice: azar.uno(red.conMotor ? [-1.5, 12.4] : [null, 12.4]), genero: azar.uno(['F', 'M', null]), setIndice: vi.fn(), rondasLeidas: true,
     rondasRecientes: nuevo ? [] : [ronda], ultimaCancha: nuevo ? null : { id: cancha.id, nombre: cancha.nombre }, yaCreoUnaRonda: !nuevo, cargado: true,
     ...(red.enSoloRojo && { genero: 'F', indice: 12.4 }),
+    ...(red.formatoDePartida && { indice: 12.4 }),
   } as CreadorDeRonda
 }
 
@@ -285,12 +290,13 @@ async function caminar(azar: Azar, traza: string[]) {
     CUENTA.formatos.add(mandado.formato_juego)
     return mandado
   }
-  if (red.conMotor || red.enSoloRojo) {
+  if (red.conMotor || red.enSoloRojo || red.formatoDePartida) {
     // Con el motor se parte de la ronda repetida, ya con todos: a azar casi ninguna llega en neto, con índices y completa.
     if (vista() === 'paso2') { window.history.back(); await quieta() }
     await ir(boton(/^Cambiar la cancha/), 'la cancha')
     await ir(boton(/20 dic/), 'repetir la ronda')
     await ir(boton(/^Elegir (jugadores|equipos)/), 'Elegir jugadores')
+    if (red.formatoDePartida) expect([cta()!.textContent, cta()!.disabled]).toEqual([expect.stringContaining('Ir al hoyo'), false])
     if (!cta()!.disabled) await crearYRevisar()
   }
   if (red.enSoloRojo) {
@@ -404,12 +410,16 @@ describe('caminata al azar', () => {
     if (red.conMotor) red.canchas = DE_LA_BASE
     Object.assign(CUENTA, { hcps: 0, equipos: 0, toques: 0, creadas: 0, comparadas: 0, varonesEnSoloRojo: 0, damasEnSoloRojo: 0, formatos: new Set<string>() })
     for (let n = 0; n < secuencias; n++) {
-      red.enSoloRojo = !red.conMotor && n % 8 === 1
+      // Según la semilla de la secuencia y no su número: la que falla se repite sola con la suya.
+      const semilla = SEMILLA + n
+      red.enSoloRojo = !red.conMotor && semilla % 8 === 1
+      // Una de cada dos parte creando una ronda en el formato que le toca: así se pasa por todos, también en la corrida corta.
+      red.formatoDePartida = !red.conMotor && semilla % 2 === 0 ? KNOWN_FORMAT_KEYS[(semilla / 2) % KNOWN_FORMAT_KEYS.length] : null
       const traza: string[] = []
       try {
-        await caminar(azarDesde(SEMILLA + n), traza)
+        await caminar(azarDesde(semilla), traza)
       } catch (e) {
-        throw new Error(`Secuencia ${n}${cual} (CAMINATA_SEMILLA=${SEMILLA + n} CAMINATA_SECUENCIAS=1)\n${traza.join('\n')}\n→ ${(e as Error).message}`, { cause: e })
+        throw new Error(`Secuencia ${n}${cual} (CAMINATA_SEMILLA=${semilla} CAMINATA_SECUENCIAS=1)\n${traza.join('\n')}\n→ ${(e as Error).message}`, { cause: e })
       }
       cleanup()
       window.history.replaceState(null, '', '/ronda-libre/nueva')
@@ -418,14 +428,15 @@ describe('caminata al azar', () => {
     // Que de verdad haya caminado: si la pantalla cambia y los toques ya no llegan a crear, esto lo dice.
     expect(CUENTA.creadas).toBeGreaterThan(secuencias)
     expect(CUENTA.comparadas).toBeGreaterThan(secuencias / 4)
-    if (!red.conMotor && secuencias > 1) {
+    if (!red.conMotor && secuencias >= 2 * KNOWN_FORMAT_KEYS.length) {
+      expect([...CUENTA.formatos].sort()).toEqual([...KNOWN_FORMAT_KEYS].sort())
       expect(CUENTA.varonesEnSoloRojo).toBeGreaterThan(0)
       expect(CUENTA.damasEnSoloRojo).toBeGreaterThan(0)
     }
     if (red.conMotor) {
       expect(CUENTA.hcps).toBeGreaterThan(secuencias * 3)
       expect(CUENTA.equipos).toBeGreaterThan(secuencias / 2)
-    } else if (secuencias >= 100) expect(CUENTA.formatos.size).toBeGreaterThanOrEqual(KNOWN_FORMAT_KEYS.length - 1)
+    }
     // Medido: 0,5 s por secuencia y 0,9 s con el motor; el tope es el triple.
   }, Math.max(SECUENCIAS, CON_MOTOR, 25) * 2_600)
 })
