@@ -4,6 +4,7 @@ import { useEffect, useRef, type CSSProperties } from 'react'
 import type { NuevaRonda } from '../../hooks/useNuevaRonda'
 import { puedeMostrar } from '../../hooks/hojas-de-la-vista'
 import { usePasoDeJugadores, type PasoDeJugadores } from '../../hooks/usePasoDeJugadores'
+import { useValorDeLaTimba, type ValorDeLaTimba } from '../../hooks/useValorDeLaTimba'
 import { useVistaDeNuevaRonda, type Navegacion } from '../../hooks/useVistaDeNuevaRonda'
 import type { Vista } from '../../hooks/navegacion-de-nueva-ronda'
 import { colores } from '../estilos'
@@ -22,6 +23,7 @@ interface PropsDeVista {
   nueva: NuevaRonda
   nav: Navegacion
   paso2: PasoDeJugadores
+  valorTimba: ValorDeLaTimba
 }
 
 const VISTAS: Record<Vista, (p: PropsDeVista) => React.ReactNode> = {
@@ -42,10 +44,12 @@ const VISTAS: Record<Vista, (p: PropsDeVista) => React.ReactNode> = {
  */
 export function NuevaRondaDosPasos({ nueva }: { nueva: NuevaRonda }) {
   const paso2 = usePasoDeJugadores(nueva)
+  const valorTimba = useValorDeLaTimba(nueva)
   const nav = useVistaDeNuevaRonda({
     entrada: nueva.entrada,
-    puedeMostrar: (v, h) =>
-      puedeMostrar({ ...nueva, hayFicha: paso2.hayFicha, hayEquipos: paso2.porEquipos.hay, hayHcpDelEquipo: paso2.porEquipos.hayHcp }, v, h),
+    puedeMostrar: (v, h) => puedeMostrar({
+      ...nueva, hayFicha: paso2.hayFicha, hayEquipos: paso2.porEquipos.hay, hayHcpDelEquipo: paso2.porEquipos.hayHcp, hayValorDeTimba: valorTimba.hay,
+    }, v, h),
     puedeEstar: paso2.puedeEstar,
   })
   const { vista } = nav
@@ -65,7 +69,7 @@ export function NuevaRondaDosPasos({ nueva }: { nueva: NuevaRonda }) {
 
   return (
     <div ref={raiz} data-vista={vista} className="nueva-ronda-dos-pasos" inert={nueva.creando} style={fondoStyle}>
-      <div style={columnaStyle}>{VISTAS[vista]({ nueva, nav, paso2 })}</div>
+      <div style={columnaStyle}>{VISTAS[vista]({ nueva, nav, paso2, valorTimba })}</div>
     </div>
   )
 }

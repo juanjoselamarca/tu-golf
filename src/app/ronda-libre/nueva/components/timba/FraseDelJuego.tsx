@@ -37,18 +37,29 @@ export function renglonesConPuntuacion(trozos: readonly TrozoDeFrase[]): Pieza[]
   return piezas
 }
 
+/** La hoja de alternativas abierta (por el título del valor) y quién la mueve. */
+export interface HojaDelValor {
+  titulo: string | null
+  abrir: (titulo: string) => void
+  cerrar: () => void
+}
+
 interface Props {
   config: ConfigJuego
   holes: number
   onConfig: (c: ConfigJuego) => void
   /** Renglones corridos en vez de uno cada 44 px. */
   compacta?: boolean
+  /** Con ella, la hoja la maneja quien llama (la navegación de la pantalla de dos pasos); sin ella, la frase sola. */
+  hoja?: HojaDelValor
 }
 
 /** "Así se juega": la frase con cada valor tocable; tocarlo abre sus alternativas en una hoja inferior. */
-export function FraseDelJuego({ config, holes, onConfig, compacta }: Props) {
-  const [abierto, setAbierto] = useState<Valor | null>(null)
+export function FraseDelJuego({ config, holes, onConfig, compacta, hoja }: Props) {
+  const [propio, setPropio] = useState<string | null>(null)
+  const { titulo, abrir, cerrar } = hoja ?? { titulo: propio, abrir: setPropio, cerrar: () => setPropio(null) }
   const trozos = fraseDelJuego(config, holes)
+  const abierto = trozos.find((t): t is Valor => t.tipo === 'valor' && t.titulo === titulo) ?? null
 
   return (
     <>
@@ -63,7 +74,7 @@ export function FraseDelJuego({ config, holes, onConfig, compacta }: Props) {
                 type="button"
                 aria-haspopup="dialog"
                 aria-label={`${t.valor.titulo}: ${t.valor.texto}. Cambiar`}
-                onClick={() => setAbierto(t.valor)}
+                onClick={() => abrir(t.valor.titulo)}
                 style={{
                   // El botón mide lo que mide su texto (sea "2" o "peor bola"), así la frase se lee corrida
                   // y la puntuación queda pegada. El área táctil de 44×44 la da el hijo absoluto, que no
@@ -87,7 +98,7 @@ export function FraseDelJuego({ config, holes, onConfig, compacta }: Props) {
             </span>
           ))}
       </p>
-      <BottomSheet abierto={abierto != null} onCerrar={() => setAbierto(null)} etiqueta={abierto?.titulo ?? ''}>
+      <BottomSheet abierto={abierto != null} onCerrar={cerrar} etiqueta={abierto?.titulo ?? ''}>
         {abierto && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <div style={{ fontSize: FONT_SIZE.body, fontWeight: 600, marginBottom: '4px' }}>{abierto.titulo}</div>
@@ -96,7 +107,7 @@ export function FraseDelJuego({ config, holes, onConfig, compacta }: Props) {
                 key={o.etiqueta}
                 type="button"
                 aria-pressed={o.activa}
-                onClick={() => { onConfig(o.config); setAbierto(null) }}
+                onClick={() => { onConfig(o.config); cerrar() }}
                 style={{
                   minHeight: '52px', display: 'flex', alignItems: 'center', justifyContent: 'space-between',
                   padding: '0 16px', borderRadius: '12px', fontSize: FONT_SIZE.body, fontWeight: 600, cursor: 'pointer',

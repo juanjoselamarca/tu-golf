@@ -187,6 +187,29 @@ describe('formato y score', () => {
     await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy())
   })
 
+  it('Timba: «atrás» cierra la hoja de un valor sin salir de la Timba, y «adelante» la reabre con lo elegido', async () => {
+    montar()
+    tocar('Más')
+    await enVista('mas')
+    tocar(/^Timba/)
+    await enVista('timba')
+    const abrirValor = () => tocar(/^Lo que resta el peor del hoyo: /)
+    tocar(/^Personalizado/)
+    abrirValor()
+    await waitFor(() => expect(screen.getByRole('dialog', { name: 'Lo que resta el peor del hoyo' })).toBeTruthy())
+    window.history.back()
+    await hojaCerrada()
+    await enVista('timba')
+    abrirValor()
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy())
+    tocar('Resta 3')
+    await hojaCerrada()
+    await enVista('timba')
+    window.history.forward()
+    await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy())
+    expect(boton('Resta 3').getAttribute('aria-pressed')).toBe('true')
+  })
+
   it('un juego sin abrir dice «Próximamente» y tocarlo solo explica cómo se juega', async () => {
     red.permiso = 'no'
     montar()

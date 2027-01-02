@@ -22,7 +22,7 @@ export const ATRAS: Readonly<Record<Vista, Vista | null>> = {
 }
 
 /** Lo que se abre encima de una vista, desde abajo. «Atrás» la cierra y deja la vista donde estaba. */
-export const HOJAS = ['fecha', 'salida', 'planes', 'como-se-juega', 'ficha', 'como-se-lee', 'hcp-del-equipo', 'equipos'] as const
+export const HOJAS = ['fecha', 'salida', 'planes', 'como-se-juega', 'ficha', 'como-se-lee', 'hcp-del-equipo', 'equipos', 'valor-del-juego'] as const
 export type Hoja = (typeof HOJAS)[number]
 
 export interface EstadoDeNavegacion {
