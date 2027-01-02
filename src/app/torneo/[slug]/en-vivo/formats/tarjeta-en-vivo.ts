@@ -23,9 +23,12 @@ export function tarjetaDelEnVivo(
   const scores: Record<string, number> = {}
   p.scores_per_hole.forEach((s, i) => { if (s > 0) scores[String(i + 1)] = s })
   if (!holes.some((h) => scores[String(h.numero)])) return null
+  // Un Stroke Play Gross también muestra HCP y neto en la fila: su tarjeta dice en qué hoyos tenía palo (acá no hay el
+  // Gross/Neto de la ficha para pedirlo). En Stableford no: el modo cambia los puntos de cada hoyo.
+  const conPalos = t.formato === 'stroke_play' && p.net_total != null
   const cuenta = cuentaDeLaTarjeta(
     { hcp: p.tarjeta.hcp, sinIndice: p.sin_indice, holes: p.thru, claveEmpate: p.clave_empate },
-    { formato: t.formato, modoJuego: t.modo, vista: t.modo },
+    { formato: t.formato, modoJuego: t.modo, vista: conPalos ? 'neto' : t.modo },
   )
   return { holes, scores, ...cuenta, formato: cuenta.formato as ScorecardProps['formato'] }
 }

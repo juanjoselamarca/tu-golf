@@ -235,7 +235,7 @@ export default function IndividualLeaderboard({
 
             return (
               <Fragment key={p.id}>
-              <tr style={{ ...rowStyle, ...(tarjeta ? { cursor: 'pointer' } : {}) }} onClick={tarjeta ? () => setAbierta(estaAbierta ? null : p.id) : undefined}>
+              <tr className={tarjeta ? 'lb-se-abre' : undefined} style={rowStyle} onClick={tarjeta ? () => setAbierta(estaAbierta ? null : p.id) : undefined}>
                 <td style={tdNumStyle}>{posicion ?? EMPTY}</td>
                 <td style={{ ...tdStyle, fontWeight: isLeader ? 700 : isFinished ? 600 : 400, overflowWrap: 'break-word' }}>
                   {/* Sin `onClick`: el toque (y el Enter del teclado) sube a la fila, que se abre entera. */}
@@ -322,6 +322,9 @@ export default function IndividualLeaderboard({
           Un navegador sin container queries queda en compacto: Cat en la línea y HCP en columna. */}
       <style>{`
         .lb-individual table { --lb-pad-x: 4px; }
+        .lb-se-abre { cursor: pointer; }
+        .lb-se-abre:active > td { background: var(--surface-soft); }
+        @media (hover: hover) { .lb-se-abre:hover > td { background: var(--surface-soft); } }
         .leaderboard-hcp-full, .leaderboard-name-full, .leaderboard-apar-full { display: none; }
         .lb-col-cat { display: none; }
         .lb-hcp-inline, .lb-sep { display: none; }

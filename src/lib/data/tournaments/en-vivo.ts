@@ -29,6 +29,7 @@ import { buildLeaderboardFromLegacy } from '@/golf/leaderboard/build-from-legacy
 import type { TournamentLeaderboardContext } from '@/golf/leaderboard/types'
 import { hoyosDeLaTarjeta } from '@/golf/leaderboard/tarjeta-del-jugador'
 import { redondearHandicapWHS } from '@/golf/core/stroke-index'
+import { etiquetaHcpPct, hcpPctDelTorneo } from '@/golf/core/playing-handicap'
 import { componenteDelLeaderboard } from '@/lib/torneo/componente-del-leaderboard'
 import {
   fetchCourseHolesOLanza, fetchLegacyHcpContext, fetchLegacyPlayers, fetchRondaLibreJugadoresConCourseHcp, fetchRoundContexts, type Client,
@@ -276,6 +277,7 @@ export async function armarTorneoEnVivo(
       filaEnVivo(p, { ...(p.id ? metaPorId.get(p.id) : {}), groupId: (p.id && grupoDeJugador.get(p.id)) || null }))
   }
 
+  const etiquetaDelHcp = etiquetaHcpPct(hcpPctDelTorneo(row))
   const tournament: TorneoEnVivo['tournament'] = {
     id: row.id,
     slug: row.slug,
@@ -298,6 +300,7 @@ export async function armarTorneoEnVivo(
     // Fuente única de liveness (misma que /torneo): date-aware, no solo status.
     live: torneoEnVivo(row.status, row.date_start, row.date_end, new Date()),
     puntosPropios: juegaConPuntosPropios(row),
+    ...(etiquetaDelHcp ? { etiquetaHcpPct: etiquetaDelHcp } : {}),
     ...(juegaConPuntosPropios(row) ? { tablaStableford: tablaStablefordDelTorneo(row) } : {}),
     // Solo si el torneo lo guardó: un torneo sin modo (todos los de antes) sale idéntico.
     ...(modoDeMatchPlayGuardado(row.bracket_mode) ? { bracket_mode: modoDeMatchPlayGuardado(row.bracket_mode) } : {}),

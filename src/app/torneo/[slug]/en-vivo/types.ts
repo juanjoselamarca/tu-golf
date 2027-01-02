@@ -121,6 +121,8 @@ export interface LiveTournament {
   puntosPropios?: boolean
   /** Su tabla, para los puntos por hoyo de la tarjeta. Solo con `puntosPropios`: ausente, la oficial. */
   tablaStableford?: TablaStableford
+  /** «Hándicap al 80 %» (`etiquetaHcpPct`). Solo si no es al 100 %: la tarjeta reparte menos palos que el HCP de la fila. */
+  etiquetaHcpPct?: string
 }
 
 // Forma generica de un score "crudo" tal como viene de la tabla hole_scores en Supabase.

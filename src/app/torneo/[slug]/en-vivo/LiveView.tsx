@@ -32,6 +32,7 @@ import { dropFollowsStoppedFromNotifications } from '@/lib/tournament-notificati
 import LiveTabs, { type LiveTabValue } from './LiveTabs'
 import LiveFilterBar from './LiveFilterBar'
 import { TournamentWithdrawnList } from '../components/TournamentWithdrawnList'
+import { AvisoHcpPct } from '@/components/AvisoHcpPct'
 import IndividualLeaderboard from './formats/IndividualLeaderboard'
 import PadreHijoEnVivo from './formats/PadreHijoEnVivo'
 import {
@@ -212,6 +213,8 @@ export default function LiveView({
       case 'individual':
         if (format === 'stroke_play' || format === 'stableford') {
           return (
+            <>
+            <AvisoHcpPct etiqueta={tournament.etiquetaHcpPct} />
             <IndividualLeaderboard
               players={filteredPlayers}
               format={format}
@@ -222,6 +225,7 @@ export default function LiveView({
               posiciones={posicionesJugadores}
               tarjetas={tarjetas}
             />
+            </>
           )
         }
         // Fallback defensivo: torneos viejos sin formato definido se renderizan como stroke_play gross.

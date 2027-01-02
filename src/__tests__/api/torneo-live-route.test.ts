@@ -51,6 +51,9 @@ const leerCruces = vi.fn(async (): Promise<unknown[]> => [])
 vi.mock('@/lib/data/tournaments/cruces-de-la-llave-servidor', () => ({ crucesDeLaLlaveDelTorneo: () => leerCruces() }))
 
 import { GET } from '@/app/api/torneo/[slug]/live/route'
+import { tarjetaDelEnVivo } from '@/app/torneo/[slug]/en-vivo/formats/tarjeta-en-vivo'
+import { strokesRecibidosEnHoyo } from '@/golf/core/scoring'
+import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
 
 const INDICE_DE_PERFIL = 27.3
 const hoyos = (golpes: number[]) => golpes.map((g, i) => ({ hole_number: i + 1, gross_score: g }))
@@ -100,6 +103,31 @@ describe('GET /api/torneo/[slug]/live', () => {
     expect(Object.keys(json.hoyosDeLasTarjetas.base[0]).sort()).toEqual(['numero', 'par', 'stroke_index'])
     for (const p of json.players) expect(p.tarjeta.hcp === null || Number.isInteger(p.tarjeta.hcp)).toBe(true)
     expect(json.players[0]).toMatchObject({ id: 'p1', gross_total: 12, thru: 3, group_id: 'g1', category_id: 'c1' })
+  })
+
+  it('la tarjeta cuadra con su fila: gross menos los palos de los hoyos jugados da el neto (LEGACY y tarjetas de grupo)', async () => {
+    const cuadra = async () => {
+      const json = await (await pedir()).json()
+      const t = { hoyos: json.hoyosDeLasTarjetas, formato: json.tournament.format, modo: json.tournament.modo, totalRondas: 1 }
+      const filas = json.players.filter((p: { thru: number }) => p.thru > 0)
+      expect(filas.length).toBeGreaterThan(0)
+      for (const p of filas) {
+        const tarjeta = tarjetaDelEnVivo(p, t)!
+        const si = normalizedStrokeIndexByHole(tarjeta.holes, 9, tarjeta.holes.map((h) => h.numero))
+        const palos = Object.keys(tarjeta.scores).reduce((a, h) => a + strokesRecibidosEnHoyo(tarjeta.courseHandicap, si[Number(h)], 9), 0)
+        expect(palos).toBeGreaterThan(0)
+        expect(p.gross_total - palos).toBe(p.net_total)
+      }
+    }
+    await cuadra()
+    tablas = { ...tablas, tournaments: RL, ronda_libre_jugadores: JUGADORES }
+    await cuadra()
+  })
+
+  it('porcentaje de hándicap: viaja el aviso, y al 100 % no', async () => {
+    expect((await (await pedir()).json()).tournament.etiquetaHcpPct).toBeUndefined()
+    tablas = { ...tablas, tournaments: { ...LEGACY, hcp_pct: 80 } }
+    expect((await (await pedir()).json()).tournament.etiquetaHcpPct).toBe('Hándicap al 80 %')
   })
 
   it('match play con llave: no se arma la copa (los matches se leen una vez, como cruces de la llave; 5b)', async () => {

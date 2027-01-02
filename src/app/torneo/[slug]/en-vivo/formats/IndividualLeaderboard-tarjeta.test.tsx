@@ -40,6 +40,36 @@ describe('tabla en vivo: la tarjeta del jugador', () => {
     expect(t.queryByText('Neto')).toBeNull()
   })
 
+  it('Stroke Play Gross: la fila trae HCP y neto, así que la tarjeta también dice los palos', () => {
+    render(tabla([jugador('a', 'Ana Soto')], { ...tarjetas, modo: 'gross' }))
+    fireEvent.click(boton(/Ana Soto/))
+    expect(within(screen.getByTestId('tarjeta-abierta')).getAllByRole('img', { name: '1 palo' })).toHaveLength(6)
+  })
+
+  it('Stableford Gross: sin palos, porque los puntos de cada hoyo van en bruto', () => {
+    const t = { ...tarjetas, formato: 'stableford', modo: 'gross' } as const
+    expect(tarjetaDelEnVivo(jugador('a', 'Ana Soto', { points_total: 18 }), t)?.modo).toBe('gross')
+  })
+
+  it('sin hándicap: la tarjeta va en gross, sin palos', () => {
+    const p = jugador('a', 'Ana Soto', { sin_indice: true, net_total: undefined, tarjeta: { hcp: null, ronda: 1 } })
+    expect(tarjetaDelEnVivo(p, tarjetas)).toMatchObject({ courseHandicap: 0, modo: 'gross', formato: 'stroke_play' })
+  })
+
+  it('hándicap plus: dice en qué hoyos devuelve', () => {
+    render(tabla([jugador('a', 'Ana Soto', { net_total: 92, tarjeta: { hcp: -2, ronda: 1 } })]))
+    fireEvent.click(boton(/Ana Soto/))
+    expect(within(screen.getByTestId('tarjeta-abierta')).getAllByRole('img', { name: 'Devuelve 1 palo' })).toHaveLength(2)
+  })
+
+  it('con tres palos en un hoyo, la fila va en números (los puntos se tocaban a 320 px)', () => {
+    render(tabla([jugador('a', 'Ana Soto', { net_total: 45, tarjeta: { hcp: 45, ronda: 1 } })]))
+    fireEvent.click(boton(/Ana Soto/))
+    const t = within(screen.getByTestId('tarjeta-abierta'))
+    expect(t.getAllByRole('img', { name: '3 palos' }).map((e) => e.textContent)).toEqual(Array(9).fill('3'))
+    expect(t.getAllByRole('img', { name: '2 palos' }).map((e) => e.textContent)).toEqual(Array(9).fill('2'))
+  })
+
   it('sigue abierta la del mismo jugador cuando la tabla se reordena con el sondeo', () => {
     const a = jugador('a', 'Ana Soto'), b = jugador('b', 'Luz Rojas')
     const { rerender } = render(tabla([a, b]))
