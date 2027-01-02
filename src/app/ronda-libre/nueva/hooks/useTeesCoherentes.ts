@@ -1,8 +1,8 @@
 'use client'
 
 import { useEffect } from 'react'
-import { esTeeRojo } from '@/golf/courses/tee-solo-damas'
-import { SIN_TEE_ELEGIDO, teeSugerido, teesDeLosRecorridos } from '@/golf/courses/tees-de-recorridos'
+import { esTeeRojo, sinTeesParaElGenero, teeHeredadoPara } from '@/golf/courses/tee-solo-damas'
+import { TEE_SUGERIDO_POR_DEFECTO, teeSugerido, teesDeLosRecorridos } from '@/golf/courses/tees-de-recorridos'
 import type { CourseTee } from '@/lib/data/ronda-libre-nueva'
 import type { RivalDelCreador } from './useFormularioDeRonda'
 
@@ -35,25 +35,37 @@ interface Args {
 export function useTeesCoherentes({ tees, recorridos, rojoSinLeer = false, teeGlobal, generoDelCreador, onTeeGlobal, rivales, onTeeDeRival }: Args) {
   useEffect(() => {
     // Sin tees cargados (o una ficha sin tees publicados) no hay nada que corregir.
-    const hayTees = teesDeLosRecorridos(tees, recorridos).length > 0
+    const disponibles = teesDeLosRecorridos(tees, recorridos)
+    const hayTees = disponibles.length > 0
     const sePuedeCorregir = (tee: string) => !(rojoSinLeer && esTeeRojo(tee))
     const global = teeSugerido(tees, recorridos, teeGlobal, generoDelCreador)
     if (!sePuedeCorregir(teeGlobal)) {
       // Queda como está: la ronda espera a que se lea el rojo.
     } else if (global) {
       if (global !== teeGlobal) onTeeGlobal(global)
-    } else if (hayTees && teeGlobal) {
-      // El tee que tenía no está en la cancha y no hay otro que sugerirle (un varón en una ficha que solo publica el
-      // rojo de damas): queda sin tee, como un rival, y elige el suyo.
-      onTeeGlobal(SIN_TEE_ELEGIDO)
+    } else if (hayTees && teeGlobal !== TEE_SUGERIDO_POR_DEFECTO) {
+      // Un varón en una ficha que solo publica el rojo de damas: no hay cuál elegir, así que juega como en una cancha sin
+      // tees. Pedirle uno lo dejaba sin salida: la lista para elegirlo venía vacía.
+      onTeeGlobal(TEE_SUGERIDO_POR_DEFECTO)
     }
+    const elDeLaRondaNoSePublica = hayTees && !global && sePuedeCorregir(teeGlobal)
+    const teeDeLaRonda = global ?? (elDeLaRondaNoSePublica ? TEE_SUGERIDO_POR_DEFECTO : teeGlobal)
 
     rivales.forEach((rival, idx) => {
-      // `null` = hereda el tee de la ronda: no hay nada que corregir.
-      if (!rival.tees || !sePuedeCorregir(rival.tees)) return
+      const sinTees = sinTeesParaElGenero(disponibles, rival.genero)
+      if (!rival.tees) {
+        // `null` = hereda el tee de la ronda: no hay nada que corregir, salvo que no lo pueda heredar y tampoco haya otro
+        // para él, o que herede el de un creador sin tees y para este jugador sí haya uno.
+        if (sinTees && teeHeredadoPara(teeDeLaRonda, rival.genero) == null) onTeeDeRival(idx, TEE_SUGERIDO_POR_DEFECTO)
+        else if (!sinTees && elDeLaRondaNoSePublica) onTeeDeRival(idx, teeSugerido(tees, recorridos, null, rival.genero))
+        return
+      }
+      if (!sePuedeCorregir(rival.tees)) return
       const propio = teeSugerido(tees, recorridos, rival.tees, rival.genero)
       if (propio) {
         if (propio !== rival.tees) onTeeDeRival(idx, propio)
+      } else if (sinTees) {
+        if (rival.tees !== TEE_SUGERIDO_POR_DEFECTO) onTeeDeRival(idx, TEE_SUGERIDO_POR_DEFECTO)
       } else if (hayTees) {
         // Su tee no está en la cancha y no hay otro que sugerirle: vuelve a heredar el de la ronda (`teeDelRival`
         // decide si puede o si su tarjeta pide «Elige tee»).

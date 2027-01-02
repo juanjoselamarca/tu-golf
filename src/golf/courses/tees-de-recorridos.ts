@@ -18,7 +18,8 @@ interface TeeConNombre {
 /**
  * Tee que la app PRESELECCIONA cuando no hay uno elegido que siga siendo
  * válido. Distinto de `TEE_POR_DEFECTO` (`src/golf/ronda-libre/tee-del-jugador.ts`),
- * que sólo rescata al leer filas antiguas guardadas sin tee.
+ * que sólo rescata al leer filas antiguas guardadas sin tee. También el de una cancha que no publica tees, o ninguno para
+ * el género de quien juega (`sinTeesParaElGenero`).
  */
 export const TEE_SUGERIDO_POR_DEFECTO = 'blanco'
 
@@ -63,12 +64,6 @@ export function teesDeLosRecorridos<T extends TeeConNombre>(tees: T[], recorrido
   }
   return filtrados.length > 0 ? filtrados : tees
 }
-
-/**
- * El tee de la ronda cuando la cancha no publica ninguno que sugerirle a quien juega (un varón en una ficha que solo
- * publica el rojo de damas): queda vacío, su tarjeta dice «Elige tee» y el formulario no deja crear la ronda.
- */
-export const SIN_TEE_ELEGIDO = ''
 
 /**
  * Tee a dejar elegido cuando cambian los tees disponibles (otra cancha u otra

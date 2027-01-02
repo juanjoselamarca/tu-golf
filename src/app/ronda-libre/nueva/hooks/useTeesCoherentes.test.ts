@@ -18,9 +18,10 @@ function correr(args: { rojoSinLeer?: boolean; tees: CourseTee[]; teeGlobal: str
   return { onTeeGlobal, onTeeDeRival }
 }
 
-describe('useTeesCoherentes: el creador sin un tee que la cancha publique queda sin tee, como un rival', () => {
-  it('creador varón en una ficha que solo publica rojo: «blanco» no queda; queda sin tee (elige el suyo)', () => {
-    expect(correr({ tees: SOLO_ROJO, teeGlobal: 'blanco', generoDelCreador: 'M' }).onTeeGlobal).toHaveBeenCalledWith('')
+describe('useTeesCoherentes: sin un tee para quien juega, es una cancha sin tees para él', () => {
+  it('creador varón en una ficha que solo publica rojo: queda como en una cancha sin tees, sin nada que elegir', () => {
+    expect(correr({ tees: SOLO_ROJO, teeGlobal: 'blanco', generoDelCreador: 'M' }).onTeeGlobal).not.toHaveBeenCalled()
+    expect(correr({ tees: SOLO_ROJO, teeGlobal: 'azul', generoDelCreador: 'M' }).onTeeGlobal).toHaveBeenCalledWith('blanco')
   })
   it('si él elige el rojo, se respeta; una creadora (o sin género) pasa al rojo', () => {
     expect(correr({ tees: SOLO_ROJO, teeGlobal: 'rojo', generoDelCreador: 'M' }).onTeeGlobal).not.toHaveBeenCalled()
@@ -40,11 +41,23 @@ describe('useTeesCoherentes: el creador sin un tee que la cancha publique queda 
     // Leído y sin rojo: ahí sí no existe.
     expect(correr(args).onTeeGlobal).toHaveBeenCalledWith('blanco')
   })
-  it('a un rival varón con un tee que la ficha no publica no se le pasa al rojo: vuelve a heredar (y su tarjeta pide tee)', () => {
+  it('a un rival varón con un tee que la ficha no publica no se le pasa al rojo ni se le pide uno que no hay', () => {
     const r = correr({ tees: SOLO_ROJO, teeGlobal: 'rojo', generoDelCreador: 'F', rivales: [rival('azul', 'M')] })
-    expect(r.onTeeDeRival).toHaveBeenCalledWith(0, null)
+    expect(r.onTeeDeRival).toHaveBeenCalledWith(0, 'blanco')
+    const heredaba = correr({ tees: SOLO_ROJO, teeGlobal: 'rojo', generoDelCreador: 'F', rivales: [rival(null, 'M')] })
+    expect(heredaba.onTeeDeRival.mock.calls).toEqual([[0, 'blanco']])
+    const yaEsta = correr({ tees: SOLO_ROJO, teeGlobal: 'rojo', generoDelCreador: 'F', rivales: [rival('blanco', 'M')] })
+    expect(yaEsta.onTeeDeRival).not.toHaveBeenCalled()
     const dama = correr({ tees: SOLO_ROJO, teeGlobal: 'rojo', generoDelCreador: 'F', rivales: [rival('azul', 'F')] })
     expect(dama.onTeeDeRival).toHaveBeenCalledWith(0, 'rojo')
+  })
+  it('la dama que juega con un creador sin tees sale de Rojo, no hereda el «blanco» que la ficha no publica', () => {
+    const r = correr({ tees: SOLO_ROJO, teeGlobal: 'blanco', generoDelCreador: 'M', rivales: [rival(null, 'F'), rival(null, 'M')] })
+    expect(r.onTeeDeRival.mock.calls).toEqual([[0, 'rojo']])
+  })
+  it('con otros tees para él, un varón que no hereda el rojo sigue teniendo que elegir', () => {
+    const r = correr({ tees: [tee('azul'), tee('rojo', 'F')], teeGlobal: 'rojo', generoDelCreador: 'F', rivales: [rival(null, 'M')] })
+    expect(r.onTeeDeRival).not.toHaveBeenCalled()
   })
   it('el formulario no deja crear sin el tee del creador', () => {
     expect(problemaPorTeesQueFaltan([], true)?.detalle).toBe('Elige tu tee.')

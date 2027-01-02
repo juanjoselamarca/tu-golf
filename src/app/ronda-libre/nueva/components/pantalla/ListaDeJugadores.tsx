@@ -23,7 +23,7 @@ import {
   sugerenciasDeJugador,
   type SugerenciaDeJugador,
 } from '../../hooks/sugerencias-de-jugador'
-import { teeNoExisteParaElGenero } from '@/golf/courses/tee-solo-damas'
+import { sinTeesParaElGenero, teeNoExisteParaElGenero } from '@/golf/courses/tee-solo-damas'
 import type { LecturaDelRojo } from '../RojoNoCargo'
 import { Avatar, BotonEditar, CajaDelHcp, FilaDeJugador, inicialesDe, PildoraDeTee } from './FilaDeJugador'
 import { HojaDelHandicap, type JugadorDeLaHoja } from './HojaDelHandicap'
@@ -94,9 +94,10 @@ export function ListaDeJugadores(props: Props) {
     return aMano ?? (tee ? props.hcpVisibleDe(indice, tee) : null)
   }
 
+  const generoDe = (id: string) => (id === ID_DEL_CREADOR ? props.creador.genero : props.rivales.find(r => r.id === id)?.genero ?? null)
   const derechaDe = (id: string, nombre: string, indice: number | null, tee: string | null, puedeEditarEnGross: boolean) => {
     const abrir = () => setEditando(id)
-    const pildora = (neto || tee == null) && props.tees.length > 0 && (
+    const pildora = (neto || tee == null) && props.tees.length > 0 && !(tee != null && sinTeesParaElGenero(props.tees, generoDe(id))) && (
       <PildoraDeTee tee={tee} nombre={nombreDeTee(tee)} onTocar={abrir} etiqueta={tee ? `Tee de ${nombre}: ${nombreDeTee(tee)}. Cambiar` : `Elegir el tee de ${nombre}`} />
     )
     if (!neto) return <>{pildora}{puedeEditarEnGross && <BotonEditar onTocar={abrir} etiqueta={`Editar a ${nombre}`} />}</>

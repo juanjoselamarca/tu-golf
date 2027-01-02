@@ -60,6 +60,14 @@ export function teesParaElGenero<T extends { nombre: string }>(tees: readonly T[
   return tees.filter(t => !teeNoExisteParaElGenero(t.nombre, genero))
 }
 
+/**
+ * ¿La cancha publica tees pero ninguno para este género? (Un varón en una carta que solo tiene el Rojo de damas: 56 cartas
+ * DAMAS de FedeGolf.) Para él es una cancha sin tees: no hay cuál elegir, así que tampoco se le exige.
+ */
+export function sinTeesParaElGenero(tees: readonly { nombre: string }[], genero: string | null | undefined): boolean {
+  return tees.length > 0 && teesParaElGenero(tees, genero).length === 0
+}
+
 /** Fila de `course_tees` que no debe existir: un rojo con `genero='M'`. */
 export function esRojoDeVarones(tee: { nombre?: string | null; genero?: string | null }): boolean {
   return teeNoExisteParaElGenero(tee.nombre, tee.genero)

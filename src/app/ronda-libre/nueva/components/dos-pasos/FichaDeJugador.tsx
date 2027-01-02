@@ -1,10 +1,11 @@
 'use client'
 
 import { useState } from 'react'
+import { sinTeesParaElGenero } from '@/golf/courses/tee-solo-damas'
 import { campoGrandeStyle, etiquetaPasoStyle } from '@/app/organizador/nuevo/pasos/estilos'
 import type { NuevaRonda } from '../../hooks/useNuevaRonda'
 import { tieneMalElIndice, type CambioDeJugador, type JugadorDelPaso2 } from '../../hooks/usePasoDeJugadores'
-import { AvisosDeLaCancha } from '../pantalla/AvisosDeLaCancha'
+import { AvisosDeLaCancha, NotaDeDatosParciales } from '../pantalla/AvisosDeLaCancha'
 import { ErrorDelCampo } from './CampoConPlus'
 import { CampoIndice, HandicapDeLaFicha } from './HandicapDeLaFicha'
 import { ResultadoDeLaFicha } from './ResultadoDeLaFicha'
@@ -33,6 +34,7 @@ export function FichaDeJugador({ jugador, nueva, onCambio, onBloquea, enfocar }:
   // Lo mismo con un índice fuera de rango, que frena la ronda en cualquier modo.
   const [indiceMalo] = useState(tieneMalElIndice(jugador, neto))
   const pideTee = faltaba || jugador.tee == null || (neto && (nueva.tees.length > 1 || leFaltaElRojo(nueva.setup, jugador.genero)))
+  const noHayTees = sinTeesParaElGenero(nueva.tees, jugador.genero)
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {!jugador.esCreador && !jugador.conCuenta && <CampoNombre nombre={jugador.nombre} onNombre={nombre => onCambio({ nombre })} onBloquea={onBloquea} />}
@@ -40,7 +42,8 @@ export function FichaDeJugador({ jugador, nueva, onCambio, onBloquea, enfocar }:
         ? <HandicapDeLaFicha jugador={jugador} nueva={nueva} onCambio={onCambio} onBloquea={onBloquea} enfocar={enfocar} />
         : indiceMalo && <CampoIndice jugador={jugador} onIndice={indice => onCambio({ indice })} onBloquea={onBloquea} enfocar={enfocar} />}
       <AvisosDeLaCancha setup={{ ...nueva.setup, details: null }} />
-      {pideTee && nueva.tees.length > 0 && <TeeDeLaFicha tees={nueva.tees} genero={jugador.genero} tee={jugador.tee} onTee={tee => onCambio({ tee })} setup={nueva.setup} />}
+      {noHayTees && <NotaDeDatosParciales />}
+      {pideTee && !noHayTees && nueva.tees.length > 0 && <TeeDeLaFicha tees={nueva.tees} genero={jugador.genero} tee={jugador.tee} onTee={tee => onCambio({ tee })} setup={nueva.setup} />}
       {neto && <ResultadoDeLaFicha jugador={jugador} nueva={nueva} />}
       {jugador.telefono != null && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
