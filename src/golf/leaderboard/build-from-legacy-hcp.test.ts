@@ -21,6 +21,9 @@ import { parDeLosHoyosJugados } from '@/golf/core/course-handicap'
 import { strokesRecibidosEnHoyo } from '@/golf/core/scoring'
 import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
 import { courseHandicapDeScoring, puntajeDeHoyo } from '@/golf/core/hole-scoring'
+import { hcpVisibleDelInscrito } from '@/golf/core/hcp-visible-del-inscrito'
+import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
+import { ESCALA_DE_18, escalaDelHcpVisible } from '@/golf/torneo/hcp-visible-del-torneo'
 import { hcpPctDelTorneo } from '@/golf/core/playing-handicap'
 
 // ── Cancha real (Las Brisas Norte-Sur VARONES) ─────────────────────────────
@@ -64,6 +67,7 @@ function hcpCtx(over: Partial<LegacyHcpContext> = {}): LegacyHcpContext {
     course: LB_COURSE,
     courseTees: [TEE_AZUL, TEE_DORADO],
     hcpPct: 100,
+    escala: ESCALA_DE_18,
     ...over,
   }
 }
@@ -204,6 +208,36 @@ describe('buildLeaderboardFromLegacy — el HCP a la vista es el de cancha, ente
     const sinRonda = { ...jugador('b', 12, 0, { teeId: 'tee-azul' }), rounds: [] }
     expect(visible(sinRonda, 9, hcpCtx())).toBe(14)
     expect(visible(jugador('b', 12, 9, { teeId: 'tee-azul' }), 9, hcpCtx())).toBe(14)
+  })
+
+  /** Lo que muestra la lista de inscritos (`FilaDeInscrito`), con el catálogo crudo de la cancha. */
+  const enLaLista = (indice: number, teeId: string, hcp: LegacyHcpContext, catalogo: CourseHole[]) =>
+    hcpVisibleDelInscrito(
+      indice, { tee_id: teeId, categories: null, genero: null },
+      { tees: hcp.tees, courses: hcp.course, escala: hcp.escala }, hcp.courseTees, catalogo,
+    )
+
+  it('cancha sin hoyos cargados: usa el par de la ficha, no los par 4 de relleno (igual que la lista)', () => {
+    const hcp = hcpCtx({ course: { ...LB_COURSE, par_total: 70 } })
+    const ctx = { ...ctxDe(18, hcp), courseHoles: hoyosDeLaVuelta([], 18) }
+    const { players } = buildLeaderboardFromLegacy([jugador('a', 12, 18, { teeId: 'tee-azul' })], ctx, 1)
+    expect(players[0].hcpDisplay).toBe(16)
+    expect(players[0].hcpDisplay).toBe(enLaLista(12, 'tee-azul', hcp, []))
+  })
+
+  it('copa de 9 hoyos: el HCP es el del nueve que se juega, Front o Back, igual que la lista', () => {
+    const vistos = [1, 10].map((hoyo_inicio) => {
+      // Back 9 más largo que el Front, para que confundirlos cambie el número.
+      const tee: CourseTeeRow = { ...TEE_AZUL, back_course_rating: 38.9 }
+      const hcp = hcpCtx({ courseTees: [tee], escala: escalaDelHcpVisible({ hole_count: 9, formato_juego: 'scramble', hoyo_inicio }) })
+      const sinRonda = { ...jugador('a', 12, 0, { teeId: 'tee-azul' }), rounds: [] }
+      const ctx = { ...ctxDe(9, hcp), courseHoles: hoyosDeLaVuelta(LB_HOLES, 9) }
+      const { players } = buildLeaderboardFromLegacy([sinRonda], ctx, 1)
+      expect(players[0].hcpDisplay).toBe(enLaLista(12, 'tee-azul', hcp, LB_HOLES))
+      return players[0].hcpDisplay
+    })
+    expect(vistos[0]).toBe(7)
+    expect(vistos[1]).toBe(10)
   })
 
   it('el porcentaje del torneo baja los golpes, no el HCP a la vista', () => {

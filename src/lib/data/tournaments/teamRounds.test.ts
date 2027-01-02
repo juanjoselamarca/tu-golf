@@ -25,7 +25,7 @@ const ctxWhs: LegacyHcpContext = {
   tees: 'Blancas',
   course: { par_total: 71, slope_rating: 125, course_rating: 71 },
   courseTees: [blancas],
-  hcpPct: 100,
+  hcpPct: 100, escala: { hoyos: 18 },
 }
 const jugador = (indice: number | null) => ({ handicap_at_registration: indice, tee_id: null })
 const pareja = [jugador(10), jugador(20)]

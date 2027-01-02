@@ -36,6 +36,7 @@ interface DBTorneo {
   id: string; name: string; hole_count: number; total_rounds: number | null; date_start: string | null
   course_id: string | null; tees: string | null; hcp_calc_mode: string | null; modo_juego: string | null
   formato_juego: string | null; format: string | null; hcp_pct: number | null
+  hoyo_inicio: number | null
   stableford_points?: unknown
   courses: { id: string; par_total: number } | null
 }
@@ -70,7 +71,7 @@ export async function gwiDeTorneo(
   // `stableford_points` es de una migración que la base puede no tener aún: se lee tolerante (ausente = la oficial).
   const { data: rawT } = await leerConColumnaOpcional(
     (columnas) => supabase.from('tournaments').select(columnas).eq('slug', slug).single(),
-    'id, name, hole_count, total_rounds, date_start, course_id, tees, hcp_calc_mode, hcp_pct, modo_juego, formato_juego, format, courses(id, par_total)',
+    'id, name, hole_count, total_rounds, date_start, course_id, tees, hcp_calc_mode, hcp_pct, modo_juego, formato_juego, format, hoyo_inicio, courses(id, par_total)',
     'stableford_points',
   )
 

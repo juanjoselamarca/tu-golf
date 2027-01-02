@@ -11,7 +11,7 @@ interface Props {
   nombre: string
   /** Lo inscrito hoy (`players.handicap_at_registration`): lo que el editor precarga y la ruta compara. */
   inscrito: number | null
-  /** Texto cuando no hay nada inscrito (el Resumen muestra el hándicap con que juega el board). */
+  /** Texto cuando no hay nada inscrito (p. ej. «Falta índice»); sin él, «--». */
   respaldo?: string
   editor: UseHcpEditorReturn
   /** `tournaments.hcp_calc_mode`: rótulo y formato. */

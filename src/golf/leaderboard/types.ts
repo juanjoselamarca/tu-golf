@@ -4,6 +4,7 @@
 // El motor calcula gross y neto en paralelo: la UI decide cuál renderizar
 // (vía tab Gross/Neto, salvo match_play donde el modo es exclusivo).
 
+import type { EscalaDelHcpVisible } from '@/golf/torneo/hcp-visible-del-torneo'
 import type { ModoJuego, FormatoJuego } from '@/golf/core/rules'
 import type { Desempate } from '@/golf/core/desempate'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
@@ -85,6 +86,8 @@ export interface CourseHole {
   numero: number
   par: number
   stroke_index: number
+  /** Hoyo del catálogo del que salió (`hoyosDeLaVuelta`). `null` = la cancha no lo tiene y se completó a par 4. */
+  origen?: number | null
 }
 
 export interface TourneyStats {
@@ -123,6 +126,8 @@ export interface LegacyHcpContext {
   /** Handicap de juego del torneo (`tournaments.hcp_pct`) YA pasado por
    *  `hcpPctEfectivo`: scramble/foursome, gross y torneos sin el dato → 100. */
   hcpPct: number
+  /** En qué escala se MUESTRA el HCP del torneo (`escalaDelHcpVisible` sobre la fila completa). No reparte golpes. */
+  escala: EscalaDelHcpVisible
   /**
    * La tabla del torneo (`tablaStablefordDelTorneo`) para el que FIRMA (`/api/game`). Los boards no la leen de acá
    * sino de `TournamentLeaderboardContext.tablaStableford`, que existe también en el camino de ronda libre.

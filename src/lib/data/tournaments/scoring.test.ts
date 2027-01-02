@@ -79,7 +79,7 @@ describe('fetchScoringRoster', () => {
 
 /** Torneo de una ronda: `fetchRoundContexts` no consulta nada y devuelve vacío. */
 const TORNEO_UNA_RONDA = {
-  id: 't1', course_id: null, hole_count: 18, date_start: null, total_rounds: 1, tees: null, hcp_calc_mode: null,
+  id: 't1', course_id: null, hole_count: 18, hoyo_inicio: 1, date_start: null, total_rounds: 1, tees: null, hcp_calc_mode: null,
   hcp_pct: null, modo_juego: null, formato_juego: null, format: null,
 }
 

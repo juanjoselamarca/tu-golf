@@ -66,7 +66,7 @@ export interface TorneoEnVivoRow {
   modo_juego: string | null
   hole_count: number | null
   /** 1 o 10 (#932). Un torneo de 9 por el 10 juega 10-18. */
-  hoyo_inicio?: number | null
+  hoyo_inicio: number | null | undefined
   total_rounds: number | null
   status: string | null
   date_start: string | null

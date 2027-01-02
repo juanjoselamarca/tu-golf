@@ -76,7 +76,17 @@ describe('fetchLegacyHcpContext', () => {
   it('torneo inexistente: contexto vacío (el board cae al índice crudo)', async () => {
     const { client } = supabaseMock({ data: null })
     const ctx = await fetchLegacyHcpContext(client, 't-inexistente')
-    expect(ctx).toEqual({ mode: null, tees: null, course: null, courseTees: [], hcpPct: 100 })
+    expect(ctx).toEqual({ mode: null, tees: null, course: null, courseTees: [], hcpPct: 100, escala: { hoyos: 18 } })
+  })
+
+  it('la escala del HCP visible sale de la fila del torneo: copa de 9 por el 10, y stroke de 9 a 18', async () => {
+    const escalaDe = async (fila: Record<string, unknown>) => {
+      const { client } = supabaseMock({ data: { tees: 'azul', hcp_calc_mode: 'whs', courses: null, ...fila } })
+      return (await fetchLegacyHcpContext(client, 't-1')).escala
+    }
+    expect(await escalaDe({ hole_count: 9, formato_juego: 'scramble', hoyo_inicio: 10 })).toEqual({ hoyos: 9, hoyoInicio: 10 })
+    expect(await escalaDe({ hole_count: 9, formato_juego: 'scramble', hoyo_inicio: 1 })).toEqual({ hoyos: 9, hoyoInicio: 1 })
+    expect(await escalaDe({ hole_count: 9, formato_juego: 'stroke_play', hoyo_inicio: 10 })).toEqual({ hoyos: 18 })
   })
 
   it('error de query: PROPAGA — no degrada el neto en silencio', async () => {

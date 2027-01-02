@@ -7,6 +7,7 @@
 // - Recibe el cliente Supabase ya creado por page.tsx (no lo importa el
 //   módulo para mantenerlo trivialmente testeable en jsdom si hace falta).
 
+import { ESCALA_DE_18, escalaDelHcpVisible } from '@/golf/torneo/hcp-visible-del-torneo'
 import { handicapOcultoSinSesion, indiceVieneDelPerfil } from '@/golf/ronda-libre/permisos'
 import { indiceConocidoDelMiembro } from './teamLeaderboard'
 import { captureError } from '@/lib/error-tracking'
@@ -188,6 +189,9 @@ interface HcpContextRow {
   formato_juego: string | null
   format: string | null
   course_id: string | null
+  /** Con el formato, deciden la escala del HCP visible (`escalaDelHcpVisible`). */
+  hole_count: number | null
+  hoyo_inicio?: number | null
   courses: HcpCourseRow | null
   /** `tournaments.stableford_points` (20261219120000). Ausente si la base todavía no tiene la columna: oficial. */
   stableford_points?: unknown
@@ -228,7 +232,7 @@ async function teesConVarianteDeGenero(supabase: Client, c: HcpCourseRow | null)
  * columnas en null.
  */
 function hcpContextDeCancha(
-  row: Pick<HcpContextRow, 'tees' | 'hcp_calc_mode' | 'hcp_pct' | 'modo_juego' | 'formato_juego' | 'format' | 'stableford_points'>,
+  row: Pick<HcpContextRow, 'tees' | 'hcp_calc_mode' | 'hcp_pct' | 'modo_juego' | 'formato_juego' | 'format' | 'stableford_points' | 'hole_count' | 'hoyo_inicio'>,
   c: HcpCourseRow | null,
   courseTees: CourseTeeRow[],
 ): LegacyHcpContext {
@@ -245,6 +249,7 @@ function hcpContextDeCancha(
         : null,
     courseTees,
     hcpPct: hcpPctEfectivo({ formato: row, modo: row.modo_juego, hcpPct: row.hcp_pct }),
+    escala: escalaDelHcpVisible(row),
     tablaStableford: tablaStablefordDelTorneo(row),
   }
 }
@@ -291,7 +296,7 @@ export async function fetchLegacyHcpContext(
     .maybeSingle()
 
   if (error) throw error
-  if (!data) return { mode: null, tees: null, course: null, courseTees: [], hcpPct: HCP_PCT_DEFAULT }
+  if (!data) return { mode: null, tees: null, course: null, courseTees: [], hcpPct: HCP_PCT_DEFAULT, escala: ESCALA_DE_18 }
   const row = data as unknown as HcpContextRow
 
   const contextoDe = async (c: HcpCourseRow | null) =>
@@ -322,6 +327,8 @@ export interface TournamentForRoundContexts extends TournamentForRounds {
   modo_juego: string | null
   formato_juego: string | null
   format: string | null
+  /** Obligatorio: sin él, una copa de 9 por el 10 mostraría el HCP del Front. */
+  hoyo_inicio: number | null | undefined
 }
 
 /**

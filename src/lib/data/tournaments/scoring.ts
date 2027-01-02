@@ -86,6 +86,8 @@ export interface ScoringTournament {
   modo_juego: ModoJuego | null
   formato_juego: FormatoJuego | null
   hole_count: number
+  /** Por qué hoyo sale el torneo (con `*`): una copa de 9 por el 10 muestra el HCP del Back 9. */
+  hoyo_inicio: number | null | undefined
   total_rounds: number
   tees: string | null
   hcp_calc_mode: string | null

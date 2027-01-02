@@ -9,7 +9,6 @@ import { strokesRecibidosEnHoyo, puntosStablefordHoyo } from '@/golf/core/scorin
 import { normalizedStrokeIndexByHole, redondearHandicapWHS } from '@/golf/core/stroke-index'
 import { esModoHcpWhs, resolveScoringCourseHcp } from '@/golf/core/compute-player-course-hcp'
 import { hcpVisibleDelInscrito } from '@/golf/core/hcp-visible-del-inscrito'
-import { escalaDelHcpVisible } from '@/golf/torneo/hcp-visible-del-torneo'
 import { HCP_PCT_DEFAULT } from '@/golf/core/playing-handicap'
 import { handicapQueJuega } from '@/golf/core/rules'
 import { parDeLosHoyosJugados } from '@/golf/core/course-handicap'
@@ -103,7 +102,7 @@ function courseHcpDeEnRonda(p: DBPlayer, eng: RoundEngine): number {
  * golpes: eso es `courseHcpDeEnRonda`. Fuera de WHS lo inscrito ya es el hándicap de cancha: solo se redondea.
  * `null` = no tiene hándicap.
  */
-function hcpVisibleEnRonda(p: DBPlayer, eng: RoundEngine, formatoJuego: string): number | null {
+function hcpVisibleEnRonda(p: DBPlayer, eng: RoundEngine): number | null {
   const inscrito = p.handicap_at_registration
   if (inscrito == null) return null
   const hcp = eng.ctx.hcp
@@ -120,10 +119,12 @@ function hcpVisibleEnRonda(p: DBPlayer, eng: RoundEngine, formatoJuego: string):
         {
           tees: hcp.tees,
           courses: hcp.course,
-          escala: escalaDelHcpVisible({ hole_count: eng.totalHoyos, formato_juego: formatoJuego }),
+          escala: hcp.escala,
         },
         hcp.courseTees,
-        eng.ctx.courseHoles,
+        // Solo los hoyos que la cancha tiene: los que `hoyosDeLaVuelta` completó a par 4 no son catálogo, y sin catálogo
+        // manda el par de la ficha, igual que en la lista de inscritos.
+        eng.ctx.courseHoles.filter((h) => h.origen !== null),
       )
     : null
   // Sin WHS, o sin cancha con qué medir: lo inscrito, entero. `+ 0` evita el «-0» de un plus cercano a cero.
@@ -323,7 +324,7 @@ export function buildLeaderboardFromLegacy(
       ...(sinIndice(p) ? { sinIndice: true } : {}),
       // Columna HCP: el hándicap de cancha, entero, en la cancha de la tarjeta que se muestra. No es el que reparte
       // golpes (`handicap`), que en 9 hoyos o con porcentaje es otro.
-      hcpDisplay: hcpVisibleEnRonda(p, latest, formatoJuego) ?? undefined,
+      hcpDisplay: hcpVisibleEnRonda(p, latest) ?? undefined,
       grossTotal: cumulGross,
       netTotal: cumulNet,
       stablefordTotal: cumulPoints,
@@ -388,7 +389,7 @@ export function buildLeaderboardFromLegacy(
       cat:     p.categories?.name ? `Cat. ${p.categories.name}` : 'General',
       ...(sinIndice(p)
         ? { sinIndice: true as const, hcp: null, hcpDisplay: null }
-        : { hcp: courseHcpDe(p), hcpDisplay: hcpVisibleEnRonda(p, base, formatoJuego) ?? undefined }),
+        : { hcp: courseHcpDe(p), hcpDisplay: hcpVisibleEnRonda(p, base) ?? undefined }),
       today:   0,
       total:   0,
       holes:   0,

@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { useResumenBoard } from './useResumenBoard'
 import type { ScoringTournament } from '@/lib/data/tournaments/scoring'
+import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
 import type { CourseHole } from '@/golf/leaderboard/types'
 import type { DBPlayer } from '@/app/torneo/[slug]/types'
 
@@ -32,7 +33,9 @@ const TOURNAMENT: ScoringTournament = {
   format: 'stroke_play',
   modo_juego: 'neto',
   formato_juego: 'stroke_play',
-  desempate: 'ultimos_hoyos', hole_count: 18,
+  desempate: 'ultimos_hoyos',
+  hole_count: 18,
+  hoyo_inicio: 1,
   total_rounds: 1,
   tees: null,
   hcp_calc_mode: null,
@@ -96,6 +99,23 @@ describe('useResumenBoard', () => {
     expect(result.current.cards?.mejorGross).toMatchObject({ nombres: ['Ana Silva'], score: 5 * 18, enCurso: false })
     // Filas en el orden del ranking del board público.
     expect(result.current.rows.map((r) => r.name)).toEqual(['Ana Silva', 'Beto Rojas'])
+  })
+
+  it('cancha sin hoyos cargados: el HCP sale del par de la ficha aunque los hoyos lleguen ya completados a par 4', async () => {
+    fetchResumenBoardInputs.mockResolvedValue({
+      dbPlayers: [jugadorCerrado('a', 'Ana Silva', 5, 12)],
+      hcp: {
+        mode: 'whs', tees: null, courseTees: [], hcpPct: 100, escala: { hoyos: 18 },
+        course: { par_total: 70, slope_rating: 113, course_rating: 70 },
+      },
+    })
+    // Lo que entrega `useScoringData`: la vuelta ya resuelta, no el catálogo.
+    const relleno = hoyosDeLaVuelta([], 18)
+    const { result } = renderHook(() =>
+      useResumenBoard({ tournament: TOURNAMENT, courseHoles: relleno, parTotal: 70, active: true }),
+    )
+    await waitFor(() => expect(result.current.rows).toHaveLength(1))
+    expect(result.current.rows[0].hcpDisplay).toBe(12)
   })
 
   it('reload() vuelve a consultar (post-edición de handicap)', async () => {

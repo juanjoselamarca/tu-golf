@@ -85,6 +85,12 @@ describe('ResumenTab · handicap', () => {
     expect(screen.getByTitle('Editar índice').textContent).toBe('--')
   })
 
+  it('un jugador que el roster todavía no trae no se edita a ciegas', () => {
+    render(<ResumenTab modoJuego="neto" board={board([fila('p1', 'Ana', -3)])} roster={[]} hcpCalcMode="whs" hcpEditor={editor()} />)
+    expect(screen.getByText('Ana')).toBeTruthy()
+    expect(screen.queryByTitle('Editar índice')).toBeNull()
+  })
+
   it('torneo no WHS: rótulo HCP y el número sin decimal forzado', () => {
     render(
       <ResumenTab modoJuego="neto"
