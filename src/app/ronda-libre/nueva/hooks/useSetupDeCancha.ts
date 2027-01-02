@@ -34,7 +34,12 @@ export interface EstadoDeCancha extends SetupDeCancha {
   /** La lectura de la cancha falló: la pantalla muestra el error con «Reintentar», nunca los tees genéricos. */
   error: boolean
   reintentar: () => void
+  /** Cargando por un «Reintentar»: su aviso conserva el lugar, para que nada suba bajo el dedo. */
+  reintentando: boolean
 }
+
+/** Con mala señal una lectura puede no contestar nunca: pasado este plazo se ofrece «Reintentar». */
+export const PLAZO_DE_LA_CANCHA_MS = 12_000
 
 /** Lo cargado, amarrado a la cancha para la que se pidió. */
 interface Cargado {
@@ -67,25 +72,37 @@ export function useSetupDeCancha({ courseId, nuevesRepetidos = null, hoyos = 18 
   }, [nuevesRepetidos, hoyos])
   const [recorridosElegidos, setRecorridosElegidos] = useState<string[]>([])
   const [intento, setIntento] = useState(0)
+  const [reintentada, setReintentada] = useState<string | null>(null)
 
   useEffect(() => {
     if (!courseId) return
 
+    // Otra cancha o un «Reintentar» cancelan este pedido entero: su plazo y su respuesta, llegue cuando llegue.
     let cancelado = false
+    const sinCargar = (err: unknown, level: 'error' | 'warning') => {
+      captureError(err, { context: 'ronda-libre.nueva.setup-cancha', level, meta: { courseId } })
+      setCargado({ courseId, setup: SETUP_DE_CANCHA_VACIO, error: true })
+      setRecorridosElegidos([])
+    }
+    // No corta la lectura: si llega tarde y nadie reintentó, sirve igual (con señal muy lenta nunca alcanzaría el plazo).
+    const plazo = setTimeout(() => sinCargar(new Error('La cancha no contestó a tiempo'), 'warning'), PLAZO_DE_LA_CANCHA_MS)
     fetchSetupDeCancha(courseId)
       .then(nuevo => {
         if (cancelado) return
+        clearTimeout(plazo)
         setCargado({ courseId, setup: nuevo, error: false })
         setRecorridosElegidos(nuevesAlLlegar(nuevo.loops.map(l => l.recorrido), courseId, repetidos.current, hoyosRef.current))
       })
       .catch(err => {
         if (cancelado) return
-        captureError(err, { context: 'ronda-libre.nueva.setup-cancha', meta: { courseId } })
-        setCargado({ courseId, setup: SETUP_DE_CANCHA_VACIO, error: true })
-        setRecorridosElegidos([])
+        clearTimeout(plazo)
+        sinCargar(err, 'error')
       })
 
-    return () => { cancelado = true }
+    return () => {
+      cancelado = true
+      clearTimeout(plazo)
+    }
   }, [courseId, intento])
 
   // Repetir una ronda de la cancha que ya está cargada no vuelve a pedirla: sus nueves se aplican acá, DURANTE el
@@ -104,17 +121,20 @@ export function useSetupDeCancha({ courseId, nuevesRepetidos = null, hoyos = 18 
 
   const reintentar = useCallback(() => {
     setCargado(null)
+    setReintentada(courseId)
     setIntento(n => n + 1)
-  }, [])
+  }, [courseId])
 
   const vigente = courseId !== null && cargado?.courseId === courseId
+  const cargando = courseId !== null && !vigente
   return {
     ...(vigente ? cargado.setup : SETUP_DE_CANCHA_VACIO),
     recorridosElegidos: vigente ? recorridosElegidos : [],
     setRecorridosElegidos,
-    cargando: courseId !== null && !vigente,
+    cargando,
     error: vigente && cargado.error,
     reintentar,
+    reintentando: cargando && reintentada === courseId,
   }
 }
 

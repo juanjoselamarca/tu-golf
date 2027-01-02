@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
 import { useState } from 'react'
 import type { SetupDeCancha } from '@/lib/data/ronda-libre-nueva'
@@ -10,7 +10,7 @@ vi.mock('@/lib/data/ronda-libre-nueva', async importOriginal => ({
 }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 
-import { nuevesAlLlegar, useSetupDeCancha } from './useSetupDeCancha'
+import { nuevesAlLlegar, PLAZO_DE_LA_CANCHA_MS, useSetupDeCancha } from './useSetupDeCancha'
 import { useTeesCoherentes } from './useTeesCoherentes'
 import type { RivalDelCreador } from './useFormularioDeRonda'
 
@@ -58,7 +58,8 @@ function usePagina(inicial: { courseId: string | null; tee: string; rivalTee: st
   return { setup, tee, rivales, repetir, repetirAca }
 }
 
-beforeEach(() => fetchSetupDeCancha.mockReset())
+// Con llaves: lo que devuelve un `beforeEach` corre como limpieza, y el mock devuelto sería una lectura que no contesta.
+beforeEach(() => { fetchSetupDeCancha.mockReset() })
 
 describe('useSetupDeCancha', () => {
   it('desde el render en que cambia la cancha no entrega los tees ni recorridos de la anterior', async () => {
@@ -112,6 +113,88 @@ describe('useSetupDeCancha', () => {
     await waitFor(() => expect(result.current.tees.map(t => t.nombre)).toEqual(['negras', 'blanco']))
     expect(result.current.error).toBe(false)
     expect(fetchSetupDeCancha).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('useSetupDeCancha — el plazo: «cargando» siempre termina', () => {
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+  const pasar = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+  /** Cada lectura queda pendiente hasta que el test la contesta. */
+  const lecturas = () => {
+    const pedidas: { llega: (s: SetupDeCancha) => Promise<void>; falla: () => Promise<void> }[] = []
+    fetchSetupDeCancha.mockImplementation(() => new Promise<SetupDeCancha>((si, no) => {
+      pedidas.push({ llega: s => act(async () => si(s)), falla: () => act(async () => no(new Error('red'))) })
+    }))
+    return pedidas
+  }
+  const montar = (id: string | null = 'A') => renderHook(p => useSetupDeCancha({ courseId: p.id }), { initialProps: { id } })
+
+  it('vencido el plazo queda en error, con «Reintentar»; antes no', async () => {
+    lecturas()
+    const { result } = montar()
+    await pasar(PLAZO_DE_LA_CANCHA_MS - 1)
+    expect(result.current).toMatchObject({ cargando: true, error: false })
+    await pasar(1)
+    expect(result.current).toMatchObject({ cargando: false, error: true, tees: [] })
+    act(() => result.current.reintentar())
+    expect(result.current).toMatchObject({ cargando: true, error: false, reintentando: true })
+  })
+
+  it('a tiempo, el plazo no vuelve después a tapar los tees', async () => {
+    const pedidas = lecturas()
+    const { result } = montar()
+    await pedidas[0].llega(setupCon(['azul']))
+    await pasar(PLAZO_DE_LA_CANCHA_MS * 2)
+    expect(result.current).toMatchObject({ error: false, cargando: false, reintentando: false })
+    expect(result.current.tees).toHaveLength(1)
+  })
+
+  it('con señal muy lenta, lo que llega pasado el plazo sirve igual si nadie reintentó', async () => {
+    const pedidas = lecturas()
+    const { result } = montar()
+    await pasar(PLAZO_DE_LA_CANCHA_MS)
+    await pedidas[0].llega(setupCon(['azul'], ['Norte', 'Sur']))
+    expect(result.current.error).toBe(false)
+    expect(result.current.recorridosElegidos).toEqual(['Norte', 'Sur'])
+  })
+
+  it('una respuesta tardía no pisa un reintento en curso, ni cuando falla', async () => {
+    const pedidas = lecturas()
+    const { result } = montar()
+    await pasar(PLAZO_DE_LA_CANCHA_MS)
+    act(() => result.current.reintentar())
+    await pedidas[0].llega(setupCon(['viejo']))
+    expect(result.current).toMatchObject({ cargando: true, tees: [] })
+    await pasar(PLAZO_DE_LA_CANCHA_MS)
+    act(() => result.current.reintentar())
+    await pedidas[1].falla()
+    expect(result.current).toMatchObject({ cargando: true, error: false })
+    await pedidas[2].llega(setupCon(['azul']))
+    expect(result.current.tees.map(t => t.nombre)).toEqual(['azul'])
+  })
+
+  it('cambiar de cancha cancela el plazo de la anterior: la nueva tiene el suyo entero', async () => {
+    const pedidas = lecturas()
+    const { result, rerender } = montar()
+    await pasar(PLAZO_DE_LA_CANCHA_MS - 1000)
+    rerender({ id: 'B' })
+    await pasar(PLAZO_DE_LA_CANCHA_MS - 1)
+    expect(result.current).toMatchObject({ cargando: true, error: false })
+    await pedidas[1].llega(setupCon(['azul']))
+    await pedidas[0].llega(setupCon(['viejo']))
+    expect(result.current.tees.map(t => t.nombre)).toEqual(['azul'])
+    rerender({ id: null })
+    await pasar(PLAZO_DE_LA_CANCHA_MS)
+    expect(result.current).toMatchObject({ cargando: false, error: false })
+  })
+
+  it('una cancha que no publica tees no es un error ni queda cargando', async () => {
+    const pedidas = lecturas()
+    const { result } = montar()
+    await pedidas[0].llega(setupCon([]))
+    await pasar(PLAZO_DE_LA_CANCHA_MS)
+    expect(result.current).toMatchObject({ cargando: false, error: false, tees: [] })
   })
 })
 
