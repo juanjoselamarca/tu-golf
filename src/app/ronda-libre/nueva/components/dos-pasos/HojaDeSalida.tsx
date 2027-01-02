@@ -14,7 +14,7 @@ interface Props {
   onHoyo: (hoyo: number) => void
 }
 
-/** El hoyo en que empieza el grupo (salida simultánea), por nueves. Tocar uno lo elige y cierra. */
+/** El hoyo en que empieza el grupo (salida simultánea), por nueves de 3×3. Tocar uno lo elige y cierra. */
 export function HojaDeSalida({ abierta, onCerrar, tramos, hoyo, onHoyo }: Props) {
   return (
     <BottomSheet abierto={abierta} onCerrar={onCerrar} etiqueta="Hoyo de salida">
@@ -23,7 +23,7 @@ export function HojaDeSalida({ abierta, onCerrar, tramos, hoyo, onHoyo }: Props)
         {tramos.map(({ titulo, desde, hasta }) => (
           <div key={desde} role="group" aria-label={titulo}>
             <div aria-hidden="true" style={{ marginBottom: 8, fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>{titulo}</div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, minmax(0, 1fr))', gap: 8 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
               {Array.from({ length: hasta - desde + 1 }, (_, i) => desde + i).map(h => (
                 <button
                   key={h}
@@ -31,7 +31,7 @@ export function HojaDeSalida({ abierta, onCerrar, tramos, hoyo, onHoyo }: Props)
                   aria-pressed={h === hoyo}
                   aria-label={`Hoyo ${h}`}
                   onClick={() => { onHoyo(h); onCerrar() }}
-                  style={{ ...opcionSueltaStyle(h === hoyo), minHeight: 48, minWidth: 0, padding: 0, fontVariantNumeric: 'tabular-nums' }}
+                  style={{ ...opcionSueltaStyle(h === hoyo), minWidth: 0, padding: 0, fontVariantNumeric: 'tabular-nums' }}
                 >
                   {h}
                 </button>
