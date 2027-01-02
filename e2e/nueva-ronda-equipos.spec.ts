@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import { adminDePruebas, simulacionHabilitada } from './helpers/simulacion-lb/base'
+import { alPaso1 } from './helpers/nueva-ronda'
 import { cleanupRondaFixture, createRondaFixture, getTestUserId } from './helpers/ronda-fixture'
 
 /**
@@ -56,6 +57,7 @@ const EN_MAS = /^(Stableford|Best Ball|Foursome|Timba|Skins)/
 async function abrir(page: Page, pantalla: 'dos-pasos' | 'clasica', juego: string, modo: 'Neto' | 'Gross' = 'Neto', armar?: () => Promise<void>) {
   await page.route('**/api/ronda-libre/pantalla', r => r.fulfill({ json: { pantalla: 'a_pedido' } }))
   await page.goto(`/ronda-libre/nueva?pantalla=${pantalla}`)
+  if (pantalla === 'dos-pasos') await alPaso1(page)
   await expect(boton(page, /^Cambiar la cancha/)).toBeVisible({ timeout: 30_000 })
   const deMas = EN_MAS.test(juego)
   if (deMas) await boton(page, /^Más/).click()
