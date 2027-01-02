@@ -11,7 +11,7 @@ import { PLAZO_DE_LA_CANCHA_MS, useSetupDeCancha, type EstadoDeCancha } from './
 /** La búsqueda de la ficha de varones de la carta `de`. */
 interface Busqueda {
   de: string
-  /** Cada intento tiene su plazo. */
+  /** Único entre todas las búsquedas: cada intento tiene su plazo, y uno soltado no contesta por otro. */
   intento: number
   estado: 'buscando' | 'no-hay' | 'fallo' | 'hallada'
   id: string | null
@@ -33,6 +33,8 @@ export function useCartaDeLaRonda(form: FormularioDeRonda, hayVaron: boolean): {
   const elegida = useSetupDeCancha({ courseId: form.courseId, nuevesRepetidos: form.nuevesRepetidos, hoyos: form.hoyosElegidos })
   const soloRojo = sinTeesParaElGenero(elegida.tees, 'M')
   const [busqueda, setBusqueda] = useState<Busqueda | null>(null)
+  // Otra cancha suelta la búsqueda: al volver a esta se parte de cero, como su setup.
+  if (busqueda && busqueda.de !== form.courseId) setBusqueda(null)
   const vigente = soloRojo && busqueda?.de === form.courseId ? busqueda : null
   const idDeVarones = vigente?.id ?? null
   // Los nueves de la ronda repetida vienen con el id de la carta en que se jugó: acá son de esta ficha. Estables, como los pide el setup.
@@ -45,6 +47,7 @@ export function useCartaDeLaRonda(form: FormularioDeRonda, hayVaron: boolean): {
   const { courseId } = form
   const { tees } = elegida
   const ultimo = useRef({ vigente, deVarones })
+  const intentos = useRef(0)
   useEffect(() => { ultimo.current = { vigente, deVarones } })
   // Una vez por carta; y de nuevo cuando se suma un varón, si lo anterior falló o no llegó a tiempo.
   useEffect(() => {
@@ -53,7 +56,7 @@ export function useCartaDeLaRonda(form: FormularioDeRonda, hayVaron: boolean): {
     const faltoLaFicha = previa?.id != null && (suya.error || (suya.cargando && previa.vencida))
     const faltoEncontrarla = previa?.estado === 'fallo' || (previa?.estado === 'buscando' && previa.vencida)
     if (previa && !(hayVaron && (faltoLaFicha || faltoEncontrarla))) return
-    const intento = (previa?.intento ?? 0) + 1
+    const intento = ++intentos.current
     if (previa && faltoLaFicha) {
       setBusqueda({ ...previa, intento, vencida: false })
       suya.reintentar()
@@ -72,7 +75,11 @@ export function useCartaDeLaRonda(form: FormularioDeRonda, hayVaron: boolean): {
   const intentoVigente = vigente?.intento
   useEffect(() => {
     if (!intentoVigente) return
-    const plazo = setTimeout(() => setBusqueda(b => (b?.intento === intentoVigente ? { ...b, vencida: true } : b)), PLAZO_DE_LA_CANCHA_MS)
+    const plazo = setTimeout(() => {
+      const { vigente: esta, deVarones: suya } = ultimo.current
+      if (esta?.estado === 'hallada' && !suya.cargando && !suya.error) return
+      setBusqueda(b => (b?.intento === intentoVigente ? { ...b, vencida: true } : b))
+    }, PLAZO_DE_LA_CANCHA_MS)
     return () => clearTimeout(plazo)
   }, [courseId, intentoVigente])
 
