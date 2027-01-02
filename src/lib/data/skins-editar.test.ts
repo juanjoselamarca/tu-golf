@@ -231,6 +231,19 @@ describe('prepararEdicionDelSkins: neto en una carta que solo publica el Rojo de
     const gross = await con({ ...ronda, modo_juego: 'gross' })
     expect(gross.ok ? '' : gross.error).not.toContain('tee de varones')
   })
+  it('la cuenta de un rival que ya estaba no se pudo leer: 503, no se le calcula el neto con el Rojo', async () => {
+    const { ronda, ids } = await rondaCreada()
+    const [ana, beto] = pedidoBase(ids)
+    const con = (r: RondaDelSkinsAEditar, extra: Partial<JugadorEditado> = {}) => prepararEdicionDelSkins(
+      clienteFalso({ ...cancha(), course_tees: [ok([{ nombre: 'rojo' }]), tee(140, 73)] }),
+      { ronda: r, creadorId: CREADOR, pedido: [{ ...ana, tees: 'rojo' }, { ...beto, ...extra }], perfilesSugeridos: null,
+        jugadoresActuales: [{ id: ids[0], user_id: CREADOR }, { id: ids[1], user_id: null }] },
+    )
+    expect(await con(ronda)).toMatchObject({ ok: false, status: 503 })
+    // Si el pedido dice que no tiene cuenta, no hay nada sin leer; y el gross siempre pasa.
+    expect(await con(ronda, { perfil_sugerido_id: null })).not.toMatchObject({ status: 503 })
+    expect(await con({ ...ronda, modo_juego: 'gross' })).not.toMatchObject({ status: 503 })
+  })
 })
 
 /** Cliente que anota qué columnas pide cada tabla y responde por tabla. */
@@ -257,14 +270,14 @@ describe('leerPerfilesSugeridosDelSkins (cliente admin)', () => {
       ronda_libre_jugadores: { data: [{ id: 'a', perfil_sugerido_id: PERFIL }, { id: 'b', perfil_sugerido_id: null }], error: null },
     })
     const m = await leerPerfilesSugeridosDelSkins(cliente, 'R1', CREADOR)
-    expect([...m]).toEqual([['a', PERFIL]])
+    expect([...(m ?? [])]).toEqual([['a', PERFIL]])
     expect(pedidas).toEqual([{ tabla: 'ronda_libre_jugadores', columnas: 'id, perfil_sugerido_id' }])
   })
 
-  it('si la lectura falla: Map vacío (nadie se frena) y captureError como warning', async () => {
+  it('si la lectura falla dos veces: null (no «nadie tiene cuenta») y captureError como warning', async () => {
     captureError.mockClear()
     const m = await leerPerfilesSugeridosDelSkins(clienteFalso({ ronda_libre_jugadores: [SIN_PERMISO] }), 'R1', CREADOR)
-    expect(m.size).toBe(0)
+    expect(m).toBeNull()
     expect(captureError).toHaveBeenCalledWith(SIN_PERMISO.error, expect.objectContaining({ level: 'warning', userId: CREADOR }))
   })
 })
