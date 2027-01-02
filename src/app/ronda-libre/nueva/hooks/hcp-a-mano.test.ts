@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest'
-import { conHcpAMano, hcpManualDeLaRonda } from './hcp-a-mano'
+import { describe, it, expect, vi } from 'vitest'
+import type { CourseData } from '@/golf/core/course-handicap'
+import { conHcpAMano, hcpManualDeLaRonda, inversaParaElEquipo } from './hcp-a-mano'
 import type { IndiceParaHcp } from './useHandicapDeCancha'
 
 const juan = { id: 'c', nombre: 'Juan', indice: 12.4, tees: 'blanco' }
@@ -59,5 +60,36 @@ describe('hcpManualDeLaRonda', () => {
 
   it('en neto sí cuenta', () => {
     expect(hcpManualDeLaRonda('neto', () => 20)('c')).toBe(20)
+  })
+})
+
+describe('inversaParaElEquipo', () => {
+  const individual = vi.fn((): IndiceParaHcp => ({ estado: 'listo', indice: 99 }))
+  const azul = { slope: 128, courseRating: 71.2, par: 72 } as CourseData
+  const con = (datos: CourseData | null | undefined, fallo = false) => {
+    const datosDe = vi.fn(() => datos)
+    return { datosDe, inversa: inversaParaElEquipo(individual, { datosDe, fallo }) }
+  }
+
+  it('sin tee (`null` o sin valor) pregunta por ninguno y no inventa un índice: espera, y si la lectura falló lo dice', () => {
+    for (const tee of [null, undefined]) {
+      const { datosDe, inversa } = con(undefined)
+      expect(inversa(14, tee)).toEqual({ estado: 'cargando' })
+      expect(datosDe).toHaveBeenCalledWith(null)
+      expect(con(undefined, true).inversa(14, tee)).toEqual({ estado: 'sin-dato' })
+    }
+  })
+  it('sin tee y con la cancha leída sin sus datos, el índice es el mismo HCP escrito', () => {
+    expect(con(null).inversa(14, null)).toEqual({ estado: 'listo', indice: 14 })
+  })
+  it('con los datos del tee usa los del equipo, no la respuesta individual', () => {
+    const r = con(azul).inversa(14, 'azul')
+    expect(r.estado === 'listo' && Math.round((r.indice * 128) / 113 + 71.2 - 72)).toBe(14)
+  })
+  it('si la individual no está lista, es esa respuesta', () => {
+    for (const estado of ['cargando', 'sin-dato'] as const) {
+      individual.mockReturnValueOnce({ estado })
+      expect(con(azul).inversa(14, null)).toEqual({ estado })
+    }
   })
 })

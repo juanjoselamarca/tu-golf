@@ -152,7 +152,9 @@ test.describe('Scorer — /ronda-libre/nueva', () => {
     // Si el usuario tiene rondas previas, el atajo vive junto al buscador de la cancha.
     if (/últimas rondas/i.test(bodyText)) {
       await expect(page.getByText(/dónde juegas/i)).toBeVisible()
-      expect(bodyText).toMatch(/repetir/i)
+      // La fila entera repite la ronda (sin la palabra «Repetir»): al tocarla queda puesta la cancha.
+      await page.locator('#nueva-ronda-cancha').getByRole('button', { name: /· \d+H/ }).first().click()
+      await expect(club).toBeVisible()
     }
   })
 })

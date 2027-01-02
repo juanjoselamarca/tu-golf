@@ -9,9 +9,10 @@ import { z } from 'zod'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { HANDICAP_INDEX_MAX, HANDICAP_INDEX_MIN, MENSAJE_INDICE_FUERA_DE_RANGO, tieneUnDecimalComoMaximo } from '@/golf/handicap-index-range'
 import { captureError } from '@/lib/error-tracking'
-import { sinTeesParaElGenero, teeHeredadoPara } from '@/golf/courses/tee-solo-damas'
+import { esTeeRojo, sinTeesParaElGenero, teeHeredadoPara } from '@/golf/courses/tee-solo-damas'
 import { teesDeLosRecorridos } from '@/golf/courses/tees-de-recorridos'
-import { problemaDelNetoSinTee } from '@/golf/ronda-libre/neto-sin-tee'
+import type { FormatoJuego } from '@/golf/core/rules'
+import { juegaConHcp, problemaDelNetoSinTee } from '@/golf/ronda-libre/neto-sin-tee'
 import { teeAlCrear } from '@/golf/ronda-libre/tee-del-jugador'
 import type { ProblemaDeLaRonda } from '@/golf/ronda-libre/validar-nueva-ronda'
 import { generosDePerfiles, perfilesQueExisten } from './perfiles-existentes'
@@ -183,27 +184,35 @@ export async function verificarTeesDeLaRonda(jugadores: readonly JugadorDeRonda[
 
 /**
  * En NETO, el mismo freno que la pantalla (`problemaDelNetoSinTee`): un varón conocido en una carta que solo publica el Rojo
- * de damas no tiene hándicap de cancha. Los géneros se leen solo si la carta es de esas. Falla abierto, como el gate de
- * aptitud: una lectura caída no impide empezar a jugar, y se avisa.
+ * de damas no tiene hándicap de cancha. Los géneros se leen solo si la carta es de esas, y la carta, solo si hay a quién frenar.
+ * Una lectura caída se repite una vez. Si tampoco se puede NO se crea (503, «intenta de nuevo»): dejarla pasar calcularía el neto
+ * de ese varón con un rating que no es el suyo, y con dos lecturas seguidas caídas tampoco se iba a poder grabar la ronda.
  */
 export async function verificarNetoConTee(
   supabase: SupabaseClient,
   jugadores: readonly JugadorDeRonda[],
-  ctx: QuienesSon & { courseId: string | null; recorridos: string[] | null; yaCreada?: boolean },
-): Promise<ProblemaDeLaRonda | null> {
-  if (!ctx.courseId) return null
-  try {
-    const { data, error } = await supabase.from('course_tees').select('nombre').eq('course_id', ctx.courseId)
+  ctx: QuienesSon & { formato: FormatoJuego; courseId: string | null; recorridos: string[] | null; yaCreada?: boolean },
+): Promise<(ProblemaDeLaRonda & { status: 400 | 503 }) | null> {
+  const { courseId } = ctx
+  const candidatos = jugadores.map(j => ({
+    nombre: j.nombre, tees: j.tees || ctx.teesDeLaRonda, conHandicap: juegaConHcp(ctx.formato, { indice: j.handicap, hcpAMano: j.hcp_a_mano }),
+  }))
+  if (!courseId || !candidatos.some(j => j.conHandicap && !esTeeRojo(j.tees))) return null
+  const leerTees = async () => {
+    const { data, error } = await supabase.from('course_tees').select('nombre').eq('course_id', courseId)
     if (error) throw error
-    const tees = teesDeLosRecorridos((data ?? []) as { nombre: string }[], ctx.recorridos ?? [])
+    return teesDeLosRecorridos((data ?? []) as { nombre: string }[], ctx.recorridos ?? [])
+  }
+  try {
+    const tees = await leerTees().catch(leerTees)
     if (!sinTeesParaElGenero(tees, 'M')) return null
     const cuentas = jugadores.map((j, i) => cuentaDe(ctx, j, i))
-    const generos = await generosDePerfiles(cuentas.filter((c): c is string => c != null))
-    return problemaDelNetoSinTee(tees, jugadores.map((j, i) => ({
-      nombre: j.nombre, tees: j.tees || ctx.teesDeLaRonda, conHandicap: j.handicap != null, genero: generos.get(cuentas[i] ?? '') ?? null,
-    })), ctx.yaCreada)
+    const leerGeneros = () => generosDePerfiles(cuentas.filter((c): c is string => c != null))
+    const generos = await leerGeneros().catch(leerGeneros)
+    const problema = problemaDelNetoSinTee(tees, candidatos.map((j, i) => ({ ...j, genero: generos.get(cuentas[i] ?? '') ?? null })), ctx.yaCreada)
+    return problema && { ...problema, status: 400 }
   } catch (err) {
     void captureError(err, { context: ctx.context, userId: ctx.creadorId, level: 'warning' })
-    return null
+    return { titulo: 'Sin conexión', detalle: 'No pudimos leer la cancha. Intenta de nuevo.', status: 503 }
   }
 }

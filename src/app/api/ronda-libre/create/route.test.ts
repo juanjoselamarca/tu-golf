@@ -523,14 +523,14 @@ describe('POST /api/ronda-libre/create — cuenta elegida para un rival (perfil_
     it('rival varón en la ronda de una dama: 400 que lo nombra, antes de crear nada', async () => {
       const res = await POST(req(enSoloRojo([ana, nico])))
       expect(res.status).toBe(400)
-      expect((await res.json()).error).toBe('Esta cancha no tiene tee de varones para Nico. Elige la cancha de varones o juega gross.')
+      expect((await res.json()).error).toBe('Nico no tiene tee en esta carta. Vuelve a elegir la cancha o juega Gross.')
       expect(llamadas.filter(l => l.op === 'insert')).toHaveLength(0)
     })
     it('creador varón: también', async () => {
       generosEnLaBase = { [CREADOR_ID]: 'M' }
       const res = await POST(req(enSoloRojo([conTee(jugador('Juanjo', CREADOR_ID), 'blanco')], { tees: 'blanco' })))
       expect(res.status).toBe(400)
-      expect((await res.json()).error).toContain('para ti.')
+      expect((await res.json()).error).toBe('Vuelve a elegir la cancha o juega Gross.')
     })
     it('gross, sin índice, solo damas, invitado sin género y carta con otro tee: se crea', async () => {
       const crea = async (body: unknown) => expect((await POST(req(body))).status).toBe(200)
@@ -545,9 +545,12 @@ describe('POST /api/ronda-libre/create — cuenta elegida para un rival (perfil_
       await crea(enSoloRojo([ana, nico]))
       expect(generosDePerfiles).not.toHaveBeenCalled()
     })
-    it('si los tees no se pueden leer no frena a nadie en el tee 1, y avisa', async () => {
+    it('si los tees no se pueden leer, en neto no se crea a ciegas: 503 para reintentar, y avisa; en gross se crea igual', async () => {
       teesPublicados = 'lanza'
-      expect((await POST(req(enSoloRojo([ana, nico])))).status).toBe(200)
+      const res = await POST(req(enSoloRojo([ana, nico])))
+      expect([res.status, (await res.json()).error]).toEqual([503, 'No pudimos leer la cancha. Intenta de nuevo.'])
+      expect(llamadas.filter(l => l.op === 'insert')).toHaveLength(0)
+      expect((await POST(req(enSoloRojo([ana, nico], { modo_juego: 'gross' })))).status).toBe(200)
       expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'ronda-libre.create.neto-sin-tee' }))
     })
   })

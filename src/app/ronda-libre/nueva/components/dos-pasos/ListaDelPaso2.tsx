@@ -17,7 +17,7 @@ interface Props {
   huecos?: number
   neto: boolean
   hayTees: boolean
-  nombreDelTee: (tee: string | null) => string | null
+  nombreDelTee: (tee: string | null, genero: string | null) => string | null
   onAbrir: (id: string) => void
   onAgregar: () => void
 }
@@ -27,7 +27,7 @@ export function ListaDelPaso2({ etiqueta, jugadores, huecos = 0, neto, hayTees, 
   return (
     <ul aria-label={etiqueta} style={{ margin: 0, padding: 0, borderTop: '1px solid var(--border)' }}>
       {jugadores.map(j => (
-        <FilaDelJugador key={j.id} jugador={j} neto={neto} nombreDelTee={nombreDelTee(j.tee)} hayTees={hayTees} onAbrir={() => onAbrir(j.id)} />
+        <FilaDelJugador key={j.id} jugador={j} neto={neto} nombreDelTee={nombreDelTee(j.tee, j.genero)} hayTees={hayTees} onAbrir={() => onAbrir(j.id)} />
       ))}
       {Array.from({ length: huecos }, (_, i) => (
         <li key={`hueco-${i}`} style={{ listStyle: 'none', borderBottom: '1px solid var(--border)' }}>

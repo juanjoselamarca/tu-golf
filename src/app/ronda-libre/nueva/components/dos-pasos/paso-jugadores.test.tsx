@@ -37,6 +37,7 @@ vi.mock('../../hooks/usePlayerSearch', () => ({
 vi.mock('../../hooks/useSetupDeCancha', async () => {
   const { useState } = await import('react')
   return {
+    PLAZO_DE_LA_CANCHA_MS: 12_000,
     useSetupDeCancha: () => {
       const [recorridosElegidos, setRecorridosElegidos] = useState<string[]>([])
       return {
@@ -57,6 +58,7 @@ vi.mock('../../hooks/useHandicapDeCancha', () => ({
   },
 }))
 
+import { conElHistorial } from '../../hooks/historial-de-prueba'
 import { useNuevaRonda } from '../../hooks/useNuevaRonda'
 import { NuevaRondaDosPasos } from './NuevaRondaDosPasos'
 
@@ -182,9 +184,8 @@ describe('la lista', () => {
     await alPaso2()
     await agregar(/^Nico/, /^Tomás/)
     abrirDe('Nico')
-    tocar('Quitar', ficha())
+    await conElHistorial(() => tocar('Quitar', ficha()))
     await hojaCerrada()
-    await act(() => new Promise(r => setTimeout(r, 50)))
     await enVista('paso2')
     expect(nombres().map(t => t.slice(0, 4))).toEqual(['Ana(', 'Tomá'])
   })
@@ -216,6 +217,49 @@ describe('agregar: cuentas e invitados', () => {
     fireEvent.click(cta())
     await waitFor(() => expect(red.fetch).toHaveBeenCalled())
     expect(cuerpo().jugadores[1]).toMatchObject({ nombre: 'Cristián', perfil_sugerido_id: 'p-cris', handicap: 4.5, tees: 'blanco', is_guest: false })
+  })
+
+  it('carta que solo publica el Rojo de damas: al varón no se le nombra un tee que no está, ni en su fila ni al elegirlo', async () => {
+    Object.assign(red, { tees: [tee('Rojo')] })
+    red.creador = creador({ genero: 'F', rondasRecientes: [ronda([jugador('Hugo', { genero: 'M', perfilId: 'p-hugo', tees: 'blanco' })], { tees: 'rojo' })] })
+    await alPaso2()
+    tocar('Agregar jugador')
+    await enVista('agregar')
+    expect(boton(/^Hugo/).textContent).not.toContain('Blanco')
+    tocar(/^Hugo/)
+    tocar('Agregar 1 jugador')
+    await enVista('paso2')
+    expect(nombres()[0]).toContain('Rojo')
+    expect(nombres()[1]).toMatch(/Hugo.*—/)
+    expect(nombres()[1]).not.toMatch(/Blanco|Elige tee/)
+  })
+
+  it('si la ficha de varones no se pudo leer, el paso 2 muestra el freno limpio: ni error de cancha ni «Reintentar»', async () => {
+    Object.assign(red, { tees: [tee('Rojo')] })
+    red.creador = creador({ genero: 'F', rondasRecientes: [ronda([jugador('Hugo', { genero: 'M', perfilId: 'p-hugo', tees: 'azul' })], { tees: 'rojo' })] })
+    await alPaso2()
+    await agregar(/^Hugo/)
+    await waitFor(() => expect(cta().textContent).toBe('Carta de damas'))
+    expect(cta().disabled).toBe(true)
+    expect(enElPie()).toContain('Hugo no tiene tee en esta carta. Vuelve a elegir la cancha o juega Gross.')
+    expect(hay('Reintentar')).toBe(false)
+    expect(document.body.textContent).not.toMatch(/No carg|Cargando/)
+    expect(nombres()).toEqual([expect.stringMatching(/^Ana.*13Rojo$/), expect.stringMatching(/^Hugo.*—/)])
+  })
+
+  it('con el freno de la carta de damas no se pide un índice, que no lo destraba; con otra cancha vuelve', async () => {
+    Object.assign(red, { tees: [tee('Rojo')] })
+    red.creador = creador({ genero: 'F', indice: null, rondasRecientes: [ronda([jugador('Hugo', { genero: 'M', perfilId: 'p-hugo', handicap: null, tees: 'azul' })], { tees: 'rojo' })] })
+    await alPaso2('Match Play')
+    await agregar(/^Hugo/)
+    await waitFor(() => expect(cta().textContent).toBe('Carta de damas'))
+    expect(hay('Poner índice')).toBe(false)
+    expect(document.body.textContent).not.toContain('Índice requerido')
+    cleanup()
+    Object.assign(red, { tees: [tee('Azul'), tee('Rojo')] })
+    await alPaso2('Match Play')
+    await agregar(/^Hugo/)
+    expect(cta().textContent).toBe('Índice requerido')
   })
 
   it('si el Rojo no cargó, el selector de tee de una dama lo dice con «Reintentar»; a un varón no', async () => {
@@ -359,8 +403,7 @@ describe('agregar: nadie se pierde sin que se vea', () => {
     expect(marcado(/^Lalo/)).toBe(true)
     tocar(/^Nico/)
     expect(hay(/^Lalo/)).toBe(false)
-    act(() => window.history.forward())
-    await act(() => new Promise(r => setTimeout(r, 50)))
+    await conElHistorial(() => window.history.forward())
     await enVista('agregar')
     tocar('Agregar 1 jugador')
     await enVista('paso2')
@@ -473,10 +516,11 @@ describe('el índice', () => {
     await alPaso2()
     fireEvent.click(cta())
     expect(red.fetch).not.toHaveBeenCalled()
-    // El aviso lo dice, con su botón; el pie no lo repite con otras palabras.
-    expect(screen.getByRole('note').textContent).toContain('Falta tu índice.')
+    // Lo dicen su cuadro «Índice», que es donde se toca, y el botón. Nada más.
+    expect(screen.queryByRole('note')).toBeNull()
     expect([cta().textContent, enElPie()]).toEqual(['Índice requerido', ''])
-    tocar('Poner índice')
+    expect(nombres()).toEqual([expect.stringMatching(/^Ana\D*\(tú\)Índice(Azul|Blanco|Rojo)?$/)])
+    tocar(/^Ana/)
     escribir('Índice', '9')
     tocar('Listo', ficha())
     await hojaCerrada()
@@ -576,11 +620,14 @@ describe('Match Play', () => {
     expect(cta().textContent).toContain('Ir al hoyo 1')
   })
 
-  it('el rival sin índice frena y se nombra', async () => {
+  it('el rival sin índice frena: lo pide su cuadro', async () => {
     await alPaso2('Match Play')
     await agregar(/^Pía/)
-    expect(screen.getByRole('note').textContent).toContain('Falta el índice de Pía.')
-    expect(enElPie()).toBe('')
+    expect(screen.queryByRole('note')).toBeNull()
+    expect([cta().textContent, enElPie()]).toEqual(['Índice requerido', ''])
+    expect(nombres()[1]).toMatch(/^PíaÍndice/)
+    // Sin los dos HCP no hay ventaja que mostrar, y su tarjeta no vuelve a pedir el índice.
+    expect(document.body.textContent).not.toContain('Diferencia de hándicap')
     fireEvent.click(cta())
     expect(red.fetch).not.toHaveBeenCalled()
   })

@@ -24,6 +24,8 @@ const boton = (en: Page | Locator, name: string | RegExp) => en.getByRole('butto
 const cta = (page: Page) => page.locator('#nueva-ronda-cta')
 const lista = (page: Page) => page.getByRole('list', { name: 'Jugadores' }).getByRole('listitem')
 const hoja = (page: Page) => page.getByRole('dialog')
+/** Su fila, que pide el índice en el cuadro del HCP y abre su ficha. */
+const filaDe = (page: Page, n: number) => boton(lista(page).nth(n), /Índice/)
 
 test.beforeAll(async () => {
   userId = await getTestUserId()
@@ -102,7 +104,7 @@ test('Stroke Play Neto con 3: la crea, con el mismo cuerpo que la clásica', asy
   const clasica = await crear(page, false)
 
   await abrir(page, 'dos-pasos', 'Stroke Play')
-  await boton(page, 'Poner índice').click()
+  await filaDe(page, 0).click()
   await llenar(page, { indice: '12.4' })
   await boton(page, 'Agregar jugador').click()
   await vista(page, 'agregar')
@@ -131,6 +133,79 @@ test('Stroke Play Neto con 3: la crea, con el mismo cuerpo que la clásica', asy
   expect(rondas[0].ronda_libre_jugadores).toHaveLength(3)
 })
 
+/** El género del usuario de pruebas, solo para esta página: su perfil es de todas las corridas. */
+const conGenero = (page: Page, genero: 'M' | 'F') => page.route(/\/rest\/v1\/profiles/, async r => {
+  const respuesta = await r.fetch()
+  const perfil = await respuesta.json().catch(() => null)
+  const poner = (p: object) => ({ ...p, genero })
+  await r.fulfill({ response: respuesta, json: Array.isArray(perfil) ? perfil.map(poner) : perfil && poner(perfil) })
+})
+const DAMAS = '348ce623-f548-4605-b050-5f8d1e02981b'
+
+test('la última ronda fue en la carta de damas y juega un varón: se crea con la ficha de varones, igual en las dos pantallas', async ({ page }) => {
+  const deDamas = await createRondaFixture({ creadorUserId: userId, invitados: [] })
+  try {
+    const { error } = await adminDePruebas().from('rondas_libres').update({ estado: 'finalizada', course_id: DAMAS, tees: 'rojo' }).eq('id', deDamas.id)
+    expect(error).toBeNull()
+    await conGenero(page, 'M')
+    await abrir(page, 'clasica', 'Stroke Play')
+    await boton(page, /^Agregar el índice de/).first().click()
+    await llenar(page, { indice: '12.4' })
+    const clasica = await crear(page, false)
+    expect(clasica).toMatchObject({ course_id: deDamas.course_id, modo_juego: 'neto', jugadores: [{ handicap: 12.4, tees: 'blanco' }] })
+    expect(clasica.course_name).not.toContain('DAMAS')
+
+    await abrir(page, 'dos-pasos', 'Stroke Play')
+    await lista(page).first().click()
+    await llenar(page, { indice: '12.4' })
+    await expect(lista(page).first()).toContainText('Blanco')
+    expect(await crear(page, true)).toEqual(clasica)
+  } finally {
+    await cleanupRondaFixture(deDamas.id)
+  }
+})
+
+test('una dama en su carta suma a un varón: ella sigue en Rojo con su HCP, él elige entre los suyos y la ronda va con la ficha de varones', async ({ page }) => {
+  const deDamas = await createRondaFixture({ creadorUserId: userId, invitados: [] })
+  try {
+    const { error } = await adminDePruebas().from('rondas_libres').update({ estado: 'finalizada', course_id: DAMAS, tees: 'rojo' }).eq('id', deDamas.id)
+    expect(error).toBeNull()
+    await conGenero(page, 'F')
+    await page.route('**/api/profiles/search*', r => r.fulfill({
+      json: { results: [{ id: '00000000-0000-4000-8000-000000000001', name: 'Cristián Cuenta', indice: 9, genero: 'M' }] },
+    }))
+    await abrir(page, 'dos-pasos', 'Stroke Play')
+    await filaDe(page, 0).click()
+    await llenar(page, { indice: '20' })
+    const ella = lista(page).first()
+    await expect(ella).toContainText(/Índice 20\.0\d+Rojo/)
+    const sola = await ella.textContent()
+    // Sola juega en su carta.
+    expect(await crear(page, false)).toMatchObject({ course_id: DAMAS, jugadores: [{ handicap: 20, tees: 'rojo' }] })
+
+    await boton(page, 'Agregar jugador').click()
+    await page.getByLabel('Nombre').fill('Cristián')
+    await boton(page, /^Cristián Cuenta/).click()
+    await boton(page, 'Agregar 1 jugador').click()
+    await vista(page, 'paso2')
+    // El Rojo de la ronda no es de él: elige, y están los de varones.
+    const el = lista(page).nth(1)
+    await expect(el).toContainText('Elige tee')
+    await boton(el, /Cristián Cuenta/).click()
+    await expect(boton(hoja(page), /^Rojo/)).toHaveCount(0)
+    await llenar(page, { tee: 'Blanco' })
+    await expect(el).toContainText(/Índice 9\.0\d+Blanco/)
+    await expect(ella).toContainText('Rojo')
+    const hcp = (t: string | null) => t?.match(/Índice 20\.0(\d+)Rojo/)?.[1]
+    expect(hcp(await ella.textContent())).toBe(hcp(sola))
+    const cuerpo = await crear(page, false)
+    expect(cuerpo).toMatchObject({ course_id: deDamas.course_id, modo_juego: 'neto', jugadores: [{ handicap: 20, tees: 'rojo' }, { handicap: 9, tees: 'blanco' }] })
+    expect(cuerpo.course_name).not.toContain('DAMAS')
+  } finally {
+    await cleanupRondaFixture(deDamas.id)
+  }
+})
+
 test('Match Play con 2: la crea, con el mismo cuerpo que la clásica', async ({ page }) => {
   await abrir(page, 'clasica', 'Match Play')
   await boton(page, /^Agregar el índice de/).first().click()
@@ -147,12 +222,12 @@ test('Match Play con 2: la crea, con el mismo cuerpo que la clásica', async ({ 
   await boton(page, 'Agregar 1 jugador').click()
   await vista(page, 'paso2')
   await expect(boton(page, 'Agregar jugador')).toHaveCount(0)
-  // Sin índice no se crea, y un solo aviso lleva a uno y después al otro.
-  await expect(page.getByRole('note')).toHaveCount(1)
-  await expect(page.getByRole('note')).toContainText('Faltan 2 índices.')
-  await boton(page, 'Poner índice').click()
+  // Sin índice no se crea: lo piden el cuadro de cada fila y el botón, sin un aviso que lo repita.
+  await expect(page.getByRole('note')).toHaveCount(0)
+  await expect(cta(page)).toHaveText('Índice requerido')
+  await filaDe(page, 0).click()
   await llenar(page, { indice: '12.4' })
-  await boton(page, 'Poner índice').click()
+  await filaDe(page, 1).click()
   await llenar(page, { indice: '20' })
   await expect(page.getByText(/recibe/).first()).toBeVisible()
   const nueva = await crear(page, true)
@@ -188,7 +263,7 @@ for (const recarga of [false, true]) test(`«atrás» desde el anotador sale de 
 test('en un teléfono bajo el pie ocupa poco y se llega a todo con scroll, sin nada debajo de él', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
   await abrir(page, 'dos-pasos', 'Stroke Play', 'Neto')
-  await boton(page, 'Poner índice').click()
+  await filaDe(page, 0).click()
   await llenar(page, { indice: '12.4' })
   await boton(page, 'Agregar jugador').click()
   await vista(page, 'agregar')
@@ -235,7 +310,7 @@ for (const modo of ['Neto', 'Gross'] as const) {
     await abrir(page, 'dos-pasos', 'Stroke Play', modo)
     await expect(cta(page)).toHaveText('No cargaron los tees') // Antes que el índice: los tees no los puede poner él.
     if (modo === 'Neto') {
-      await boton(page, 'Poner índice').click()
+      await filaDe(page, 0).click()
       await llenar(page, { indice: '12.4' })
     }
     await expect(cta(page)).toHaveText('No cargaron los tees')
@@ -287,7 +362,7 @@ for (const pantalla of ['dos-pasos', 'clasica'] as const) {
   })
 }
 
-test('320 px con letra al 130 %: con los tees caídos el pie no tapa «Poner índice»', async ({ page }) => {
+test('320 px con letra al 130 %: con los tees caídos el pie no tapa la fila que pide el índice', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
   await page.route(/\/rest\/v1\/course_tees/, r => r.abort())
   await abrir(page, 'dos-pasos', 'Stroke Play', 'Neto')
@@ -295,9 +370,29 @@ test('320 px con letra al 130 %: con los tees caídos el pie no tapa «Poner ín
   await expect(cta(page)).toHaveText('No cargaron los tees')
   const caja = async (l: Locator) => (await l.boundingBox())!
   const pie = await caja(cta(page).locator('..'))
-  const poner = await caja(boton(page, 'Poner índice'))
+  const poner = await caja(filaDe(page, 0))
   expect(pie.height).toBeLessThanOrEqual(135)
   expect(poner.y + poner.height).toBeLessThanOrEqual(pie.y)
+})
+
+test('320 px con letra al 150 %: el tee del cuadro del HCP se lee entero', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await abrir(page, 'dos-pasos', 'Stroke Play', 'Neto')
+  const tee = lista(page).first().getByText('Blanco', { exact: true })
+  await expect(tee).toBeVisible()
+  // `text-size-adjust` no mueve la letra en este navegador: se agranda la calculada de cada elemento.
+  await page.evaluate(() => {
+    const todos = [...document.querySelectorAll<HTMLElement>('[data-vista] *')]
+    const letra = todos.map(e => parseFloat(getComputedStyle(e).fontSize))
+    todos.forEach((e, i) => { e.style.fontSize = `${letra[i] * 1.5}px` })
+  })
+  expect(await tee.evaluate(e => {
+    const texto = document.createRange()
+    texto.selectNodeContents(e)
+    const [t, cuadro] = [texto.getBoundingClientRect(), e.parentElement!.parentElement!.getBoundingClientRect()]
+    return { entero: e.scrollWidth <= e.clientWidth || getComputedStyle(e).overflow === 'visible', dentro: t.left >= cuadro.left && t.right <= cuadro.right }
+  })).toEqual({ entero: true, dentro: true })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
 })
 
 test('la pantalla de siempre a 320 px con letra al 130 %: un solo «Reintentar», a la vista y que se puede tocar', async ({ page }) => {

@@ -47,6 +47,7 @@ vi.mock('../../hooks/useHandicapDeCancha', () => ({
   }),
 }))
 
+import { conElHistorial } from '../../hooks/historial-de-prueba'
 import { useNuevaRonda } from '../../hooks/useNuevaRonda'
 import { NuevaRondaDosPasos } from './NuevaRondaDosPasos'
 import { PasoCancha } from './PasoCancha'
@@ -289,7 +290,8 @@ describe('navegación y ayudas', () => {
       window.history.back()
       await hojaCerrada()
       tocar(cambio)
-      await act(async () => { window.history.forward(); await new Promise(r => setTimeout(r, 60)) })
+      // El suyo y el «atrás» que da la pantalla al ver que esa hoja ya no corresponde.
+      await conElHistorial(() => window.history.forward(), 2)
       expect(screen.queryByRole('dialog')).toBeNull()
       tocar(/^Fecha/)
       expect(screen.getByRole('dialog', { name: 'Fecha' })).toBeTruthy()

@@ -8,14 +8,15 @@ import { tieneMalElIndice, type JugadorDelPaso2 } from '../../hooks/usePasoDeJug
 import { LogoDeCuenta } from './LogoDeCuenta'
 import { MuestraDeTee } from './MuestraDeTee'
 
-/** Con qué juega: lo que va bajo el nombre. */
-function conQueJuega({ hcpManual, indice }: JugadorDelPaso2): string {
+/** Con qué juega: lo que va bajo el nombre. Sin índice, nada: lo pide la caja del HCP. */
+function conQueJuega({ hcpManual, indice }: JugadorDelPaso2): string | null {
   if (hcpManual != null) return 'HCP a mano'
-  return indice == null ? 'Sin índice' : `Índice ${formatearIndice(indice)}`
+  return indice == null ? null : `Índice ${formatearIndice(indice)}`
 }
 
+/** 72 px, y crece si con la letra grande una palabra no cabe: el nombre del tee pasa a otra línea, no se corta. */
 const cajaStyle: CSSProperties = {
-  flex: 'none', width: 72, minHeight: 52, padding: '4px 2px', borderRadius: 12, border: '1px solid var(--campo, var(--border-md))',
+  flex: 'none', width: 'min-content', minWidth: 72, minHeight: 52, padding: '4px 2px', borderRadius: 12, border: '1px solid var(--campo, var(--border-md))',
   background: 'var(--input-bg, var(--bg-surface))', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
 }
 
@@ -35,9 +36,9 @@ function CajaDelHcp({ jugador, nombreDelTee }: { jugador: JugadorDelPaso2; nombr
         ? <span style={{ fontSize: FONT_SIZE.small, fontWeight: 700, color: 'var(--brand-on-bg)' }}>Índice</span>
         : <span style={{ fontSize: FONT_SIZE.h2, fontWeight: 700, lineHeight: 1.15, fontVariantNumeric: 'tabular-nums' }}>{jugador.hcp != null ? formatearHandicap(jugador.hcp) : '—'}</span>}
       {jugador.tee && nombreDelTee && (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, maxWidth: '100%', fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: FONT_SIZE.caption, color: 'var(--text-2)' }}>
           <MuestraDeTee tee={jugador.tee} lado={9} />
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{nombreDelTee}</span>
+          <span style={{ lineHeight: 1.2 }}>{nombreDelTee}</span>
         </span>
       )}
     </span>
@@ -61,6 +62,7 @@ export function FilaDelJugador({ jugador, neto, nombreDelTee, hayTees, onAbrir }
   const indiceMalo = tieneMalElIndice(jugador, neto)
   const editable = neto || !jugador.esCreador || indiceMalo || (faltaTee && hayTees)
   const nombre = jugador.nombre || 'Tú'
+  const debajo = faltaTee ? 'Elige tee' : indiceMalo ? 'Revisa el índice' : neto ? conQueJuega(jugador) : null
   const contenido = (
     <>
       <span style={{ flex: 1, minWidth: 0 }}>
@@ -69,9 +71,9 @@ export function FilaDelJugador({ jugador, neto, nombreDelTee, hayTees, onAbrir }
           {jugador.conCuenta && <LogoDeCuenta />}
           {jugador.esCreador && jugador.nombre && <span style={{ flex: 'none', fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>(tú)</span>}
         </span>
-        {(neto || faltaTee || indiceMalo) && (
+        {debajo && (
           <span style={{ display: 'block', marginTop: 2, fontSize: FONT_SIZE.small, color: faltaTee || indiceMalo ? 'var(--error-fg)' : 'var(--text-2)', fontVariantNumeric: 'tabular-nums' }}>
-            {faltaTee ? 'Elige tee' : indiceMalo ? 'Revisa el índice' : conQueJuega(jugador)}
+            {debajo}
           </span>
         )}
       </span>

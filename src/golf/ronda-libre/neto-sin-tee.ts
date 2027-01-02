@@ -7,7 +7,8 @@
  * Lo preguntan la pantalla (para frenar antes) y el servidor (`verificarNetoConTee`). En gross no cambia nada.
  */
 import { esTeeRojo, sinTeesParaElGenero } from '@/golf/courses/tee-solo-damas'
-import type { ProblemaDeLaRonda } from './validar-nueva-ronda'
+import type { FormatoJuego } from '@/golf/core/rules'
+import { admiteJugadorSinIndice, type ProblemaDeLaRonda } from './validar-nueva-ronda'
 
 /**
  * ¿No hay hándicap de cancha para él? `tees` = los que se ofrecen en la ronda. El Rojo ELEGIDO a mano se respeta y se mide con la
@@ -17,18 +18,35 @@ export function sinHcpPorTee(tees: readonly { nombre: string }[], jugador: { gen
   return sinTeesParaElGenero(tees, jugador.genero) && !esTeeRojo(jugador.tees)
 }
 
+/**
+ * ¿Este jugador necesita hándicap de cancha en una ronda neta? Con índice o HCP a mano, sí. Sin ellos juega solo en gross, salvo donde el juego
+ * lo exige de cada uno (`admiteJugadorSinIndice`): ahí el tee que falta se dice antes que el índice, que no lo arregla.
+ */
+export function juegaConHcp(formato: FormatoJuego, { indice, hcpAMano }: { indice: number | null; hcpAMano: number | null | undefined }): boolean {
+  return indice != null || hcpAMano != null || !admiteJugadorSinIndice(formato)
+}
+
+/** El título del freno: mientras esté, ningún índice destraba la ronda y la pantalla no los pide. */
+export const TITULO_CARTA_DE_DAMAS = 'Carta de damas'
+
 /** «Solo equipos» no pasa por acá: juega con el HCP del club. */
 export function problemaDelNetoSinTee(
   tees: readonly { nombre: string }[],
-  /** El creador primero. `conHandicap`: con índice o HCP a mano; sin él juega gross y no frena. */
+  /** El creador primero. `conHandicap`: ver `juegaConHcp`; quien juega solo en gross no frena. */
   jugadores: readonly { nombre: string; genero?: string | null; tees: string | null; conHandicap: boolean }[],
   /** Ronda ya creada: ni la cancha ni el modo se pueden cambiar, así que no se ofrecen. */
   yaCreada = false,
 ): ProblemaDeLaRonda | null {
-  const quienes = jugadores.flatMap((j, i) => (j.conHandicap && sinHcpPorTee(tees, j) ? [i === 0 ? 'ti' : j.nombre.trim()] : []))
-  if (quienes.length === 0) return null
-  return {
-    titulo: 'Sin tee de varones',
-    detalle: `Esta cancha no tiene tee de varones para ${new Intl.ListFormat('es').format(quienes)}.${yaCreada ? '' : ' Elige la cancha de varones o juega gross.'}`,
-  }
+  const frenados = jugadores.filter(j => j.conHandicap && sinHcpPorTee(tees, j))
+  if (frenados.length === 0) return null
+  const creador = jugadores[0]
+  const otros = frenados.filter(j => j !== creador).map(j => j.nombre.trim())
+  const quienes = frenados.includes(creador) ? [...otros, 'tú'] : otros
+  const queHacer = 'Vuelve a elegir la cancha o juega Gross.'
+  const soloElCreador = otros.length === 0
+  // El creador solo no se nombra: con el título y la salida basta. Sin salida que ofrecer, hay que decir qué pasa.
+  const quePasa = soloElCreador
+    ? 'No tienes tee en esta carta.'
+    : `${new Intl.ListFormat('es').format(quienes)} no ${quienes.length > 1 ? 'tienen' : 'tiene'} tee en esta carta.`
+  return { titulo: TITULO_CARTA_DE_DAMAS, detalle: yaCreada ? quePasa : soloElCreador ? queHacer : `${quePasa} ${queHacer}` }
 }

@@ -25,6 +25,8 @@ export interface CanchaCanonica {
   canonica: CanchaVigente
   /** Su variante del otro género (la DAMAS de una VARONES y viceversa), activa y sin redirigir; null si no tiene. */
   hermana: CanchaVigente | null
+  /** Hay más de una variante del otro género y `hermana` es solo la de menor id: quien no pueda equivocarse de cancha no la usa. */
+  hermanaAmbigua?: boolean
   /** true si el id pedido no era la ficha vigente (se siguió `canonical_course_id`). */
   redirigida: boolean
 }
@@ -117,12 +119,12 @@ export async function canchaCanonica(
 
   for (const [id, f] of resueltas) {
     const generoPropio = courseGenderOf(f.nombre)
-    const hermanaId = (variantes.get(f.id) ?? [])
+    const hermanas = (variantes.get(f.id) ?? [])
       .filter((v) => v !== f.id)
       .map((v) => catalogo.get(v))
       .filter((v): v is FilaCurso => !!v && courseGenderOf(v.nombre) !== generoPropio)
-      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))[0]
-    out.set(id, { canonica: vigente(f), hermana: hermanaId ? vigente(hermanaId) : null, redirigida: f.id !== id })
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    out.set(id, { canonica: vigente(f), hermana: hermanas[0] ? vigente(hermanas[0]) : null, hermanaAmbigua: hermanas.length > 1, redirigida: f.id !== id })
   }
   return out
 }

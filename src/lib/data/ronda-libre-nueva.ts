@@ -7,6 +7,7 @@
 
 import { createClient } from '@/lib/supabase'
 import { captureError } from '@/lib/error-tracking'
+import { leerCartaDeVarones } from '@/lib/data/carta-de-varones'
 import { canchaCanonica, type CanchaCanonica } from '@/lib/data/courses'
 import { teesQueOfreceLaRondaLibre, type TeeDeLaRondaLibre } from '@/lib/data/course-tees'
 import { sinRojoDeVarones, teeNoExisteParaElGenero } from '@/golf/courses/tee-solo-damas'
@@ -318,6 +319,11 @@ export async function fetchTeesDeCancha(courseId: string): Promise<CourseTee[]> 
   return ordenarPorColor(await teesQueOfreceLaRondaLibre(supabase, courseId, (data as CourseTee[] | null) ?? []))
 }
 
+/** La ficha de varones con que se juega una carta de damas que solo publica el Rojo (`leerCartaDeVarones`), o null. Lanza si no se pudo leer. */
+export function fetchCartaDeVarones(courseId: string, tees: readonly CourseTee[]): Promise<string | null> {
+  return leerCartaDeVarones(createClient(), courseId, tees)
+}
+
 export async function fetchSetupDeCancha(courseId: string): Promise<SetupDeCancha> {
   const supabase = createClient()
 
@@ -348,11 +354,11 @@ export async function fetchSetupDeCancha(courseId: string): Promise<SetupDeCanch
       }
     : null
 
+  const propios = (tees as CourseTee[] | null) ?? []
   const loops = children && children.length >= 2
     ? await loopsDesdeHijos(courseId, children as HijoDeCancha[])
     : await loopsDesdeHoyos(courseId)
 
-  const propios = (tees as CourseTee[] | null) ?? []
   let elegibles: CourseTee[]
   let rojoSinLeer = false
   try {
@@ -363,7 +369,9 @@ export async function fetchSetupDeCancha(courseId: string): Promise<SetupDeCanch
     await captureError(err, { context: 'ronda-libre.nueva.rojo-de-damas', level: 'warning', meta: { courseId } })
     elegibles = sinRojoDeVarones(propios)
   }
-  return { details, tees: ordenarPorColor(elegibles), loops, ...(rojoSinLeer ? { rojoSinLeer: true as const } : {}) }
+  return {
+    details, tees: ordenarPorColor(elegibles), loops, ...(rojoSinLeer ? { rojoSinLeer: true as const } : {}),
+  }
 }
 
 /** Modelo actual: cada recorrido es una fila hija de `courses`. */

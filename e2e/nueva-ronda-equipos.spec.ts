@@ -312,6 +312,15 @@ test.describe('el mismo cuerpo que la clásica, y se crea', () => {
     await sortearIgual()
     await expect(filas(page, 'Parejas')).toHaveCount(3)
     await expect(filas(page, 'Parejas').first()).toContainText('1 al 6')
+    // A 320 px y con la letra al 150 %, los nombres tienen el mismo lugar en las tres filas: se miden en una sola.
+    await page.setViewportSize({ width: 320, height: 568 })
+    await page.evaluate(() => {
+      const todos = [...document.querySelectorAll<HTMLElement>('[data-vista] *')]
+      const antes = todos.map(e => parseFloat(getComputedStyle(e).fontSize))
+      todos.forEach((e, i) => { if (e.style) e.style.fontSize = `${antes[i] * 1.5}px` })
+    })
+    const anchos = await filas(page, 'Parejas').evaluateAll(fs => fs.map(f => Math.round(f.lastElementChild!.getBoundingClientRect().width)))
+    expect(new Set(anchos).size, `anchos ${anchos}`).toBe(1)
     expect(await crear(page, true)).toEqual(clasica)
   })
 
@@ -436,10 +445,10 @@ test.describe('casos borde', () => {
     await agregar(page, [INVITADOS[0]])
     await boton(filas(page, 'Jugadores').first(), /.+/).click()
     await ponerIndice(page, '12.4')
-    await expect(page.getByRole('note')).toHaveText(/Falta el índice de Andrés Prueba/)
+    await expect(page.getByRole('note')).toHaveCount(0)
     await expect(page.getByText(/necesita hándicap/)).toHaveCount(0)
     await expect(cta(page)).toHaveText('Índice requerido')
-    await boton(page, 'Poner índice').click()
+    await boton(filas(page, 'Jugadores').nth(1), /Andrés Prueba/).click()
     await ponerIndice(page, '20')
     await crear(page, true)
   })

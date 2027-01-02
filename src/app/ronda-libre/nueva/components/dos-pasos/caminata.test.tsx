@@ -211,6 +211,9 @@ function revisarCuerpo(c: Cuerpo) {
     const genero = i === 0 ? red.creador.genero : conocidos.find(k => k.perfilId && k.perfilId === j.perfil_sugerido_id)?.genero
     expect(teeNoExisteParaElGenero(j.tees, genero ?? null), `${j.nombre}, varón en Rojo`).toBe(false)
     const solo = c.course_name === SOLO_ROJO || c.course_id === DE_LA_BASE[2].id
+    // En la base, esa carta tiene su ficha de varones: con un varón conocido la ronda se crea con esa.
+    if (c.course_id === DE_LA_BASE[2].id) expect(genero, `${j.nombre}, varón en la carta de damas`).not.toBe('M')
+    if (red.conMotor && genero === 'M' && red.creador.rondasRecientes[0]?.course_id === DE_LA_BASE[2].id && c.course_id === DE_LA_BASE[0].id) CUENTA.varonesConSuFicha++
     if (solo) {
       const sinSuHcp = sinHcpPorTee([{ nombre: 'rojo' }], { genero: genero ?? null, tees: j.tees })
       if (genero === 'M') CUENTA.varonesEnSoloRojo++
@@ -265,7 +268,7 @@ async function revisarHcps(c: Cuerpo) {
   CUENTA.equipos += delServidor.length
 }
 
-const CUENTA = { hcps: 0, equipos: 0, toques: 0, creadas: 0, comparadas: 0, varonesEnSoloRojo: 0, damasEnSoloRojo: 0, formatos: new Set<string>() }
+const CUENTA = { hcps: 0, equipos: 0, toques: 0, creadas: 0, comparadas: 0, varonesEnSoloRojo: 0, damasEnSoloRojo: 0, varonesConSuFicha: 0, formatos: new Set<string>() }
 
 async function caminar(azar: Azar, traza: string[]) {
   red.creador = creadorAlAzar(azar)
@@ -301,7 +304,7 @@ async function caminar(azar: Azar, traza: string[]) {
   }
   if (red.enSoloRojo) {
     // Una dama y un varón en la carta que solo publica el Rojo: en neto se dice qué falta, y gross lo destraba.
-    expect(cta()!.textContent).toBe('Sin tee de varones')
+    expect(cta()!.textContent).toBe('Carta de damas')
     window.history.back()
     await quieta()
     await ir(boton(/^Gross/), 'Gross')
@@ -408,7 +411,7 @@ describe('caminata al azar', () => {
     red.conMotor = cual !== ''
     red.cliente = clienteDeLaSemilla
     if (red.conMotor) red.canchas = DE_LA_BASE
-    Object.assign(CUENTA, { hcps: 0, equipos: 0, toques: 0, creadas: 0, comparadas: 0, varonesEnSoloRojo: 0, damasEnSoloRojo: 0, formatos: new Set<string>() })
+    Object.assign(CUENTA, { hcps: 0, equipos: 0, toques: 0, creadas: 0, comparadas: 0, varonesEnSoloRojo: 0, damasEnSoloRojo: 0, varonesConSuFicha: 0, formatos: new Set<string>() })
     for (let n = 0; n < secuencias; n++) {
       // Según la semilla de la secuencia y no su número: la que falla se repite sola con la suya.
       const semilla = SEMILLA + n
@@ -436,6 +439,7 @@ describe('caminata al azar', () => {
     if (red.conMotor) {
       expect(CUENTA.hcps).toBeGreaterThan(secuencias * 3)
       expect(CUENTA.equipos).toBeGreaterThan(secuencias / 2)
+      if (secuencias >= 40) expect(CUENTA.varonesConSuFicha).toBeGreaterThan(0)
     }
     // Medido: 0,5 s por secuencia y 0,9 s con el motor; el tope es el triple.
   }, Math.max(SECUENCIAS, CON_MOTOR, 25) * 2_600)

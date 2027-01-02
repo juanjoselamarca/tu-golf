@@ -156,9 +156,9 @@ export async function prepararEdicionDelSkins(
   if (!teesDeLaRonda.ok) return { ok: false, status: 400, error: teesDeLaRonda.error }
   const netoSinTee = ronda.modo_juego !== 'neto' ? null : await verificarNetoConTee(supabase, pedido, {
     creadorId, perfilesValidos: perfiles.validos, teesDeLaRonda: ronda.tees, courseId: ronda.course_id, recorridos: ronda.recorridos,
-    context: 'ronda-libre.skins-editar.neto-sin-tee', cuentasGuardadas, yaCreada: true,
+    context: 'ronda-libre.skins-editar.neto-sin-tee', formato: 'skins' as FormatoJuego, cuentasGuardadas, yaCreada: true,
   })
-  if (netoSinTee) return { ok: false, status: 400, error: netoSinTee.detalle }
+  if (netoSinTee) return { ok: false, status: netoSinTee.status, error: netoSinTee.detalle }
 
   const idsDelPedido = pedido.map(j => j.id ?? crypto.randomUUID())
   let siguiente = 0

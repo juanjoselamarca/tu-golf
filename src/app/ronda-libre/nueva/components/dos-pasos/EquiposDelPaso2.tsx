@@ -17,7 +17,7 @@ interface Props {
   nueva: NuevaRonda
   nav: Navegacion
   paso2: PasoDeJugadores
-  nombreDelTee: (tee: string | null) => string | null
+  nombreDelTee: (tee: string | null, genero: string | null) => string | null
   onAbrirFicha: (id: string) => void
   onAgregar: () => void
 }

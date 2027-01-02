@@ -1,8 +1,9 @@
 'use client'
 
 import { esIndiceDeHandicapValido } from '@/golf/handicap-index-range'
+import { TITULO_CARTA_DE_DAMAS } from '@/golf/ronda-libre/neto-sin-tee'
 import { ID_DEL_CREADOR } from './equipos-del-formulario'
-import { avisosDeIndice, ctaSinRepetir } from './avisos-de-indice'
+import { avisosDeIndice, ctaSinRepetir, frenaElIndice } from './avisos-de-indice'
 import type { Vista } from './navegacion-de-nueva-ronda'
 import { useAgregarJugadores } from './useAgregarJugadores'
 import { ctaConHuecos, useEquiposDelPaso2 } from './useEquiposDelPaso2'
@@ -90,11 +91,13 @@ export function usePasoDeJugadores(nueva: NuevaRonda) {
 
   const agregar = useAgregarJugadores({ nueva, puedeSumar })
   const porEquipos = useEquiposDelPaso2(nueva, lista)
-  const avisos = soloEquipos ? [] : avisosDeIndice({ formato: nueva.formatoQueViaja, modo: form.modo, jugadores })
+  // Con alguien sin tee en la carta, poner un índice no destraba nada: el botón dice lo que sí.
+  const ronda = { formato: nueva.formatoQueViaja, modo: form.modo, jugadores }
+  const avisos = soloEquipos || nueva.cta.problema?.titulo === TITULO_CARTA_DE_DAMAS ? [] : avisosDeIndice(ronda)
 
   return {
     lista, cadaUnoLaSuya, agregar, porEquipos, avisos,
-    cta: ctaSinRepetir(ctaConHuecos(nueva.cta, porEquipos.equipos), avisos, nueva.reintentar != null),
+    cta: ctaSinRepetir(ctaConHuecos(nueva.cta, porEquipos.equipos), !soloEquipos && frenaElIndice(ronda), nueva.reintentar != null),
     /**
      * «Tarjeta» se elige mientras haya a quién anotarle; en «Cada uno la suya» sigue a la vista para poder volver. Timba y Skins
      * la lleva uno solo (sus puntos van por jugador): al elegirlos queda «La llevo yo» y no hay otra que ofrecer.
