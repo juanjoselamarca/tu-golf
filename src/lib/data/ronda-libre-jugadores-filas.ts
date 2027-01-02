@@ -11,7 +11,8 @@ import { HANDICAP_INDEX_MAX, HANDICAP_INDEX_MIN, MENSAJE_INDICE_FUERA_DE_RANGO, 
 import { captureError } from '@/lib/error-tracking'
 import { sinTeesParaElGenero, teeHeredadoPara } from '@/golf/courses/tee-solo-damas'
 import { teesDeLosRecorridos } from '@/golf/courses/tees-de-recorridos'
-import { problemaDelNetoSinTee } from '@/golf/ronda-libre/neto-sin-tee'
+import type { FormatoJuego } from '@/golf/core/rules'
+import { juegaConHcp, problemaDelNetoSinTee } from '@/golf/ronda-libre/neto-sin-tee'
 import { teeAlCrear } from '@/golf/ronda-libre/tee-del-jugador'
 import type { ProblemaDeLaRonda } from '@/golf/ronda-libre/validar-nueva-ronda'
 import { generosDePerfiles, perfilesQueExisten } from './perfiles-existentes'
@@ -189,7 +190,7 @@ export async function verificarTeesDeLaRonda(jugadores: readonly JugadorDeRonda[
 export async function verificarNetoConTee(
   supabase: SupabaseClient,
   jugadores: readonly JugadorDeRonda[],
-  ctx: QuienesSon & { courseId: string | null; recorridos: string[] | null; yaCreada?: boolean },
+  ctx: QuienesSon & { formato: FormatoJuego; courseId: string | null; recorridos: string[] | null; yaCreada?: boolean },
 ): Promise<ProblemaDeLaRonda | null> {
   if (!ctx.courseId) return null
   try {
@@ -200,7 +201,7 @@ export async function verificarNetoConTee(
     const cuentas = jugadores.map((j, i) => cuentaDe(ctx, j, i))
     const generos = await generosDePerfiles(cuentas.filter((c): c is string => c != null))
     return problemaDelNetoSinTee(tees, jugadores.map((j, i) => ({
-      nombre: j.nombre, tees: j.tees || ctx.teesDeLaRonda, conHandicap: j.handicap != null, genero: generos.get(cuentas[i] ?? '') ?? null,
+      nombre: j.nombre, tees: j.tees || ctx.teesDeLaRonda, conHandicap: juegaConHcp(ctx.formato, j.handicap != null), genero: generos.get(cuentas[i] ?? '') ?? null,
     })), ctx.yaCreada)
   } catch (err) {
     void captureError(err, { context: ctx.context, userId: ctx.creadorId, level: 'warning' })

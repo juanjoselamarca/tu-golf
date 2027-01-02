@@ -7,7 +7,8 @@
  * Lo preguntan la pantalla (para frenar antes) y el servidor (`verificarNetoConTee`). En gross no cambia nada.
  */
 import { esTeeRojo, sinTeesParaElGenero } from '@/golf/courses/tee-solo-damas'
-import type { ProblemaDeLaRonda } from './validar-nueva-ronda'
+import type { FormatoJuego } from '@/golf/core/rules'
+import { admiteJugadorSinIndice, type ProblemaDeLaRonda } from './validar-nueva-ronda'
 
 /**
  * ¿No hay hándicap de cancha para él? `tees` = los que se ofrecen en la ronda. El Rojo ELEGIDO a mano se respeta y se mide con la
@@ -17,10 +18,18 @@ export function sinHcpPorTee(tees: readonly { nombre: string }[], jugador: { gen
   return sinTeesParaElGenero(tees, jugador.genero) && !esTeeRojo(jugador.tees)
 }
 
+/**
+ * ¿Este jugador necesita hándicap de cancha en una ronda neta? Con índice, sí. Sin él juega solo en gross, salvo donde el juego
+ * lo exige de cada uno (`admiteJugadorSinIndice`): ahí el tee que falta se dice antes que el índice, que no lo arregla.
+ */
+export function juegaConHcp(formato: FormatoJuego, conIndice: boolean): boolean {
+  return conIndice || !admiteJugadorSinIndice(formato)
+}
+
 /** «Solo equipos» no pasa por acá: juega con el HCP del club. */
 export function problemaDelNetoSinTee(
   tees: readonly { nombre: string }[],
-  /** El creador primero. `conHandicap`: con índice o HCP a mano; sin él juega gross y no frena. */
+  /** El creador primero. `conHandicap`: ver `juegaConHcp`; quien juega solo en gross no frena. */
   jugadores: readonly { nombre: string; genero?: string | null; tees: string | null; conHandicap: boolean }[],
   /** Ronda ya creada: ni la cancha ni el modo se pueden cambiar, así que no se ofrecen. */
   yaCreada = false,

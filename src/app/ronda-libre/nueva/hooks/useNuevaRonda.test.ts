@@ -149,6 +149,17 @@ describe('useNuevaRonda — un varón en una cancha que solo publica el Rojo de 
     expect(p.v().cta.problema?.detalle).toBe('Vuelve a elegir la cancha o juega Gross.')
     expect(hcps(p)).toEqual([null])
   })
+  it('sin índice y en un juego que lo exige, el freno sale antes que «Falta el índice»: escribirlo no lo destraba', () => {
+    const p = montar()
+    toques(p, n => n.repetir.repetir(conNico({ jugadores: [{ nombre: 'Nico', handicap: null, tees: null, esCreador: false, perfilId: 'p1', genero: 'M' }] })))
+    expect(p.v().cta.problema).toBeNull()
+    toques(p, n => n.elegirFormato('match_play'))
+    expect(p.v().cta.problema).toEqual(SIN_TEE)
+    toques(p, n => n.elegirSkins())
+    expect(p.v().cta.problema).toEqual(SIN_TEE)
+    toques(p, n => n.elegirFormato('stroke_play'))
+    expect(p.v().cta.problema).toBeNull()
+  })
 
   describe('con la ficha de varones de la misma cancha', () => {
     beforeEach(() => { red.deVarones = { id: 'c1-v', tees: [{ nombre: 'azul' }, { nombre: 'blanco' }, { nombre: 'rojo' }] } })

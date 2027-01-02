@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { problemaDelNetoSinTee, sinHcpPorTee } from './neto-sin-tee'
+import type { FormatoJuego } from '@/golf/core/rules'
+import { juegaConHcp, problemaDelNetoSinTee, sinHcpPorTee } from './neto-sin-tee'
 
 const SOLO_ROJO = [{ nombre: 'rojo' }]
 const j = (nombre: string, genero: string | null, tees: string | null = 'blanco', conHandicap = true) => ({ nombre, genero, tees, conHandicap })
@@ -28,5 +29,12 @@ describe('neto en una cancha sin tee para el jugador', () => {
   })
   it('quien no tiene hándicap juega gross: no frena', () => {
     expect(problemaDelNetoSinTee(SOLO_ROJO, [j('Ana', 'F', 'rojo'), j('Nico', 'M', 'blanco', false)])).toBeNull()
+  })
+})
+
+describe('juegaConHcp', () => {
+  it('con índice, siempre; sin él, solo donde el juego lo exige de cada uno (match, equipos, Skins, Timba)', () => {
+    expect(['stroke_play', 'stableford', 'match_play', 'scramble', 'skins'].map(f => [juegaConHcp(f as FormatoJuego, true), juegaConHcp(f as FormatoJuego, false)]))
+      .toEqual([[true, false], [true, false], [true, true], [true, true], [true, true]])
   })
 })

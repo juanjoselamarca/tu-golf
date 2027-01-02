@@ -242,7 +242,7 @@ export async function POST(req: NextRequest) {
     // Con equipos de club el neto sale del número del club: no hay hándicap de cancha de nadie.
     const netoConTee = body.modo_juego !== 'neto' || club ? null : await verificarNetoConTee(supabase, body.jugadores, {
       creadorId: user.id, perfilesValidos, teesDeLaRonda: body.tees, courseId: body.course_id, recorridos: body.recorridos ?? null,
-      context: 'ronda-libre.create.neto-sin-tee',
+      context: 'ronda-libre.create.neto-sin-tee', formato: body.formato_juego as FormatoJuego,
     })
     if (netoConTee) {
       return NextResponse.json({ error: netoConTee.detalle }, { status: 400 })

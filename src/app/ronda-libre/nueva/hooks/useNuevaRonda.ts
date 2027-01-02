@@ -8,7 +8,7 @@ import { HCP_PCT_DEFAULT } from '@/golf/core/playing-handicap'
 import type { FormatoJuego } from '@/golf/core/rules'
 import { isMatchPlayFormat, isSharedBallFormat } from '@/golf/formats'
 import { admiteEquiposDeClub } from '@/golf/ronda-libre/equipos-de-club'
-import { problemaDelNetoSinTee, sinHcpPorTee } from '@/golf/ronda-libre/neto-sin-tee'
+import { juegaConHcp, problemaDelNetoSinTee, sinHcpPorTee } from '@/golf/ronda-libre/neto-sin-tee'
 import { completarNueves, esMultiRecorrido, formaDeLaRonda, nuevesQueFaltan, recorridosDeLaRonda } from '@/golf/ronda-libre/forma-de-la-ronda'
 import { CARGANDO_LA_CANCHA, primerBloqueo, primerBloqueoDelPaso1, problemaDeNueves, problemaDelJuegoConLaCancha, ROJO_SIN_LEER, TEES_SIN_CARGAR } from './bloqueo-de-nueva-ronda'
 import { destinoAlCrear } from './destino-al-crear'
@@ -216,7 +216,7 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
     tees: sinLaCancha,
     formulario: problemaDelFormulario,
     netoSinTee: form.modo === 'neto' && !club.soloEquipos
-      ? problemaDelNetoSinTee(tees, jugadores.map(j => ({ ...j, conHandicap: j.indicePropio != null || j.hcpManual != null })))
+      ? problemaDelNetoSinTee(tees, jugadores.map(j => ({ ...j, conHandicap: juegaConHcp(formatoQueViaja, j.indicePropio != null || j.hcpManual != null) })))
       : null,
     hcpAMano: hcpAMano.problema,
     timba: problemaTimbaJugadores,
