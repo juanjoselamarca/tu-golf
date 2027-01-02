@@ -1,0 +1,133 @@
+// @vitest-environment jsdom
+// Con el historial de verdad de jsdom: `back`, `forward` y `go` son asíncronos y avisan con `popstate`, como el navegador.
+import { StrictMode } from 'react'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { useVistaDeNuevaRonda } from './useVistaDeNuevaRonda'
+
+const RUTA = '/ronda-libre/nueva'
+const url = () => window.location.pathname + window.location.search
+const asentar = () => act(async () => { await new Promise(r => setTimeout(r, 30)) })
+const montar = (opciones?: Parameters<typeof useVistaDeNuevaRonda>[0], strict = false) => {
+  const { result, unmount } = renderHook(() => useVistaDeNuevaRonda(opciones), strict ? { wrapper: StrictMode } : undefined)
+  return { v: () => result.current, donde: () => [result.current.vista, result.current.hoja], unmount }
+}
+type Montado = ReturnType<typeof montar>
+const abrir = (p: Montado, ...vistas: Parameters<ReturnType<Montado['v']>['abrir']>[0][]) => {
+  for (const vista of vistas) act(() => p.v().abrir(vista))
+}
+const telefono = async (mover: () => void) => { act(mover); await asentar() }
+
+beforeEach(() => { window.history.pushState(null, '', RUTA) })
+afterEach(() => { cleanup(); vi.restoreAllMocks() })
+
+describe('useVistaDeNuevaRonda — atrás', () => {
+  it('el atrás del teléfono desde la ficha recorre agregar, paso 2 y paso 1', async () => {
+    const p = montar()
+    abrir(p, 'paso2', 'agregar', 'ficha')
+    expect([p.donde(), url()]).toEqual([['ficha', null], `${RUTA}?vista=ficha`])
+    for (const [vista, query] of [['agregar', '?vista=agregar'], ['paso2', '?vista=paso2'], ['paso1', '']]) {
+      await telefono(() => window.history.back())
+      expect([p.v().vista, url()]).toEqual([vista, RUTA + query])
+    }
+  })
+
+  it('el de la pantalla hace lo mismo, y la vista cambia recién cuando el historial se movió', async () => {
+    const p = montar()
+    abrir(p, 'paso2')
+    act(() => p.v().cerrar())
+    expect(p.v().vista).toBe('paso2')
+    await asentar()
+    expect([p.v().vista, url()]).toEqual(['paso1', RUTA])
+  })
+
+  it('con una hoja abierta solo la cierra, desde el teléfono o desde la pantalla', async () => {
+    const p = montar()
+    abrir(p, 'paso2')
+    for (const cerrar of [() => window.history.back(), () => p.v().cerrar()]) {
+      act(() => p.v().abrirHoja('ficha'))
+      expect(p.donde()).toEqual(['paso2', 'ficha'])
+      await telefono(cerrar)
+      expect(p.donde()).toEqual(['paso2', null])
+    }
+  })
+
+  it('un doble toque en «atrás» vuelve una sola vista', async () => {
+    const p = montar()
+    abrir(p, 'paso2', 'agregar')
+    await telefono(() => { p.v().cerrar(); p.v().cerrar() })
+    expect(p.v().vista).toBe('paso2')
+  })
+
+  it('un doble toque al abrir agrega una sola entrada', async () => {
+    const p = montar()
+    act(() => { p.v().abrir('cancha'); p.v().abrir('cancha') })
+    await telefono(() => window.history.back())
+    expect(p.v().vista).toBe('paso1')
+  })
+
+  it('en el paso 1 «cerrar» no saca de la pantalla', async () => {
+    const ir = vi.spyOn(window.history, 'go')
+    const p = montar()
+    await telefono(() => p.v().cerrar())
+    expect(ir).not.toHaveBeenCalled()
+  })
+
+  it('volver varias vistas de una: «Listo» de la Timba, y adelante la reabre', async () => {
+    const p = montar()
+    abrir(p, 'mas', 'timba')
+    await telefono(() => p.v().volverA('paso1'))
+    expect([p.v().vista, url()]).toEqual(['paso1', RUTA])
+    await telefono(() => window.history.go(2))
+    expect(p.v().vista).toBe('timba')
+  })
+})
+
+describe('useVistaDeNuevaRonda — entrar y recargar', () => {
+  it('al montar con ?vista= limpia la URL, sin agregar entradas ni tocar los demás parámetros', () => {
+    window.history.replaceState(null, '', `${RUTA}?pantalla=dos-pasos&vista=agregar`)
+    const antes = window.history.length
+    const p = montar()
+    expect([p.donde(), url()]).toEqual([['paso1', null], `${RUTA}?pantalla=dos-pasos`])
+    expect(window.history.length).toBe(antes)
+    abrir(p, 'paso2')
+    expect(url()).toBe(`${RUTA}?pantalla=dos-pasos&vista=paso2`)
+  })
+
+  it.each([false, true])('entrada directa al paso 2: atrás lleva al paso 1 (StrictMode: %s)', async strict => {
+    const antes = window.history.length
+    const p = montar({ entrada: 'paso2' }, strict)
+    expect([p.v().vista, url(), window.history.length]).toEqual(['paso2', `${RUTA}?vista=paso2`, antes + 1])
+    await telefono(() => window.history.back())
+    expect([p.v().vista, url()]).toEqual(['paso1', RUTA])
+  })
+
+  it('tras recargar en agregar, atrás no muestra un paso 2 con el formulario vacío', async () => {
+    const antes = montar()
+    abrir(antes, 'paso2', 'agregar')
+    antes.unmount()
+    const p = montar()
+    expect([p.v().vista, url()]).toEqual(['paso1', RUTA])
+    await telefono(() => window.history.back()) // la entrada del paso 2 de la visita anterior
+    expect([p.v().vista, url()]).toEqual(['paso1', RUTA])
+    abrir(p, 'cancha')
+    expect(p.v().vista).toBe('cancha')
+  })
+
+  it('si Next pierde la marca de una entrada, manda su ?vista=', async () => {
+    const p = montar()
+    abrir(p, 'paso2')
+    window.history.replaceState({ __NA: true }, '', url())
+    abrir(p, 'agregar')
+    await telefono(() => window.history.back())
+    expect(p.v().vista).toBe('paso2')
+  })
+
+  it('al salir de «Nueva ronda» no toca la URL de la otra página', async () => {
+    window.history.replaceState(null, '', '/dashboard?vista=algo')
+    window.history.pushState(null, '', RUTA)
+    montar()
+    await telefono(() => window.history.back())
+    expect(url()).toBe('/dashboard?vista=algo')
+  })
+})

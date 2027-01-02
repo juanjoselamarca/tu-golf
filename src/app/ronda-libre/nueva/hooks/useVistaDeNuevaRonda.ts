@@ -1,0 +1,96 @@
+'use client'
+
+import { useCallback, useEffect, useRef } from 'react'
+import {
+  alVolver, esHoja, esVista, INICIO, navegar, pasosHasta,
+  type AccionDeNavegacion, type EstadoDeNavegacion, type Hoja, type Vista,
+} from './navegacion-de-nueva-ronda'
+import { useEstadoAlDia } from './useEstadoAlDia'
+
+const PARAMETRO = 'vista'
+/** Dónde va lo nuestro dentro de `history.state` (Next guarda ahí lo suyo y conserva las demás claves). */
+const CLAVE = 'nuevaRonda'
+/** Cuánto se espera el `popstate` de un «atrás» pedido desde la pantalla antes de volver a aceptar toques. */
+const ESPERA_DEL_HISTORIAL_MS = 500
+
+type Marca = EstadoDeNavegacion & { visita: string }
+
+/** La URL de ahora con (o sin) `?vista=`; los demás parámetros quedan. El paso 1 no lleva ninguno. */
+function urlDe({ vista }: EstadoDeNavegacion): string {
+  const params = new URLSearchParams(window.location.search)
+  if (vista === 'paso1') params.delete(PARAMETRO)
+  else params.set(PARAMETRO, vista)
+  const query = params.toString()
+  return `${window.location.pathname}${query ? `?${query}` : ''}`
+}
+
+/**
+ * Qué vista de «Nueva ronda» se ve, atada al historial: el «atrás» del teléfono y el de la pantalla hacen lo mismo,
+ * porque el de la pantalla ES el del teléfono (`history.go`) y la vista cambia recién en el `popstate`.
+ *
+ * - Abrir una vista o una hoja agrega una entrada con `pushState`, no con `router.push`: Next lo integra sin volver a
+ *   pedir ni montar la página, y el formulario (que vive en memoria) no se pierde.
+ * - Cada entrada lleva su vista, su hoja y la visita que la creó. Tras recargar quedan en el historial entradas de la
+ *   visita anterior, con un formulario que ya no existe: llegar a una de ellas muestra el paso 1, no un paso 2 vacío.
+ * - `entrada: 'paso2'` deja el paso 1 debajo, para que «atrás» lleve a él.
+ */
+export function useVistaDeNuevaRonda({ entrada = 'paso1' }: { entrada?: 'paso1' | 'paso2' } = {}) {
+  const [estado, poner, leer] = useEstadoAlDia<EstadoDeNavegacion>(INICIO)
+  const visita = useRef<string | null>(null)
+  const volviendoHasta = useRef(0)
+
+  const mover = useCallback((accion: AccionDeNavegacion) => {
+    if (Date.now() < volviendoHasta.current) return
+    const antes = leer()
+    const ahora = navegar(antes, accion)
+    if (ahora === antes) return
+    window.history.pushState({ [CLAVE]: { ...ahora, visita: visita.current } }, '', urlDe(ahora))
+    poner(ahora)
+  }, [leer, poner])
+
+  useEffect(() => {
+    const ruta = window.location.pathname
+    const volverAlInicio = () => {
+      window.history.replaceState({ [CLAVE]: { ...INICIO, visita: visita.current } }, '', urlDe(INICIO))
+      poner(previo => navegar(previo, { tipo: 'historial', a: INICIO }))
+    }
+
+    // Una sola vez por visita, aunque React monte el efecto dos veces (StrictMode).
+    if (visita.current === null) {
+      visita.current = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
+      volverAlInicio()
+      if (entrada === 'paso2') mover({ tipo: 'abrir', vista: 'paso2' })
+    }
+
+    const alMoverseElHistorial = (e: PopStateEvent) => {
+      if (window.location.pathname !== ruta) return // Sale de «Nueva ronda»: la página se desmonta sola.
+      volviendoHasta.current = 0
+      const marca = (e.state as Record<string, Partial<Marca> | undefined> | null)?.[CLAVE]
+      // Sin marca (Next la pierde si refresca la ruta) queda la URL; con la de otra visita, el formulario ya no existe.
+      const vista = marca ? marca.visita === visita.current && marca.vista : new URLSearchParams(window.location.search).get(PARAMETRO)
+      if (!esVista(vista)) return volverAlInicio()
+      const hoja = esHoja(marca?.hoja) ? marca.hoja : null
+      poner(previo => navegar(previo, { tipo: 'historial', a: { vista, hoja } }))
+    }
+    window.addEventListener('popstate', alMoverseElHistorial)
+    return () => window.removeEventListener('popstate', alMoverseElHistorial)
+  }, [entrada, mover, poner])
+
+  const retroceder = useCallback((pasos: number) => {
+    // Un doble toque en «atrás» son dos pedidos antes del primer `popstate`: el segundo se llevaría otra vista.
+    if (pasos === 0 || Date.now() < volviendoHasta.current) return
+    volviendoHasta.current = Date.now() + ESPERA_DEL_HISTORIAL_MS
+    window.history.go(-pasos)
+  }, [])
+
+  return {
+    vista: estado.vista,
+    hoja: estado.hoja,
+    abrir: useCallback((vista: Vista) => mover({ tipo: 'abrir', vista }), [mover]),
+    abrirHoja: useCallback((hoja: Hoja) => mover({ tipo: 'abrir-hoja', hoja }), [mover]),
+    /** Cierra la hoja abierta o, sin hoja, vuelve a la vista anterior. En el paso 1 no hace nada: de ahí sale un enlace. */
+    cerrar: useCallback(() => retroceder(alVolver(leer()) ? 1 : 0), [leer, retroceder]),
+    /** Vuelve varias vistas de una vez: «Listo» de la Timba al paso 1, el invitado confirmado a la lista. */
+    volverA: useCallback((vista: Vista) => retroceder(pasosHasta(leer(), vista)), [leer, retroceder]),
+  }
+}
