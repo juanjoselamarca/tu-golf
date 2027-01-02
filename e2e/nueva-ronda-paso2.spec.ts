@@ -133,19 +133,21 @@ test('Stroke Play Neto con 3: la crea, con el mismo cuerpo que la clásica', asy
   expect(rondas[0].ronda_libre_jugadores).toHaveLength(3)
 })
 
+/** El género del usuario de pruebas, solo para esta página: su perfil es de todas las corridas. */
+const conGenero = (page: Page, genero: 'M' | 'F') => page.route(/\/rest\/v1\/profiles/, async r => {
+  const respuesta = await r.fetch()
+  const perfil = await respuesta.json().catch(() => null)
+  const poner = (p: object) => ({ ...p, genero })
+  await r.fulfill({ response: respuesta, json: Array.isArray(perfil) ? perfil.map(poner) : perfil && poner(perfil) })
+})
+const DAMAS = '348ce623-f548-4605-b050-5f8d1e02981b'
+
 test('la última ronda fue en la carta de damas y juega un varón: se crea con la ficha de varones, igual en las dos pantallas', async ({ page }) => {
-  const DAMAS = '348ce623-f548-4605-b050-5f8d1e02981b'
   const deDamas = await createRondaFixture({ creadorUserId: userId, invitados: [] })
   try {
     const { error } = await adminDePruebas().from('rondas_libres').update({ estado: 'finalizada', course_id: DAMAS, tees: 'rojo' }).eq('id', deDamas.id)
     expect(error).toBeNull()
-    // El género del usuario de pruebas, solo para esta página: su perfil es de todas las corridas.
-    await page.route(/\/rest\/v1\/profiles/, async r => {
-      const respuesta = await r.fetch()
-      const perfil = await respuesta.json().catch(() => null)
-      const conGenero = (p: object) => ({ ...p, genero: 'M' })
-      await r.fulfill({ response: respuesta, json: Array.isArray(perfil) ? perfil.map(conGenero) : perfil && conGenero(perfil) })
-    })
+    await conGenero(page, 'M')
     await abrir(page, 'clasica', 'Stroke Play')
     await boton(page, /^Agregar el índice de/).first().click()
     await llenar(page, { indice: '12.4' })
@@ -158,6 +160,47 @@ test('la última ronda fue en la carta de damas y juega un varón: se crea con l
     await llenar(page, { indice: '12.4' })
     await expect(lista(page).first()).toContainText('Blanco')
     expect(await crear(page, true)).toEqual(clasica)
+  } finally {
+    await cleanupRondaFixture(deDamas.id)
+  }
+})
+
+test('una dama en su carta suma a un varón: ella sigue en Rojo con su HCP, él elige entre los suyos y la ronda va con la ficha de varones', async ({ page }) => {
+  const deDamas = await createRondaFixture({ creadorUserId: userId, invitados: [] })
+  try {
+    const { error } = await adminDePruebas().from('rondas_libres').update({ estado: 'finalizada', course_id: DAMAS, tees: 'rojo' }).eq('id', deDamas.id)
+    expect(error).toBeNull()
+    await conGenero(page, 'F')
+    await page.route('**/api/profiles/search*', r => r.fulfill({
+      json: { results: [{ id: '00000000-0000-4000-8000-000000000001', name: 'Cristián Cuenta', indice: 9, genero: 'M' }] },
+    }))
+    await abrir(page, 'dos-pasos', 'Stroke Play')
+    await filaDe(page, 0).click()
+    await llenar(page, { indice: '20' })
+    const ella = lista(page).first()
+    await expect(ella).toContainText(/Índice 20\.0\d+Rojo/)
+    const sola = await ella.textContent()
+    // Sola juega en su carta.
+    expect(await crear(page, false)).toMatchObject({ course_id: DAMAS, jugadores: [{ handicap: 20, tees: 'rojo' }] })
+
+    await boton(page, 'Agregar jugador').click()
+    await page.getByLabel('Nombre').fill('Cristián')
+    await boton(page, /^Cristián Cuenta/).click()
+    await boton(page, 'Agregar 1 jugador').click()
+    await vista(page, 'paso2')
+    // El Rojo de la ronda no es de él: elige, y están los de varones.
+    const el = lista(page).nth(1)
+    await expect(el).toContainText('Elige tee')
+    await boton(el, /Cristián Cuenta/).click()
+    await expect(boton(hoja(page), /^Rojo/)).toHaveCount(0)
+    await llenar(page, { tee: 'Blanco' })
+    await expect(el).toContainText(/Índice 9\.0\d+Blanco/)
+    await expect(ella).toContainText('Rojo')
+    const hcp = (t: string | null) => t?.match(/Índice 20\.0(\d+)Rojo/)?.[1]
+    expect(hcp(await ella.textContent())).toBe(hcp(sola))
+    const cuerpo = await crear(page, false)
+    expect(cuerpo).toMatchObject({ course_id: deDamas.course_id, modo_juego: 'neto', jugadores: [{ handicap: 20, tees: 'rojo' }, { handicap: 9, tees: 'blanco' }] })
+    expect(cuerpo.course_name).not.toContain('DAMAS')
   } finally {
     await cleanupRondaFixture(deDamas.id)
   }
