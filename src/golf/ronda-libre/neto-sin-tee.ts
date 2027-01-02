@@ -25,10 +25,16 @@ export function problemaDelNetoSinTee(
   /** Ronda ya creada: ni la cancha ni el modo se pueden cambiar, así que no se ofrecen. */
   yaCreada = false,
 ): ProblemaDeLaRonda | null {
-  const quienes = jugadores.flatMap((j, i) => (j.conHandicap && sinHcpPorTee(tees, j) ? [i === 0 ? 'ti' : j.nombre.trim()] : []))
-  if (quienes.length === 0) return null
-  return {
-    titulo: 'Sin tee de varones',
-    detalle: `Esta cancha no tiene tee de varones para ${new Intl.ListFormat('es').format(quienes)}.${yaCreada ? '' : ' Elige la cancha de varones o juega gross.'}`,
-  }
+  const frenados = jugadores.filter(j => j.conHandicap && sinHcpPorTee(tees, j))
+  if (frenados.length === 0) return null
+  const creador = jugadores[0]
+  const otros = frenados.filter(j => j !== creador).map(j => j.nombre.trim())
+  const quienes = frenados.includes(creador) ? [...otros, 'tú'] : otros
+  const queHacer = 'Vuelve a elegir la cancha o juega Gross.'
+  const soloElCreador = otros.length === 0
+  // El creador solo no se nombra: con el título y la salida basta. Sin salida que ofrecer, hay que decir qué pasa.
+  const quePasa = soloElCreador
+    ? 'No tienes tee en esta carta.'
+    : `${new Intl.ListFormat('es').format(quienes)} no ${quienes.length > 1 ? 'tienen' : 'tiene'} tee en esta carta.`
+  return { titulo: 'Carta de damas', detalle: yaCreada ? quePasa : soloElCreador ? queHacer : `${quePasa} ${queHacer}` }
 }

@@ -17,9 +17,14 @@ describe('neto en una cancha sin tee para el jugador', () => {
   })
   it('nombra a todos los que no pueden, y al creador de tú', () => {
     expect(problemaDelNetoSinTee(SOLO_ROJO, [j('Ana', 'F', 'rojo'), j('Nico', 'M')])).toEqual({
-      titulo: 'Sin tee de varones', detalle: 'Esta cancha no tiene tee de varones para Nico. Elige la cancha de varones o juega gross.',
+      titulo: 'Carta de damas', detalle: 'Nico no tiene tee en esta carta. Vuelve a elegir la cancha o juega Gross.',
     })
-    expect(problemaDelNetoSinTee(SOLO_ROJO, [j('Juan', 'M'), j('Nico', 'M'), j('Max', 'M')])?.detalle).toContain('para ti, Nico y Max.')
+    expect(problemaDelNetoSinTee(SOLO_ROJO, [j('Juan', 'M'), j('Nico', 'M'), j('Max', 'M')])?.detalle).toBe('Nico, Max y tú no tienen tee en esta carta. Vuelve a elegir la cancha o juega Gross.')
+  })
+  it('al creador solo no se le nombra; en una ronda ya creada solo se dice qué pasa', () => {
+    expect(problemaDelNetoSinTee(SOLO_ROJO, [j('Juan', 'M')])?.detalle).toBe('Vuelve a elegir la cancha o juega Gross.')
+    expect(problemaDelNetoSinTee(SOLO_ROJO, [j('Ana', 'F', 'rojo'), j('Nico', 'M'), j('Max', 'M')], true)?.detalle).toBe('Nico y Max no tienen tee en esta carta.')
+    expect(problemaDelNetoSinTee(SOLO_ROJO, [j('Juan', 'M')], true)?.detalle).toBe('No tienes tee en esta carta.')
   })
   it('quien no tiene hándicap juega gross: no frena', () => {
     expect(problemaDelNetoSinTee(SOLO_ROJO, [j('Ana', 'F', 'rojo'), j('Nico', 'M', 'blanco', false)])).toBeNull()

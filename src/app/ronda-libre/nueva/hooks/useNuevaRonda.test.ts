@@ -115,7 +115,7 @@ describe('useNuevaRonda — un varón en una cancha que solo publica el Rojo de 
     { nombre: 'Nico', handicap: 10, tees: null, esCreador: false, perfilId: 'p1', genero: 'M' },
   ], ...over })
   const hcps = (p: Montado) => p.v().jugadores.map(j => p.v().hcpMostrado(j))
-  const SIN_TEE = { titulo: 'Sin tee de varones', detalle: 'Esta cancha no tiene tee de varones para Nico. Elige la cancha de varones o juega gross.' }
+  const SIN_TEE = { titulo: 'Carta de damas', detalle: 'Nico no tiene tee en esta carta. Vuelve a elegir la cancha o juega Gross.' }
   beforeEach(() => { red.tees = [{ nombre: 'rojo' }]; red.creador = { ...red.creador, genero: 'F' } })
 
   it('en neto frena antes de crear y no le muestra un HCP que no es suyo; la dama sigue con el suyo', () => {
@@ -146,7 +146,7 @@ describe('useNuevaRonda — un varón en una cancha que solo publica el Rojo de 
     red.creador = { ...red.creador, genero: 'M' }
     const p = montar()
     toques(p, n => n.repetir.repetir(ronda({ tees: 'blanco' })))
-    expect(p.v().cta.problema?.detalle).toContain('para ti.')
+    expect(p.v().cta.problema?.detalle).toBe('Vuelve a elegir la cancha o juega Gross.')
     expect(hcps(p)).toEqual([null])
   })
 

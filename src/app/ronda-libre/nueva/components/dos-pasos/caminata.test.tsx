@@ -304,7 +304,7 @@ async function caminar(azar: Azar, traza: string[]) {
   }
   if (red.enSoloRojo) {
     // Una dama y un varón en la carta que solo publica el Rojo: en neto se dice qué falta, y gross lo destraba.
-    expect(cta()!.textContent).toBe('Sin tee de varones')
+    expect(cta()!.textContent).toBe('Carta de damas')
     window.history.back()
     await quieta()
     await ir(boton(/^Gross/), 'Gross')
