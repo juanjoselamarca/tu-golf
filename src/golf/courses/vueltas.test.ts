@@ -203,6 +203,13 @@ describe('hoyosDeLaVuelta — los hoyos que se juegan de verdad', () => {
     expect(hoyos.slice(9).every((h) => h.par === PAR_FALLBACK)).toBe(true)
   })
 
+  it('aplicarla dos veces da lo mismo: un hoyo de relleno no vuelve como real', () => {
+    for (const catalogo of [[], RIO_BLANCO_9, CANCHA_18.slice(0, 15), CANCHA_18]) {
+      const una = hoyosDeLaVuelta(catalogo, 18)
+      expect(hoyosDeLaVuelta(una, 18)).toEqual(una)
+    }
+  })
+
   it('origen dice de qué hoyo del catálogo salió cada uno, en las cuatro ramas', () => {
     // Es lo que usan los dos scorers de ronda libre para saber de qué hoyo sacar
     // el yardaje. Antes lo re-derivaban con su propio `vueltasDeLaRonda`, sin la

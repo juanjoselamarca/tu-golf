@@ -66,7 +66,7 @@ export interface TorneoEnVivoRow {
   modo_juego: string | null
   hole_count: number | null
   /** 1 o 10 (#932). Un torneo de 9 por el 10 juega 10-18. */
-  hoyo_inicio?: number | null
+  hoyo_inicio: number | null | undefined
   total_rounds: number | null
   status: string | null
   date_start: string | null
@@ -154,7 +154,8 @@ function filaEnVivo(p: Player, meta: { categoryId?: string | null; categoryName?
     category_name: meta.categoryName,
     scores_per_hole: p.scores.map((x) => x ?? 0),
     gross_total: p.grossTotal ?? 0,
-    // Columna "HCP": el índice de INSCRIPCIÓN (`hcpDisplay`), no el de scoring.
+    // Columna "HCP": el hándicap de cancha entero (`hcpDisplay`), ni el índice ni el que reparte golpes. El campo
+    // conserva su nombre viejo porque hay navegadores abiertos que lo leen.
     ...(hcp != null ? { handicap_index: hcp } : {}),
     ...(p.sinIndice ? { sin_indice: true as const } : {}),
     ...(p.netTotal !== undefined && !meta.filasEnBruto ? { net_total: p.netTotal } : {}),

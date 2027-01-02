@@ -4,6 +4,7 @@
 // El motor calcula gross y neto en paralelo: la UI decide cuál renderizar
 // (vía tab Gross/Neto, salvo match_play donde el modo es exclusivo).
 
+import type { EscalaDelHcpVisible } from '@/golf/torneo/hcp-visible-del-torneo'
 import type { ModoJuego, FormatoJuego } from '@/golf/core/rules'
 import type { Desempate } from '@/golf/core/desempate'
 import type { CourseTeeRow } from '@/golf/courses/resolve-player-tee'
@@ -32,13 +33,9 @@ export interface LeaderboardEntry {
    * HCP. Nunca es el de scoring: en una vuelta de 9 hoyos mostrar la mitad (8 en
    * vez de 15) no significa nada para quien mira el board.
    *
-   * Qué es concretamente depende de qué guarda cada camino como "su" handicap:
-   *  - ronda libre → el course handicap COMPLETO (18h) del tee, porque ahí lo que
-   *    se guarda por jugador ya es un course handicap.
-   *  - torneo (`players`) → el ÍNDICE de inscripción, que es lo que muestran la
-   *    ficha del scorer y la lista de inscritos.
-   * En los dos casos el contrato es el mismo y es el que importa: este campo NO
-   * se mueve cuando cambia el reparto de golpes. Opcional: cae a `handicap`.
+   * En los dos caminos (ronda libre y torneo) es el hándicap de cancha del jugador: a 18 hoyos salvo en las copas de
+   * 9, al 100 % y siempre ENTERO. El decimal es del índice, que no va en una columna HCP (Juanjo, 1-ene). Opcional:
+   * cae a `handicap`.
    */
   hcpDisplay?: number
   grossTotal: number
@@ -89,6 +86,8 @@ export interface CourseHole {
   numero: number
   par: number
   stroke_index: number
+  /** Hoyo del catálogo del que salió (`hoyosDeLaVuelta`). `null` = la cancha no lo tiene y se completó a par 4. */
+  origen?: number | null
 }
 
 export interface TourneyStats {
@@ -127,6 +126,8 @@ export interface LegacyHcpContext {
   /** Handicap de juego del torneo (`tournaments.hcp_pct`) YA pasado por
    *  `hcpPctEfectivo`: scramble/foursome, gross y torneos sin el dato → 100. */
   hcpPct: number
+  /** En qué escala se MUESTRA el HCP del torneo (`escalaDelHcpVisible` sobre la fila completa). No reparte golpes. */
+  escala: EscalaDelHcpVisible
   /**
    * La tabla del torneo (`tablaStablefordDelTorneo`) para el que FIRMA (`/api/game`). Los boards no la leen de acá
    * sino de `TournamentLeaderboardContext.tablaStableford`, que existe también en el camino de ronda libre.

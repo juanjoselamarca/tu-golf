@@ -59,7 +59,7 @@ const suma = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0)
 
 /** `tabla`: la del borrador (puntos propios); sin ella, la oficial. */
 export function jugadoresDeEjemplo(format: 'stroke_play' | 'stableford', modo: ScoringMode, desempate: Desempate, tabla?: TablaStableford): LivePlayer[] {
-  const filas = INDICES.map((indice, i) => {
+  const filas = INDICES.map((_, i) => {
     const gross = grossDe(i)
     const grossTotal = suma(gross)
     const netTotal = grossTotal - ch(i)
@@ -75,7 +75,8 @@ export function jugadoresDeEjemplo(format: 'stroke_play' | 'stableford', modo: S
     const fila: LivePlayer = {
       id: `ejemplo-${i + 1}`,
       name: nombreDeEjemplo(i),
-      handicap_index: indice,
+      // Columna HCP: el hándicap de cancha, entero.
+      handicap_index: ch(i),
       scores_per_hole: gross,
       gross_total: grossTotal,
       ...(modo === 'neto' ? { net_total: netTotal } : {}),

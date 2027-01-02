@@ -22,7 +22,7 @@ const PROPIA: TablaStableford = { albatross_or_better: 9, eagle: 7, birdie: 5, p
 // Una propia que castiga fuerte el desastre: ahí el de eagle más cuádruple queda último.
 const CASTIGO: TablaStableford = { albatross_or_better: 4, eagle: 3, birdie: 3, par: 2, bogey: 1, double_or_worse: -5 }
 
-const hcp: LegacyHcpContext = { mode: null, tees: null, course: null, courseTees: [], hcpPct: 100 }
+const hcp: LegacyHcpContext = { mode: null, tees: null, course: null, courseTees: [], hcpPct: 100, escala: { hoyos: 18 } }
 const ctx = (tabla?: TablaStableford): TournamentLeaderboardContext => ({
   desempate: 'ultimos_hoyos', parTotal: 12, totalHoyos: 3, modoJuego: 'gross', formatoJuego: 'stableford', courseHoles: HOYOS, hcp,
   ...(tabla ? { tablaStableford: tabla } : {}),

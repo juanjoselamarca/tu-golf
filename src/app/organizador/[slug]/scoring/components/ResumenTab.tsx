@@ -142,17 +142,18 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode, modoJuego, p
                   <tr key={row.id ?? row.name} style={{ borderBottom: '1px solid var(--surface-soft)' }}>
                     <td style={{ padding: '10px 12px', color: 'var(--text)', fontWeight: 500 }}>{row.name}</td>
                     <td style={{ padding: '10px 12px', textAlign: 'center' }}>
-                      {row.id ? (
+                      {/* Sin su fila del roster (recién inscrito) no se sabe qué hay guardado: no se edita a ciegas. */}
+                      {row.id && rosterPlayer ? (
                         <CeldaHandicapInscrito
                           playerId={row.id}
                           nombre={row.name}
-                          inscrito={rosterPlayer?.handicap_at_registration ?? null}
-                          respaldo={falta ? `Falta ${presentacionHcp.enFrase}` : row.hcpDisplay != null ? presentacionHcp.formatear(row.hcpDisplay) : '--'}
+                          inscrito={rosterPlayer.handicap_at_registration ?? null}
+                          respaldo={falta ? `Falta ${presentacionHcp.enFrase}` : undefined}
                           falta={falta}
                           editor={hcpEditor}
                           hcpCalcMode={hcpCalcMode}
                         />
-                      ) : row.hcpDisplay != null ? presentacionHcp.formatear(row.hcpDisplay) : '--'}
+                      ) : '--'}
                     </td>
                     {!porGrupos && (<>
                     <td style={{ padding: '10px 12px', textAlign: 'center', color: 'var(--text)', fontWeight: 600 }}>

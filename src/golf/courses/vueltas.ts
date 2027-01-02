@@ -223,7 +223,12 @@ export interface HoyoDeCatalogo {
   numero: number
   par?: number | null
   stroke_index?: number | null
+  /** Solo si la lista ya pasó por `hoyosDeLaVuelta`: se respeta, para que un hoyo de relleno no vuelva como real. */
+  origen?: number | null
 }
+
+/** El hoyo del catálogo de una fila: el que ya traía (segunda pasada, `null` incluido) o ella misma. */
+const origenDe = (h: HoyoDeCatalogo): number | null => (h.origen === undefined ? h.numero : h.origen)
 
 /** Un hoyo de la vuelta que se juega: siempre con par y stroke index resueltos. */
 export interface HoyoJugado {
@@ -342,7 +347,7 @@ export function hoyosDeLaVuelta(catalogo: HoyoDeCatalogo[], roundHoles: number):
           // El nº de hoyo de la RONDA (10..18 en la segunda vuelta), que es como
           // llegan los `hole_scores` y como los pinta la tarjeta.
           numero: (vuelta - 1) * base.length + i + 1,
-          origen: h.numero,
+          origen: origenDe(h),
           par: h.par ?? PAR_FALLBACK,
           stroke_index: strokeIndexDeVuelta(rango[i], vuelta, vueltas),
         })
@@ -355,7 +360,7 @@ export function hoyosDeLaVuelta(catalogo: HoyoDeCatalogo[], roundHoles: number):
   //    par 4 (comportamiento previo: un catálogo incompleto no se inventa).
   const out: HoyoJugado[] = base.map((h, i) => ({
     numero: h.numero,
-    origen: h.numero,
+    origen: origenDe(h),
     par: h.par ?? PAR_FALLBACK,
     stroke_index: h.stroke_index ?? i + 1,
   }))

@@ -22,7 +22,7 @@ const ctxWhs: LegacyHcpContext = {
   tees: 'Blancas',
   course: { par_total: 71, slope_rating: 125, course_rating: 71 },
   courseTees: [{ id: 't1', nombre: 'Blancas', rating: 71, slope: 125, yardaje_total: 6200 }],
-  hcpPct: 100,
+  hcpPct: 100, escala: { hoyos: 18 },
 }
 // Cancha y contexto que lee `fetchContextoHcpDeEquipos`: por defecto, sin catálogo; el Padre-Hijo los cambia.
 let catalogoDeLaCancha: Array<{ numero: number; par: number }> = []

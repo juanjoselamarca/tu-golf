@@ -17,7 +17,7 @@ export const CTX_LEONES: LegacyHcpContext = {
   tees: 'Azules',
   course: { par_total: 71, slope_rating: 142, course_rating: 75.1 },
   courseTees: [TEE_AZUL_LEONES],
-  hcpPct: 100,
+  hcpPct: 100, escala: { hoyos: 9, hoyoInicio: 10 },
 }
 
 /**

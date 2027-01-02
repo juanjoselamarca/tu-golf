@@ -130,7 +130,7 @@ const ronda1 = { courseId: 'c1', holeCount: 18, date: '2026-10-30' }
  * índice × 113/113 + (72 − 72)). `mode: null` = torneo raw/legacy.
  */
 const hcpEquipos = (mode: string | null = 'whs'): ContextoHcpDeEquipos => ({
-  ctx: { mode, tees: 'azul', course: { par_total: 72, slope_rating: 113, course_rating: 72 }, courseTees: [], hcpPct: 100 },
+  ctx: { mode, tees: 'azul', course: { par_total: 72, slope_rating: 113, course_rating: 72 }, courseTees: [], hcpPct: 100, escala: { hoyos: 18 } },
   parTotal: 72,
   parDe18Hoyos: 72,
   holeCount: 18,

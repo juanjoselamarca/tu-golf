@@ -5,7 +5,8 @@
 // al pasar las 600 líneas (regla "el que toca, ordena").
 
 import type { AnySimulationResult } from '@/lib/draft/simulators'
-import { formatearIndice } from '@/golf/handicap-index-range'
+import { formatearHandicap } from '@/golf/handicap-index-range'
+import { redondearHandicapWHS } from '@/golf/core/stroke-index'
 
 export function SimulationView({ result }: { result: AnySimulationResult }) {
   if (result.kind === 'individual') {
@@ -54,7 +55,7 @@ function IndividualLeaderboard({
             <tr key={r.name} style={i % 2 === 0 ? undefined : trAltStyle}>
               <td style={tdStyle}>{i + 1}</td>
               <td style={tdStyle}>{r.name}</td>
-              <td style={tdStyleRight}>{formatearIndice(r.hcp)}</td>
+              <td style={tdStyleRight}>{formatearHandicap(redondearHandicapWHS(r.hcp))}</td>
               <td style={tdStyleRight}>{r.total}</td>
             </tr>
           ))}
@@ -91,7 +92,7 @@ function StablefordLeaderboard({
             <tr key={r.name} style={i % 2 === 0 ? undefined : trAltStyle}>
               <td style={tdStyle}>{i + 1}</td>
               <td style={tdStyle}>{r.name}</td>
-              <td style={tdStyleRight}>{formatearIndice(r.hcp)}</td>
+              <td style={tdStyleRight}>{formatearHandicap(redondearHandicapWHS(r.hcp))}</td>
               <td style={tdStyleRight}>{r.points}</td>
             </tr>
           ))}

@@ -244,7 +244,7 @@ const startGroup = (ids: string[], extra: Partial<StartGroup> = {}): StartGroup 
 })
 const ronda9 = { courseId: 'c1', holeCount: 9, date: '2026-12-10' }
 const contexto = {
-  ctx: { mode: 'whs', tees: 'azul', course: { par_total: 72, slope_rating: 113, course_rating: 72 }, courseTees: [], hcpPct: 100 },
+  ctx: { mode: 'whs', tees: 'azul', course: { par_total: 72, slope_rating: 113, course_rating: 72 }, courseTees: [], hcpPct: 100, escala: { hoyos: 18 as const } },
   parTotal: 36,
   parDe18Hoyos: 72,
   holeCount: 9,

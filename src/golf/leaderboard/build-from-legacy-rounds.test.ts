@@ -49,13 +49,13 @@ const HCP_BRISAS: LegacyHcpContext = {
   mode: 'whs', tees: 'azul',
   course: { par_total: 72, slope_rating: 113, course_rating: 71.9 },
   courseTees: [TEE_BRISAS],
-  hcpPct: 100,
+  hcpPct: 100, escala: { hoyos: 18 },
 }
 const HCP_LEONES: LegacyHcpContext = {
   mode: 'whs', tees: 'azul',
   course: { par_total: 72, slope_rating: 142, course_rating: 75.1 },
   courseTees: [TEE_LEONES],
-  hcpPct: 100,
+  hcpPct: 100, escala: { hoyos: 18 },
 }
 
 const BASE: TournamentLeaderboardContext = {
