@@ -45,6 +45,8 @@ import { PUT } from './route'
 function armarSesion() {
   sesion = clienteFalso({
     ...cancha(),
+    // Primero, qué tees publica la ficha (`verificarNetoConTee`); después, el rating del que se juega.
+    course_tees: [ok([{ nombre: 'blanco' }, { nombre: 'rojo' }]), ...cancha().course_tees],
     rondas_libres: [ok({
       id: 'R1', creador_id: creadorDeLaRonda, formato_juego: 'skins', estado: 'en_curso', course_id: 'c1', course_name: 'Los Leones',
       holes: 18, hoyo_inicio: 1, recorridos: null, tees: 'blanco', modo_juego: 'neto', admin_mode: true, reglas_juego: reglas,

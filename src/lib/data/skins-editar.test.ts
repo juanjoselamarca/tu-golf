@@ -28,6 +28,8 @@ const FANTASMA = '33333333-3333-4333-8333-333333333333'
 const HOYOS = Array.from({ length: 18 }, (_, i) => ({ numero: i + 1, par: i % 6 === 0 ? 3 : 4, stroke_index: ((i * 7) % 18) + 1 }))
 const tee = (slope: number, rating: number) => ok({ rating, slope, front_course_rating: null, front_slope_rating: null })
 const cancha = () => ({ course_holes: [ok(HOYOS)], courses: [ok({ slope_rating: 140, course_rating: 73, par_total: 69 })], course_tees: [tee(140, 73)] })
+// En neto, al editar se lee antes qué tees publica la ficha (`verificarNetoConTee`).
+const alEditar = () => ({ ...cancha(), course_tees: [ok([{ nombre: 'blanco' }, { nombre: 'rojo' }]), tee(140, 73)] })
 const CONFIG = { ...CONFIG_SKINS_POR_DEFECTO, modo: 'neto' as const, pozoPorJugador: 15_000 }
 
 /** Un Skins recién creado por la ruta de crear (mismo camino): Ana (creadora), Beto y Coni. */
@@ -56,7 +58,7 @@ const pedidoBase = (ids: string[]): JugadorEditado[] => [
 ]
 
 async function editar(ronda: RondaDelSkinsAEditar, ids: string[], pedido: JugadorEditado[]) {
-  return prepararEdicionDelSkins(clienteFalso(cancha()), {
+  return prepararEdicionDelSkins(clienteFalso(alEditar()), {
     ronda, creadorId: CREADOR, pedido,
     jugadoresActuales: ids.map((id, i) => ({ id, user_id: i === 0 ? CREADOR : null })),
   })
@@ -151,7 +153,7 @@ describe('prepararEdicionDelSkins', () => {
   it('sacar a un jugador con cuenta (user_id): 400 con mensaje propio; dejarlo, ok', async () => {
     const { ronda, ids } = await rondaCreada()
     const [a, b, c] = pedidoBase(ids)
-    const conCuenta = (pedido: JugadorEditado[]) => prepararEdicionDelSkins(clienteFalso(cancha()), {
+    const conCuenta = (pedido: JugadorEditado[]) => prepararEdicionDelSkins(clienteFalso(alEditar()), {
       ronda, creadorId: CREADOR, pedido,
       jugadoresActuales: ids.map((id, i) => ({ id, user_id: i === 0 ? CREADOR : i === 1 ? 'u-beto' : null })),
     })
@@ -180,7 +182,7 @@ describe('prepararEdicionDelSkins: el rojo es solo de damas también al editar',
 
   it('un varón que ya estaba con su cuenta (user_id de su fila) y hereda el rojo: 400, aunque el pedido no traiga la cuenta', async () => {
     const { ronda, ids } = await enRojo()
-    const r = await prepararEdicionDelSkins(clienteFalso(cancha()), {
+    const r = await prepararEdicionDelSkins(clienteFalso(alEditar()), {
       ronda, creadorId: CREADOR, pedido: pedido(ids),
       jugadoresActuales: ids.map((id, i) => ({ id, user_id: i === 0 ? CREADOR : i === 1 ? 'u-beto' : null })),
     })
@@ -189,7 +191,7 @@ describe('prepararEdicionDelSkins: el rojo es solo de damas también al editar',
 
   it('lo mismo con un rival con cuenta que aún no se une (perfil_sugerido_id que la ruta lee con el cliente admin)', async () => {
     const { ronda, ids } = await enRojo()
-    const r = await prepararEdicionDelSkins(clienteFalso(cancha()), {
+    const r = await prepararEdicionDelSkins(clienteFalso(alEditar()), {
       ronda, creadorId: CREADOR, pedido: pedido(ids),
       jugadoresActuales: ids.map((id, i) => ({ id, user_id: i === 0 ? CREADOR : null })),
       perfilesSugeridos: new Map([[ids[1], PERFIL]]),
@@ -205,7 +207,7 @@ describe('prepararEdicionDelSkins: el rojo es solo de damas también al editar',
   })
   it('la sugerida guardada solo vale si el pedido no la toca: con `null` (la quitó) el rival hereda como sin cuenta', async () => {
     const { ronda, ids } = await enRojo()
-    const r = await prepararEdicionDelSkins(clienteFalso(cancha()), {
+    const r = await prepararEdicionDelSkins(clienteFalso(alEditar()), {
       ronda, creadorId: CREADOR, pedido: pedido(ids).map((j, i) => (i === 1 ? { ...j, perfil_sugerido_id: null } : j)),
       jugadoresActuales: ids.map((id, i) => ({ id, user_id: i === 0 ? CREADOR : null })),
       perfilesSugeridos: new Map([[ids[1], PERFIL]]),

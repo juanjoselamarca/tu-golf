@@ -245,7 +245,7 @@ export async function POST(req: NextRequest) {
       context: 'ronda-libre.create.neto-sin-tee', formato: body.formato_juego as FormatoJuego,
     })
     if (netoConTee) {
-      return NextResponse.json({ error: netoConTee.detalle }, { status: 400 })
+      return NextResponse.json({ error: netoConTee.detalle }, { status: netoConTee.status })
     }
 
     // Gate de plan: neto de Match Play / Best Ball / Stableford es Pro. El

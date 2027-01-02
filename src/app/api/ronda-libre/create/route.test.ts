@@ -545,9 +545,12 @@ describe('POST /api/ronda-libre/create — cuenta elegida para un rival (perfil_
       await crea(enSoloRojo([ana, nico]))
       expect(generosDePerfiles).not.toHaveBeenCalled()
     })
-    it('si los tees no se pueden leer no frena a nadie en el tee 1, y avisa', async () => {
+    it('si los tees no se pueden leer, en neto no se crea a ciegas: 503 para reintentar, y avisa; en gross se crea igual', async () => {
       teesPublicados = 'lanza'
-      expect((await POST(req(enSoloRojo([ana, nico])))).status).toBe(200)
+      const res = await POST(req(enSoloRojo([ana, nico])))
+      expect([res.status, (await res.json()).error]).toEqual([503, 'No pudimos leer la cancha. Intenta de nuevo.'])
+      expect(llamadas.filter(l => l.op === 'insert')).toHaveLength(0)
+      expect((await POST(req(enSoloRojo([ana, nico], { modo_juego: 'gross' })))).status).toBe(200)
       expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'ronda-libre.create.neto-sin-tee' }))
     })
   })
