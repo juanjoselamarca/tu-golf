@@ -53,6 +53,8 @@ export interface LiveViewProps {
   copa?: TorneoEnVivo['copa']
   /** Torneo con llave (PR 5b): sus cruces por ronda; después los trae el polling. */
   llave?: TorneoEnVivo['llave']
+  /** Tabla individual: los hoyos de las tarjetas que se abren (`TorneoEnVivo.hoyosDeLasTarjetas`); un torneo terminado no sondea, llegan solo por acá. */
+  hoyosDeLasTarjetas?: TorneoEnVivo['hoyosDeLasTarjetas']
   categories: Array<{ id: string; name: string }>
   groups: Array<{ id: string; name: string }>
   /** Retirados y descalificados del primer render (#813); después los trae el polling. */
@@ -83,6 +85,7 @@ export default function LiveView({
   matches = [],
   copa: copaInicial,
   llave: llaveInicial,
+  hoyosDeLasTarjetas: hoyosInicial,
   categories: categoriesInicial,
   groups: groupsInicial,
   audiencia = 'player',
@@ -113,6 +116,7 @@ export default function LiveView({
       ...(fueraInicial?.length ? { fuera: fueraInicial } : {}),
       ...(copaInicial ? { copa: copaInicial } : {}),
       ...(llaveInicial ? { llave: llaveInicial } : {}),
+      ...(hoyosInicial ? { hoyosDeLasTarjetas: hoyosInicial } : {}),
     },
     // Todo visor pollea la ruta pública `/live`: con o sin sesión es la misma respuesta (neto incluido), cacheada en el CDN.
     isLive,
@@ -184,6 +188,10 @@ export default function LiveView({
     [matches, categoryFilter]
   )
 
+  const tarjetas = useMemo(() => data.hoyosDeLasTarjetas && {
+    hoyos: data.hoyosDeLasTarjetas, formato: tournament.format, modo: tournament.modo, totalRondas: tournament.total_rounds || 1, tablaStableford: tournament.tablaStableford,
+  }, [data.hoyosDeLasTarjetas, tournament.format, tournament.modo, tournament.total_rounds, tournament.tablaStableford])
+
   const body = useMemo(() => {
     const format = tournament.format || 'stroke_play'
     switch (componente) {
@@ -212,13 +220,14 @@ export default function LiveView({
               soloBruto={!!data.tournament.vista?.soloBruto}
               sinNeto={!!data.tournament.vista?.sinNeto}
               posiciones={posicionesJugadores}
+              tarjetas={tarjetas}
             />
           )
         }
         // Fallback defensivo: torneos viejos sin formato definido se renderizan como stroke_play gross.
         return <IndividualLeaderboard players={filteredPlayers} format="stroke_play" modo="gross" holeCount={tournament.hole_count} posiciones={posicionesJugadores} />
     }
-  }, [componente, tournament, filteredPlayers, filteredTeams, filteredMatches, equiposFallaDesde, data.copa, data.llave, audiencia, matchAbierto, tarjetaDelMatch, siguientePaso, data.tournament.vista, posicionesJugadores, posicionesEquipos, equiposDeLaCompetencia, evento])
+  }, [componente, tournament, filteredPlayers, filteredTeams, filteredMatches, equiposFallaDesde, data.copa, data.llave, audiencia, matchAbierto, tarjetaDelMatch, siguientePaso, data.tournament.vista, tarjetas, posicionesJugadores, posicionesEquipos, equiposDeLaCompetencia, evento])
 
   // Aviso de tabla de equipos no disponible / desactualizada (sin tabla previa, o con la última buena y su hora).
   const avisoEquipos = equiposFallaDesde !== undefined ? (

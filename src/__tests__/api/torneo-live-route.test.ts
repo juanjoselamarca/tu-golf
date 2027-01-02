@@ -92,8 +92,13 @@ describe('GET /api/torneo/[slug]/live', () => {
     expect(res.headers.get('Vercel-CDN-Cache-Control')).toBe('max-age=10, stale-while-revalidate=30')
     expect(res.headers.get('Cache-Control')).toBe('public, max-age=0, must-revalidate')
     const json = await res.json()
-    expect(Object.keys(json).sort()).toEqual(['armadoEn', 'categories', 'groups', 'players', 'teams', 'tournament'])
+    expect(Object.keys(json).sort()).toEqual(['armadoEn', 'categories', 'groups', 'hoyosDeLasTarjetas', 'players', 'teams', 'tournament'])
     expect(json.groups).toEqual([{ id: 'g1', name: 'Grupo 1' }])
+    // La tarjeta de cada jugador: los hoyos viajan una vez, con par y stroke index, y su hándicap entero.
+    expect(json.hoyosDeLasTarjetas.porRonda).toBeUndefined()
+    expect(json.hoyosDeLasTarjetas.base).toHaveLength(json.tournament.hole_count)
+    expect(Object.keys(json.hoyosDeLasTarjetas.base[0]).sort()).toEqual(['numero', 'par', 'stroke_index'])
+    for (const p of json.players) expect(p.tarjeta.hcp === null || Number.isInteger(p.tarjeta.hcp)).toBe(true)
     expect(json.players[0]).toMatchObject({ id: 'p1', gross_total: 12, thru: 3, group_id: 'g1', category_id: 'c1' })
   })
 
@@ -104,6 +109,7 @@ describe('GET /api/torneo/[slug]/live', () => {
     expect((await (await pedir()).json()).copa).toBeDefined()
     tablas = { ...tablas, tournaments: { ...porIniciar, bracket_mode: 'single_elimination' } }
     const json = await (await pedir()).json()
+    expect(json.hoyosDeLasTarjetas).toBeUndefined()
     expect(json.copa).toBeUndefined()
     // La llave todavía sin armar: tampoco viaja (la vista muestra su estado vacío).
     expect(json.llave).toBeUndefined()

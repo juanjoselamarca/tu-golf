@@ -4,6 +4,8 @@
 // Los simulators (src/lib/draft/simulators/*) y el motor de scoring deberan
 // proyectar sus salidas a estas formas antes de pasarlas a los leaderboards.
 
+import type { TablaStableford } from '@/golf/core/stableford-score'
+
 export type LiveFormat =
   | 'stroke_play'
   | 'stableford'
@@ -13,6 +15,9 @@ export type LiveFormat =
   | 'foursome'
 
 export type LiveMode = 'gross' | 'neto'
+
+/** Un hoyo de la tarjeta: lo justo para pintarla. */
+export interface HoyoDeLaTarjeta { numero: number; par: number; stroke_index: number }
 
 export interface LivePlayer {
   id: string
@@ -31,6 +36,11 @@ export interface LivePlayer {
   /** Con quién empata (`Player.claveEmpate` del motor): misma clave = "T". `null` = sin posición.
    *  `undefined` = respuesta cacheada de antes de la clave: la tabla cae a comparar el score. */
   clave_empate?: string | null
+  /**
+   * Lo que necesita su tarjeta además de `scores_per_hole`: el hándicap que reparte golpes (entero; `null` = no tiene)
+   * y la ronda de esos scores. Ausente: respuesta armada antes de que existiera, la fila no se abre.
+   */
+  tarjeta?: { hcp: number | null; ronda: number }
   /** The tournament player (`players.id`) to follow from this row: only where the board lets follow a player. */
   follow_player_id?: string
 }
@@ -109,6 +119,8 @@ export interface LiveTournament {
    * respuesta armada antes de que existiera (= no).
    */
   puntosPropios?: boolean
+  /** Su tabla, para los puntos por hoyo de la tarjeta. Solo con `puntosPropios`: ausente, la oficial. */
+  tablaStableford?: TablaStableford
 }
 
 // Forma generica de un score "crudo" tal como viene de la tabla hole_scores en Supabase.

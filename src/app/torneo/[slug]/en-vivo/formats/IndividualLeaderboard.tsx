@@ -2,8 +2,12 @@
 
 // src/app/torneo/[slug]/en-vivo/formats/IndividualLeaderboard.tsx
 // Tabla individual para stroke_play y stableford.
-// Sin click-expandir (eso es follow-up de Wave 3 tanda 2).
+// Al tocar a un jugador se abre su tarjeta (Juanjo, 1-ene-2027), con las mismas cuentas de la ficha del torneo.
 
+import { Fragment, useState } from 'react'
+import Scorecard from '@/components/Scorecard'
+import { MasMenos } from '@/components/scorecard/MasMenos'
+import { tarjetaDelEnVivo, type TarjetasDelEnVivo } from './tarjeta-en-vivo'
 import { nombreConApellidoSinPartir } from '@/lib/nombre-corto'
 import type { LivePlayer } from '../types'
 import { hasPlayData } from '@/golf/leaderboard/board-rules'
@@ -40,6 +44,14 @@ export interface IndividualLeaderboardProps {
   /** Posiciones dentro de la competencia (field o categoría), por id. Un filtro de vista
    *  (grupo de salida) no las cambia: LiveView las calcula antes de filtrar. Sin esto, sobre `players`. */
   posiciones?: PosicionesPorId
+  /** Con qué se arma la tarjeta de cada jugador. Ausente (hoja «Ver ejemplo», respuesta vieja): las filas no se abren. */
+  tarjetas?: TarjetasDelEnVivo
+}
+
+/** El nombre como botón: la misma letra de la celda. El «+» corre como texto: si no cabe baja de línea, no ensancha. */
+const BOTON_DEL_NOMBRE: React.CSSProperties = {
+  display: 'block', padding: 0, border: 'none', background: 'none',
+  font: 'inherit', color: 'inherit', textAlign: 'left', cursor: 'pointer', overflowWrap: 'inherit',
 }
 
 export default function IndividualLeaderboard({
@@ -51,7 +63,9 @@ export default function IndividualLeaderboard({
   soloBruto = false,
   sinNeto = soloBruto,
   posiciones,
+  tarjetas,
 }: IndividualLeaderboardProps) {
+  const [abierta, setAbierta] = useState<string | null>(null)
   // Sin hándicap se compite solo en gross: en una tabla neta su fila lleva el gross y guiones; en una gross, nada en el
   // lugar del HCP.
   const esNeta = modo === 'neto' && !soloBruto
@@ -206,17 +220,30 @@ export default function IndividualLeaderboard({
             const conCategoria = !allCatsEmpty && !EMPTY_CAT.has(categoria)
 
             const shortName = stripGenderMarker(p.name)
+            const tarjeta = tarjetas ? tarjetaDelEnVivo(p, tarjetas) : null
+            const estaAbierta = tarjeta != null && abierta === p.id
+            const nombre = (
+              <>
+                {/* Caja ancha: nombre completo con marcador. Angosta: sin "(M)"/"(F)" */}
+                <span className="leaderboard-name-full">{p.name}</span>
+                {/* El apellido y su cola van con espacio duro (`nombreConApellidoSinPartir`): ni «Chadwick / Sr.» ni
+                    «Jugador / 12». `break-word` no achica la columna, así que una palabra solo se partiría si sola no
+                    cupiera en la caja. */}
+                <span className="leaderboard-name-short">{nombreConApellidoSinPartir(shortName)}</span>
+              </>
+            )
 
             return (
-              <tr key={p.id} style={rowStyle}>
+              <Fragment key={p.id}>
+              <tr style={{ ...rowStyle, ...(tarjeta ? { cursor: 'pointer' } : {}) }} onClick={tarjeta ? () => setAbierta(estaAbierta ? null : p.id) : undefined}>
                 <td style={tdNumStyle}>{posicion ?? EMPTY}</td>
                 <td style={{ ...tdStyle, fontWeight: isLeader ? 700 : isFinished ? 600 : 400, overflowWrap: 'break-word' }}>
-                  {/* Caja ancha: nombre completo con marcador. Angosta: sin "(M)"/"(F)" */}
-                  <span className="leaderboard-name-full">{p.name}</span>
-                  {/* El apellido y su cola van con espacio duro (`nombreConApellidoSinPartir`): ni «Chadwick / Sr.» ni
-                      «Jugador / 12». `break-word` no achica la columna, así que una palabra solo se partiría si sola no
-                      cupiera en la caja. */}
-                  <span className="leaderboard-name-short">{nombreConApellidoSinPartir(shortName)}</span>
+                  {/* Sin `onClick`: el toque (y el Enter del teclado) sube a la fila, que se abre entera. */}
+                  {tarjeta ? (
+                    <button type="button" aria-expanded={estaAbierta} style={BOTON_DEL_NOMBRE}>
+                      {nombre}<span className="sr-only">: ver tarjeta</span>{' '}<MasMenos abierta={estaAbierta} />
+                    </button>
+                  ) : nombre}
                   {/* Segunda línea: lo que en esta caja no tiene columna («Primera · HCP 12.4»). Vacía, no ocupa alto. */}
                   {(conCategoria || conHcp(p)) && (
                     <span className="lb-linea" style={{ display: 'block', fontSize: '13px', fontWeight: 400, color: 'var(--text-2)' }}>
@@ -264,6 +291,18 @@ export default function IndividualLeaderboard({
                   {formatThru(p.thru, holeCount)}
                 </td>
               </tr>
+              {estaAbierta && tarjetas && (
+                <tr data-testid="tarjeta-abierta">
+                  <td colSpan={columnas + (allCatsEmpty ? 0 : 1)} style={{ padding: 0, borderBottom: '1px solid var(--border)' }}>
+                    {/* `contain`: la tarjeta toma el ancho de la tabla y no mueve sus columnas al abrirse. */}
+                    <div style={{ contain: 'inline-size', background: 'var(--surface-soft)', padding: '8px 12px 16px' }}>
+                      {tarjetas.totalRondas > 1 && <p style={{ margin: '4px 0 8px', fontSize: '13px', fontWeight: 600, color: 'var(--text-2)' }}>Ronda {p.tarjeta?.ronda}</p>}
+                      <div style={{ maxWidth: '640px' }}><Scorecard {...tarjeta} rotulos tablaStableford={tarjetas.tablaStableford} /></div>
+                    </div>
+                  </td>
+                </tr>
+              )}
+              </Fragment>
             )
           })}
         </tbody>

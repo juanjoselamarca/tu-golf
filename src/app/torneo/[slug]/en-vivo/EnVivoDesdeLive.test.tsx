@@ -11,8 +11,8 @@ vi.mock('@/lib/data/tournaments/en-vivo-api', () => ({
   loadTorneoEnVivo: vi.fn(async () => respuestas.shift() ?? { status: 'transient' }),
 }))
 vi.mock('./LiveView', () => ({
-  default: ({ tournament, audiencia }: { tournament: { name: string }; audiencia: string }) =>
-    <p>LIVEVIEW {tournament.name} {audiencia}</p>,
+  default: ({ tournament, audiencia, hoyosDeLasTarjetas }: { tournament: { name: string }; audiencia: string; hoyosDeLasTarjetas?: { base: unknown[] } }) =>
+    <><p>LIVEVIEW {tournament.name} {audiencia}</p><p>HOYOS {hoyosDeLasTarjetas?.base.length}</p></>,
 }))
 
 import { loadTorneoEnVivo } from '@/lib/data/tournaments/en-vivo-api'
@@ -20,6 +20,7 @@ import EnVivoDesdeLive from './EnVivoDesdeLive'
 
 const ok = { status: 'ok', edadSegundos: 0, data: {
   tournament: { slug: 'copa', name: 'Copa Verano' }, players: [], teams: [], categories: [], groups: [],
+  hoyosDeLasTarjetas: { base: [{ numero: 1, par: 4, stroke_index: 1 }] },
 } } as unknown as ResultadoTorneoEnVivo
 
 beforeEach(() => { respuestas.length = 0; vi.useFakeTimers(); vi.mocked(loadTorneoEnVivo).mockClear() })
@@ -33,6 +34,7 @@ describe('EnVivoDesdeLive', () => {
     expect(screen.getByRole('status').textContent).toMatch(/Cargando el marcador/)
     await act(async () => { await vi.advanceTimersByTimeAsync(6000) })
     expect(screen.getByText('LIVEVIEW Copa Verano player')).toBeTruthy()
+    expect(screen.getByText('HOYOS 1')).toBeTruthy() // sin ellos, en un torneo terminado no se abre ninguna tarjeta
     expect(loadTorneoEnVivo).toHaveBeenCalledWith('copa')
   })
   it('backoff 5 → 10 → 20 → 40 s (tope 60); tras 4 fallos dice que no pudo y ofrece «Reintentar» (≥ 44 px)', async () => {
