@@ -3,7 +3,7 @@
 import { StrictMode } from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
-import { useVistaDeNuevaRonda } from './useVistaDeNuevaRonda'
+import { irALaPrimeraEntrada, useVistaDeNuevaRonda } from './useVistaDeNuevaRonda'
 
 const RUTA = '/ronda-libre/nueva'
 const url = () => window.location.pathname + window.location.search
@@ -185,5 +185,124 @@ describe('useVistaDeNuevaRonda — entrar y recargar', () => {
     montar()
     await telefono(() => window.history.back())
     expect(url()).toBe('/dashboard?vista=algo')
+  })
+})
+
+describe('useVistaDeNuevaRonda — lo que no corresponde', () => {
+  const montarSin = (cerrada: { hoja?: string; vista?: string }) => {
+    const reglas = { puedeMostrar: (_: string, h: string) => h !== cerrada.hoja, puedeEstar: (v: string) => v !== cerrada.vista }
+    const { result, rerender } = renderHook(() => useVistaDeNuevaRonda(reglas))
+    return { v: () => result.current, donde: () => [result.current.vista, result.current.hoja], rerender }
+  }
+
+  it('abrir una hoja o una vista que no se puede dibujar no agrega una entrada', () => {
+    const p = montarSin({ hoja: 'salida', vista: 'paso2' })
+    const antes = window.history.length
+    act(() => p.v().abrirHoja('salida'))
+    act(() => p.v().abrir('paso2'))
+    expect([p.donde(), window.history.length]).toEqual([['paso1', null], antes])
+  })
+
+  it('«adelante» hacia una vista que ya no corresponde vuelve a la de abajo, sin dejarla a la vista', async () => {
+    const cerrada: { vista?: string } = {}
+    const p = montarSin(cerrada)
+    act(() => p.v().abrir('paso2'))
+    act(() => p.v().abrir('agregar'))
+    await telefono(() => window.history.back())
+    cerrada.vista = 'agregar'
+    p.rerender()
+    await telefono(() => window.history.forward())
+    expect(p.donde()).toEqual(['paso2', null])
+    await asentar() // y el «atrás» que da sola
+    cerrada.vista = undefined
+    p.rerender()
+    act(() => p.v().abrir('agregar'))
+    expect(p.v().vista).toBe('agregar')
+    await telefono(() => p.v().volverA('paso1'))
+    expect(p.donde()).toEqual(['paso1', null])
+  })
+})
+
+describe('irALaPrimeraEntrada — antes de salir con la ronda creada', () => {
+  it('desde el paso 2 (con una hoja también) deja la pantalla en su única entrada, y recién ahí sigue', async () => {
+    const p = montar()
+    abrir(p, 'paso2')
+    act(() => p.v().abrirHoja('ficha'))
+    p.unmount() // Con la ronda creada la pantalla ya no está: nadie más mueve el historial.
+    const ir = vi.spyOn(window.history, 'go')
+    await irALaPrimeraEntrada()
+    expect(ir.mock.calls).toEqual([[-2]])
+    expect(url()).toBe(RUTA)
+  })
+
+  it('tras recargar (una o más veces) pasa también por debajo de las entradas de las visitas anteriores', async () => {
+    window.history.replaceState(null, '', '/dashboard')
+    window.history.pushState(null, '', RUTA)
+    for (const vistas of [['paso2', 'agregar'], ['paso2']] as const) {
+      const vieja = montar()
+      abrir(vieja, ...vistas)
+      vieja.unmount() // Recargar: la entrada de ahora queda con la marca de una visita que ya no existe.
+    }
+    const p = montar()
+    abrir(p, 'paso2')
+    p.unmount()
+    const ir = vi.spyOn(window.history, 'go')
+    await irALaPrimeraEntrada()
+    expect(ir.mock.calls).toEqual([[-4]])
+    expect(url()).toBe(RUTA)
+    await telefono(() => window.history.back())
+    expect(url()).toBe('/dashboard')
+  })
+
+  it('tras recargar y volver con «atrás» a una entrada vieja, cuenta desde esa', async () => {
+    window.history.replaceState(null, '', '/dashboard')
+    window.history.pushState(null, '', RUTA)
+    const vieja = montar()
+    abrir(vieja, 'paso2')
+    vieja.unmount()
+    const p = montar()
+    await telefono(() => window.history.back())
+    abrir(p, 'paso2')
+    p.unmount()
+    const ir = vi.spyOn(window.history, 'go')
+    await irALaPrimeraEntrada()
+    expect(ir.mock.calls).toEqual([[-1]])
+    await telefono(() => window.history.back())
+    expect(url()).toBe('/dashboard')
+  })
+
+  it('pedida dos veces seguidas (StrictMode corre el efecto dos veces) mueve el historial una sola vez', async () => {
+    const p = montar()
+    abrir(p, 'paso2')
+    p.unmount()
+    const ir = vi.spyOn(window.history, 'go')
+    await Promise.all([irALaPrimeraEntrada(), irALaPrimeraEntrada()])
+    expect(ir.mock.calls).toEqual([[-1]])
+    expect(url()).toBe(RUTA)
+  })
+
+  it('en la pantalla clásica, o ya en la primera, no se mueve', async () => {
+    const ir = vi.spyOn(window.history, 'go')
+    await irALaPrimeraEntrada()
+    montar()
+    await irALaPrimeraEntrada()
+    expect(ir).not.toHaveBeenCalled()
+  })
+
+  it('si el navegador no avisa, sigue igual: la ronda ya está creada', async () => {
+    vi.useFakeTimers()
+    try {
+      const p = montar()
+      abrir(p, 'paso2')
+      vi.spyOn(window.history, 'go').mockImplementation(() => {})
+      const listo = vi.fn()
+      void irALaPrimeraEntrada().then(listo)
+      await vi.advanceTimersByTimeAsync(500)
+      expect(listo).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(listo).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

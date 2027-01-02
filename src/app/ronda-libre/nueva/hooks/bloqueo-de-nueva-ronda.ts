@@ -23,11 +23,22 @@ export function problemaDelJuegoConLaCancha(
   return { titulo: juego === 'timba' ? TITULO_REVISA_EL_JUEGO : TITULO_REVISA_EL_SKINS, detalle, esError: true }
 }
 
+/**
+ * Los tees de la cancha no llegaron (`useSetupDeCancha`). Sin ellos no se sabe si el tee elegido existe, ni su rating: se
+ * crearía una ronda con el HCP de cancha mal. Le gana a lo que falta escribir: es lo único que el jugador no puede completar.
+ */
+export const TEES_SIN_CARGAR: ProblemaDeLaRonda = { titulo: 'No cargaron los tees', detalle: 'Reintenta o cambia la cancha.', esError: true }
+
+/** La cancha elegida todavía se está leyendo: sus tees y sus nueves no se saben, así que tampoco se crea. Termina sola. */
+export const CARGANDO_LA_CANCHA: ProblemaDeLaRonda = { titulo: 'Cargando la cancha…', detalle: 'Un momento.' }
+
 /** Todo lo que puede impedir crear la ronda, cada uno con su problema o `null`. */
 export interface BloqueosDeLaRonda {
   /** Un Skins repetido que espera el permiso (`useRepetirRonda`). */
   repetir: ProblemaDeLaRonda | null
   nueves: ProblemaDeLaRonda | null
+  /** `TEES_SIN_CARGAR` o `CARGANDO_LA_CANCHA` */
+  tees: ProblemaDeLaRonda | null
   /** Nombres y tees que faltan (`useFormularioDeRonda`). */
   formulario: ProblemaDeLaRonda | null
   /** «HCP a mano» que no se puede derivar (`conHcpAMano`). */
@@ -40,7 +51,7 @@ export interface BloqueosDeLaRonda {
 
 /** El aviso que gana cuando faltan varias cosas: la pantalla muestra uno solo, y el orden es este. */
 export function primerBloqueo(b: BloqueosDeLaRonda): ProblemaDeLaRonda | null {
-  return b.repetir ?? b.nueves ?? b.formulario ?? b.hcpAMano ?? b.timba ?? b.skins ?? b.validador
+  return b.repetir ?? b.nueves ?? b.tees ?? b.formulario ?? b.hcpAMano ?? b.timba ?? b.skins ?? b.validador
 }
 
 /**

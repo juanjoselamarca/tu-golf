@@ -18,10 +18,13 @@ const red = vi.hoisted(() => ({
   recorridosElegidos: [] as string[],
   indiceParaHcp: { estado: 'listo', indice: 10 } as IndiceParaHcp,
   sinTees: [] as never[],
+  errorDeTees: false,
+  cargandoLaCancha: false,
+  conHoyos: true,
 }))
 const m = vi.hoisted(() => ({
   push: vi.fn(), replace: vi.fn(), recordarUltimaCancha: vi.fn(), marcarCanchaPrecargada: vi.fn(),
-  setRecorridosElegidos: vi.fn(), reintentarCarga: vi.fn(), contextoSkins: vi.fn(), embudo: vi.fn(),
+  setRecorridosElegidos: vi.fn(), reintentarCarga: vi.fn(), reintentarTees: vi.fn(), contextoSkins: vi.fn(), embudo: vi.fn(),
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: m.push, replace: m.replace }) }))
 vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
@@ -44,9 +47,9 @@ vi.mock('./useEmbudoDeNuevaRonda', () => ({
   },
 }))
 vi.mock('./useSetupDeCancha', () => ({
-  useSetupDeCancha: () => ({
-    details: { par_total: 72 }, tees: red.sinTees, loops: red.loops, recorridosElegidos: red.recorridosElegidos,
-    setRecorridosElegidos: m.setRecorridosElegidos, cargando: false, error: false, reintentar: vi.fn(),
+  useSetupDeCancha: ({ courseId }: { courseId: string | null }) => ({
+    details: { par_total: 72, has_holes: red.conHoyos }, tees: red.sinTees, loops: red.loops, recorridosElegidos: red.recorridosElegidos,
+    setRecorridosElegidos: m.setRecorridosElegidos, cargando: courseId !== null && red.cargandoLaCancha, error: red.errorDeTees, reintentar: m.reintentarTees,
   }),
 }))
 vi.mock('./useHandicapDeCancha', () => ({
@@ -88,6 +91,9 @@ beforeEach(() => {
   red.permiso = 'si'
   red.loops = []
   red.recorridosElegidos = []
+  red.errorDeTees = false
+  red.cargandoLaCancha = false
+  red.conHoyos = true
   red.indiceParaHcp = { estado: 'listo', indice: 10 }
   for (const f of Object.values(m)) f.mockReset()
   // La lectura del Skins no llega nunca: lo que se prueba acá frena antes.
@@ -135,6 +141,55 @@ describe('useNuevaRonda — qué aviso gana', () => {
     toques(p, n => n.elegirFormato('match_play'))
     expect(p.v().cta.texto).toBe('Índice requerido')
     toques(p, n => n.form.actualizarRival(0, 'handicap', 8))
+    expect(p.v().cta).toEqual({ texto: 'Ir al hoyo 1', habilitado: true, problema: null })
+  })
+
+  it.each(['neto', 'gross'] as const)('sin los tees de la cancha no se crea (%s), aunque no falte nada más: dice «Reintentar»', modo => {
+    red.errorDeTees = true
+    const p = montar()
+    toques(p, n => n.repetir.repetir(ronda()), n => n.club.elegirModo(modo))
+    expect(p.v().cta).toMatchObject({ texto: 'No cargaron los tees', habilitado: false })
+    act(() => p.v().reintentar?.())
+    expect(m.reintentarTees).toHaveBeenCalledTimes(1)
+    // Mientras vuelve a leer sigue frenado: un segundo toque no puede crearla sin tees.
+    red.errorDeTees = false
+    red.cargandoLaCancha = true
+    p.rerender()
+    expect(p.v().cta).toMatchObject({ texto: 'Cargando la cancha…', habilitado: false })
+    expect(p.v().cta.problema?.esError).toBeUndefined()
+    expect(p.v().reintentar).toBeUndefined()
+    red.cargandoLaCancha = false
+    p.rerender()
+    expect(p.v().cta).toMatchObject({ texto: 'Ir al hoyo 1', habilitado: true })
+    expect(p.v().reintentar).toBeUndefined()
+  })
+
+  it('sin tees y sin índice, primero los tees: el índice se arregla escribiendo, los tees no', () => {
+    red.errorDeTees = true
+    red.creador = { ...red.creador, indice: null }
+    const p = montar()
+    toques(p, n => n.repetir.repetir(ronda()))
+    expect(p.v().cta.texto).toBe('No cargaron los tees')
+  })
+
+  it.each([['carga', 'cargandoLaCancha'], ['no cargó', 'errorDeTees']] as const)('mientras la cancha %s, crear no hace nada aunque el toque llegue igual', async (_, estado) => {
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    red[estado] = true
+    const p = montar()
+    toques(p, n => n.repetir.repetir(ronda({ modo_juego: 'gross' })))
+    await act(async () => p.v().crear())
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['cancha escrita a mano (no hay nada que leer)', { id: null, nombre: 'Mi cancha' }, () => { red.cargandoLaCancha = true }],
+    ['cancha sin tees publicados', CANCHA, () => {}],
+    ['«Datos parciales»', CANCHA, () => { red.conHoyos = false }],
+  ])('sigue pudiéndose crear: %s', (_, cancha, preparar) => {
+    preparar()
+    const p = montar()
+    toques(p, n => n.elegirCancha(cancha))
     expect(p.v().cta).toEqual({ texto: 'Ir al hoyo 1', habilitado: true, problema: null })
   })
 

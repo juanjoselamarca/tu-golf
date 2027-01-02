@@ -13,10 +13,10 @@ type Valor = Extract<TrozoDeFrase, { tipo: 'valor' }>
 /** Alto táctil mínimo de cada valor de la frase (se usa con guante y al sol). */
 const ALTO_TACTIL = 44
 /**
- * Renglón de la frase `compacta`. El blanco de 44 px sobresale 7 por lado: toca el margen del renglón vecino, nunca sus letras,
- * así que tocar un valor siempre abre ese valor.
+ * Renglón de la frase `compacta`, relativo a la letra (28 px, y más con la letra grande del teléfono). El blanco de 44 px toca
+ * el margen del renglón vecino, nunca sus letras, así que tocar un valor siempre abre ese valor.
  */
-const RENGLON_COMPACTO = 30
+const RENGLON_COMPACTO = 1.75
 
 type Pieza = { tipo: 'texto'; texto: string } | { tipo: 'valor'; valor: Valor; puntuacion: string }
 
@@ -53,7 +53,7 @@ export function FraseDelJuego({ config, holes, onConfig, compacta }: Props) {
   return (
     <>
       {/* Sin `compacta`, cada renglón mide 44px (el alto táctil del valor): dos valores en renglones seguidos no se pisan. */}
-      <p style={{ margin: 0, fontSize: FONT_SIZE.body, lineHeight: `${compacta ? RENGLON_COMPACTO : ALTO_TACTIL}px`, color: colores.texto }}>
+      <p style={{ margin: 0, fontSize: FONT_SIZE.body, lineHeight: compacta ? RENGLON_COMPACTO : `${ALTO_TACTIL}px`, color: colores.texto }}>
         {renglonesConPuntuacion(trozos).map((t, i) => t.tipo === 'texto'
           ? <span key={i}>{t.texto}</span>
           : (

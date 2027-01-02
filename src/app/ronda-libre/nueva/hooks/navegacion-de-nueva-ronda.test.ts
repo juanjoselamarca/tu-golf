@@ -14,7 +14,7 @@ describe('navegación de Nueva ronda — atrás', () => {
 
   it('la tabla no tiene vistas sin salida: todas llegan al paso 1', () => {
     expect(VISTAS).toHaveLength(8)
-    for (const v of VISTAS) expect(v === 'paso1' || pasosHasta(en(v), 'paso1') > 0, v).toBe(true)
+    for (const v of VISTAS) expect(v === 'paso1' || pasosHasta(en(v), INICIO) > 0, v).toBe(true)
   })
 
   it('con una hoja abierta solo la cierra, en cualquier vista', () => {
@@ -56,7 +56,7 @@ describe('navegación de Nueva ronda — volver varias vistas', () => {
     ['ya está ahí', en('paso2'), 'paso2', 0],
     ['no está en el camino de vuelta', en('paso2'), 'cancha', 0],
   ])('%s', (_, estado, destino, pasos) => {
-    expect(pasosHasta(estado, destino)).toBe(pasos)
+    expect(pasosHasta(estado, en(destino))).toBe(pasos)
   })
 })
 

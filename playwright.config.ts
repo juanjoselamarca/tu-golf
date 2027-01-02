@@ -58,6 +58,7 @@ export default defineConfig({
         'crear-torneo-toques.spec.ts',
         'crear-ronda-toques.spec.ts',
         'nueva-ronda-paso1.spec.ts',
+        'nueva-ronda-paso2.spec.ts',
         'capturas-tema-oscuro.spec.ts',
         'organizar-campeonato-flow.spec.ts',
         'organizar-campeonato-asistente.spec.ts',

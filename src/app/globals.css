@@ -697,6 +697,11 @@ html {
      the nav pads its bottom by this much, or the button covers its last line. */
   --bottom-nav-overhang: 0px;
 }
+/* «Nueva ronda» en dos pasos, teléfonos bajos (320 x 568): con la barra de la app, el pie ocupaba un tercio de la pantalla y
+   los avisos quedaban lejos. El botón sigue sobre los 44 px. */
+@media (max-height: 640px) {
+  .nueva-ronda-dos-pasos { --pie-aire: 6px; --pie-boton: 48px; --pie-separacion: 2px; }
+}
 :root:has([data-navbar="top"]) { --navbar-height: calc(56px + env(safe-area-inset-top, 0px)); }
 :root:has([data-navbar="bottom"]) { --bottom-nav-height: calc(53px + env(safe-area-inset-bottom, 0px)); --bottom-nav-overhang: 18px; }
 /* Fully under a taller bar it only lets the glow of its play button show above it. */

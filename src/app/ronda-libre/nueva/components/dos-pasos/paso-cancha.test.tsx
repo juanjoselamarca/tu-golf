@@ -102,7 +102,7 @@ describe('la cancha', () => {
   it('si los tees no cargan, lo dice y se reintenta ahí mismo', () => {
     red.error = true
     montar()
-    expect(screen.getByRole('alert').textContent).toContain('No pudimos cargar los tees.')
+    expect(screen.getByRole('alert').textContent).toContain('No cargaron los tees.')
     tocar(/Reintentar/)
     expect(red.reintentar).toHaveBeenCalledTimes(1)
   })

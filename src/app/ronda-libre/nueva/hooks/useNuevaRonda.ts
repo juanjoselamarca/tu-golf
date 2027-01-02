@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { teeIgualODelMismoColor, teesDeLosRecorridos } from '@/golf/courses/tees-de-recorridos'
 import { HCP_PCT_DEFAULT } from '@/golf/core/playing-handicap'
@@ -8,7 +8,7 @@ import type { FormatoJuego } from '@/golf/core/rules'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { admiteEquiposDeClub } from '@/golf/ronda-libre/equipos-de-club'
 import { completarNueves, esMultiRecorrido, formaDeLaRonda, nuevesQueFaltan, recorridosDeLaRonda } from '@/golf/ronda-libre/forma-de-la-ronda'
-import { primerBloqueo, primerBloqueoDelPaso1, problemaDeNueves, problemaDelJuegoConLaCancha } from './bloqueo-de-nueva-ronda'
+import { CARGANDO_LA_CANCHA, primerBloqueo, primerBloqueoDelPaso1, problemaDeNueves, problemaDelJuegoConLaCancha, TEES_SIN_CARGAR } from './bloqueo-de-nueva-ronda'
 import { destinoAlCrear } from './destino-al-crear'
 import { elegirFormatoDeLaRonda, elegirSkinsDeLaRonda, elegirTimbaDeLaRonda } from './elegir-el-juego'
 import { conHcpAMano, hcpManualDeLaRonda } from './hcp-a-mano'
@@ -27,6 +27,7 @@ import { useRepetirRonda } from './useRepetirRonda'
 import { useSetupDeCancha } from './useSetupDeCancha'
 import { useSkinsDeLaRonda } from './useSkinsDeLaRonda'
 import { useTeesCoherentes } from './useTeesCoherentes'
+import { irALaPrimeraEntrada } from './useVistaDeNuevaRonda'
 import { problemaDeLaTimbaEnJugadores, problemaParaCrearLaTimba, useTimbaDeLaRonda } from './useTimbaDeLaRonda'
 
 /**
@@ -102,13 +103,14 @@ export function useNuevaRonda() {
     // «Solo equipos»: el creador es la única tarjeta (los rivales escritos quedan guardados por si vuelve).
     rivales: club.soloEquipos ? [] : form.rivalesEnJuego,
   })
+  const [teeACotizar, setTeeACotizar] = useState<string | null>(null)
   const handicap = useHandicapDeCancha({
     courseId: form.courseId,
     parTotal: setup.details?.par_total ?? null,
     holes: forma.holes,
     hoyoInicio: forma.hoyoInicio,
     recorridos,
-    teesEnJuego: jugadoresBase.flatMap(j => (j.tees ? [j.tees] : [])),
+    teesEnJuego: [...jugadoresBase.map(j => j.tees), teeACotizar].flatMap(t => (t ? [t] : [])),
   })
   // «HCP a mano»: la única puerta del índice con que se juega. Todo lo que sigue lee estos jugadores. Solo en neto:
   // en gross no hay hándicap, y un HCP escrito antes de pasar a gross no puede cambiar el índice que se guarda.
@@ -183,9 +185,12 @@ export function useNuevaRonda() {
     problema: primerBloqueoDelPaso1({ nueves, juegoConLaCancha: problemaDelJuegoConLaCancha(juego, form.courseId, forma.holes) }),
     porEquipos: form.esFormatoDeEquipo,
   })
+  // Sin sus tees y sus nueves la ronda saldría con el HCP mal o sin `recorridos`: frena si fallaron y también mientras llegan.
+  const sinLaCancha = setup.error ? TEES_SIN_CARGAR : setup.cargando ? CARGANDO_LA_CANCHA : null
   const problemaQueFrena = primerBloqueo({
     repetir: repetir.bloqueoDeCrear,
     nueves,
+    tees: sinLaCancha,
     formulario: problemaDelFormulario,
     hcpAMano: hcpAMano.problema,
     timba: problemaTimbaJugadores,
@@ -193,9 +198,11 @@ export function useNuevaRonda() {
     validador: problema,
   })
   const cta = textoDelCta({ hayCancha: !!form.cancha, creando, problema: problemaQueFrena, hoyoInicio: forma.hoyoInicio })
-  const reintentar = problemaQueFrena != null && problemaQueFrena === hcpAMano.problema && hcpAMano.reintentable
-    ? handicap.reintentarCarga
-    : skins.reintentarSiMuestra(problemaQueFrena)
+  const reintentar = problemaQueFrena === TEES_SIN_CARGAR
+    ? setup.reintentar
+    : problemaQueFrena != null && problemaQueFrena === hcpAMano.problema && hcpAMano.reintentable
+      ? handicap.reintentarCarga
+      : skins.reintentarSiMuestra(problemaQueFrena)
 
   const destino = creada
     ? destinoAlCrear(creada.codigo, {
@@ -207,8 +214,10 @@ export function useNuevaRonda() {
     // La cancha de la ronda creada es la que se recuerda: si no, una elegida a mano hace semanas le ganaría a la última
     // ronda al abrir (`queSePrecarga`).
     if (form.courseId) recordarUltimaCancha({ id: form.courseId, nombre: form.cancha })
-    // «Ir al hoyo N» lleva al hoyo; `replace`: «atrás» desde el scorer no vuelve a un formulario ya enviado.
-    if (destino) router.replace(destino)
+    // «Ir al hoyo N» lleva al hoyo; `replace`: «atrás» desde el scorer no vuelve a un formulario ya enviado. En la pantalla
+    // de dos pasos hay que volver antes a su primera entrada, también si queda en «Ronda creada».
+    const enLaPrimera = irALaPrimeraEntrada()
+    if (destino) void enLaPrimera.then(() => router.replace(destino))
     // «Ronda creada» abre desde arriba: sin esto heredaba el scroll de la pantalla y su título quedaba fuera de la vista.
     else window.scrollTo({ top: 0 })
     // Una sola vez, al crear: `creada` no vuelve a cambiar.
@@ -242,7 +251,7 @@ export function useNuevaRonda() {
 
   // La diferencia de hándicap del match: solo Match Play neto, con los dos jugadores en la ronda.
   const esMatchNeto = isMatchPlayFormat(form.formato) && form.modo === 'neto' && form.llevaElScoreDelGrupo && jugadores.length === 2
-  const hcpMostrado = (j: (typeof jugadores)[number]) => j.hcpManual ?? (j.tees ? handicap.hcpVisibleDe(j.indice, j.tees) : null)
+  const hcpMostrado = (j: { indice: number | null; hcpManual?: number | null; tees: string | null }) => j.hcpManual ?? (j.tees ? handicap.hcpVisibleDe(j.indice, j.tees) : null)
   const ladoDelMatch = (j: (typeof jugadores)[number]) => ({ nombre: j.nombre, golpes: handicap.golpesDe(j.indice, j.tees), hcp: hcpMostrado(j) })
 
   const teeDeHoy = (t: string) => teeIgualODelMismoColor(tees.map(x => x.nombre), t)
@@ -269,6 +278,10 @@ export function useNuevaRonda() {
     frecuentes: jugadoresFrecuentes(creador.rondasRecientes, teeDeHoy),
     /** `null` = todavía no se sabe, o la lectura falló: quien decida con esto no lo trata como «nunca creó una». */
     yaCreoUnaRonda: creador.yaCreoUnaRonda,
+    /** El HCP que se muestra de un jugador: el escrito a mano o el del motor, siempre a 18 hoyos. */
+    hcpMostrado,
+    /** Pide los datos de un tee que todavía nadie juega: el del invitado que se está agregando. */
+    cotizarTee: setTeeACotizar,
     diferenciaDelMatch: esMatchNeto ? { jugadorA: ladoDelMatch(jugadores[0]), jugadorB: ladoDelMatch(jugadores[1]) } : null,
 
     elegirCancha, elegirHoyos, cambiarTeeDelCreador,
@@ -283,7 +296,7 @@ export function useNuevaRonda() {
     cta, creando, reintentar,
     /** El botón del paso 1 de la pantalla de dos pasos: frena solo por lo que se arregla ahí. */
     ctaDelPaso1,
-    crear: () => { if (!repetir.esperandoPermiso) void crear() },
+    crear: () => { if (!repetir.esperandoPermiso && !sinLaCancha) void crear() },
     creada, destino, empezar,
   }
 }

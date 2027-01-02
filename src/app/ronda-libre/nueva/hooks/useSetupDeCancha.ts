@@ -34,7 +34,12 @@ export interface EstadoDeCancha extends SetupDeCancha {
   /** La lectura de la cancha falló: la pantalla muestra el error con «Reintentar», nunca los tees genéricos. */
   error: boolean
   reintentar: () => void
+  /** Cargando por un «Reintentar»: su aviso conserva el lugar, para que nada suba bajo el dedo. */
+  reintentando: boolean
 }
+
+/** Con mala señal una lectura puede no contestar nunca: pasado este plazo se ofrece «Reintentar». */
+export const PLAZO_DE_LA_CANCHA_MS = 12_000
 
 /** Lo cargado, amarrado a la cancha para la que se pidió. */
 interface Cargado {
@@ -67,25 +72,52 @@ export function useSetupDeCancha({ courseId, nuevesRepetidos = null, hoyos = 18 
   }, [nuevesRepetidos, hoyos])
   const [recorridosElegidos, setRecorridosElegidos] = useState<string[]>([])
   const [intento, setIntento] = useState(0)
+  const [reintentada, setReintentada] = useState(false)
+  // Otra cancha empieza de cero: al volver a la que se había reintentado, su carga es una normal.
+  const [canchaVista, setCanchaVista] = useState(courseId)
+  if (courseId !== canchaVista) {
+    setCanchaVista(courseId)
+    setReintentada(false)
+  }
+  /** La cancha que se está leyendo, entre todos sus intentos: el primero que llega la deja `listo` y los demás sobran. */
+  const lectura = useRef<{ courseId: string; listo: boolean } | null>(null)
 
   useEffect(() => {
+    if (lectura.current?.courseId !== courseId) lectura.current = courseId ? { courseId, listo: false } : null
     if (!courseId) return
 
+    // «Reintentar» reemplaza el plazo y el fallo de este intento, pero no su respuesta: con señal lenta, descartarla en cada
+    // toque sería no cargar nunca. Solo otra cancha la descarta.
     let cancelado = false
+    const falta = () => lectura.current?.courseId === courseId && !lectura.current.listo
+    const sinCargar = (err: unknown, level: 'error' | 'warning') => {
+      captureError(err, { context: 'ronda-libre.nueva.setup-cancha', level, meta: { courseId } })
+      setCargado({ courseId, setup: SETUP_DE_CANCHA_VACIO, error: true })
+      setRecorridosElegidos([])
+    }
+    // No corta la lectura: si llega tarde, sirve igual.
+    const plazo = setTimeout(() => {
+      if (cancelado || !falta()) return
+      sinCargar(new Error('La cancha no contestó a tiempo'), 'warning')
+    }, PLAZO_DE_LA_CANCHA_MS)
     fetchSetupDeCancha(courseId)
       .then(nuevo => {
-        if (cancelado) return
+        if (!falta() || !lectura.current) return
+        lectura.current.listo = true
+        clearTimeout(plazo)
         setCargado({ courseId, setup: nuevo, error: false })
         setRecorridosElegidos(nuevesAlLlegar(nuevo.loops.map(l => l.recorrido), courseId, repetidos.current, hoyosRef.current))
       })
       .catch(err => {
-        if (cancelado) return
-        captureError(err, { context: 'ronda-libre.nueva.setup-cancha', meta: { courseId } })
-        setCargado({ courseId, setup: SETUP_DE_CANCHA_VACIO, error: true })
-        setRecorridosElegidos([])
+        if (cancelado || !falta()) return
+        clearTimeout(plazo)
+        sinCargar(err, 'error')
       })
 
-    return () => { cancelado = true }
+    return () => {
+      cancelado = true
+      clearTimeout(plazo)
+    }
   }, [courseId, intento])
 
   // Repetir una ronda de la cancha que ya está cargada no vuelve a pedirla: sus nueves se aplican acá, DURANTE el
@@ -103,18 +135,23 @@ export function useSetupDeCancha({ courseId, nuevesRepetidos = null, hoyos = 18 
   }
 
   const reintentar = useCallback(() => {
+    // Llegó justo antes del toque: ya no hay nada que reintentar.
+    if (lectura.current?.listo) return
     setCargado(null)
+    setReintentada(true)
     setIntento(n => n + 1)
   }, [])
 
   const vigente = courseId !== null && cargado?.courseId === courseId
+  const cargando = courseId !== null && !vigente
   return {
     ...(vigente ? cargado.setup : SETUP_DE_CANCHA_VACIO),
     recorridosElegidos: vigente ? recorridosElegidos : [],
     setRecorridosElegidos,
-    cargando: courseId !== null && !vigente,
+    cargando,
     error: vigente && cargado.error,
     reintentar,
+    reintentando: cargando && reintentada,
   }
 }
 

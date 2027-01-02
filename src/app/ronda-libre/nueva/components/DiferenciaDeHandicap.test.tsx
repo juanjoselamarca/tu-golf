@@ -44,7 +44,7 @@ describe('DiferenciaDeHandicap', () => {
     expect(screen.queryByText(/HCP cancha/)).toBeNull()
   })
 
-  it('9 hoyos sin ventaja con HCP distintos: no afirma "mismo handicap"', () => {
+  it('9 hoyos sin ventaja con HCP distintos: no afirma "mismo hándicap"', () => {
     render(
       <DiferenciaDeHandicap
         hoyos={9}
@@ -52,12 +52,12 @@ describe('DiferenciaDeHandicap', () => {
         jugadorB={{ nombre: 'Pedro', golpes: 8, hcp: 16 }}
       />,
     )
-    expect(screen.queryByText(/Mismo handicap/)).toBeNull()
+    expect(screen.queryByText(/Mismo hándicap/)).toBeNull()
     expect(screen.getByText(/Sin strokes de ventaja en 9 hoyos/)).toBeTruthy()
     expect(screen.getByText(/HCP cancha: 17 \(Juan\) vs 16 \(Pedro\)/)).toBeTruthy()
   })
 
-  it('18 hoyos sin ventaja: "Mismo handicap"', () => {
+  it('18 hoyos sin ventaja: "Mismo hándicap"', () => {
     render(
       <DiferenciaDeHandicap
         hoyos={18}
@@ -65,6 +65,7 @@ describe('DiferenciaDeHandicap', () => {
         jugadorB={{ nombre: 'Pedro', golpes: 15, hcp: 15 }}
       />,
     )
-    expect(screen.getByText(/Mismo handicap/)).toBeTruthy()
+    expect(screen.getByText('Diferencia de hándicap')).toBeTruthy()
+    expect(screen.getByText(/Mismo hándicap/)).toBeTruthy()
   })
 })

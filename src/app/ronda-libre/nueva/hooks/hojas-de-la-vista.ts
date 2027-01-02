@@ -1,7 +1,8 @@
 import type { Hoja, Vista } from './navegacion-de-nueva-ronda'
 import type { NuevaRonda } from './useNuevaRonda'
 
-type Formulario = Pick<NuevaRonda, 'creador' | 'form' | 'juego'>
+/** `hayFicha`: hay un jugador de la ronda elegido para la ficha (`usePasoDeJugadores`). */
+type Formulario = Pick<NuevaRonda, 'creador' | 'form' | 'juego'> & { hayFicha: () => boolean }
 
 /** Mientras no llega la última ronda no se ofrece nada: lo que se tocara lo pisaría la precarga. */
 export const esperandoLaPrecarga = ({ creador, form }: Pick<Formulario, 'creador' | 'form'>) => !creador.cargado && !form.cancha
@@ -21,7 +22,7 @@ const HOJAS_DE: Readonly<Record<Vista, Partial<Record<Hoja, (f: Formulario) => b
   mas: { 'como-se-juega': siempre },
   timba: { 'como-se-juega': siempre },
   skins: { 'como-se-juega': siempre },
-  paso2: {},
+  paso2: { ficha: f => f.hayFicha() },
   agregar: {},
   ficha: {},
 }

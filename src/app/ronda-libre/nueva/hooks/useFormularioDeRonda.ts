@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react'
 import { FORMAT_META, type FormatoJuego, type ModoJuego } from '@/golf/core/rules'
 import { isTeamFormat } from '@/golf/formats'
+import { teeHeredadoPara } from '@/golf/courses/tee-solo-damas'
 import { teeAlCrear } from '@/golf/ronda-libre/tee-del-jugador'
 import {
   exigeLlevarElScoreDelGrupo,
@@ -108,8 +109,8 @@ function modoQuePermiteElFormato(formato: FormatoJuego, deseado: ModoJuego): Mod
   return permitidos[0]
 }
 
-/** Lo que se puede precargar de un rival (un jugador reciente, una ronda repetida). */
-export type DatosDeRival = Partial<Pick<RivalDelCreador, 'nombre' | 'handicap' | 'tees' | 'profileId' | 'genero'>>
+/** Lo que se sabe de un rival antes de sumarlo (un jugador reciente, una ronda repetida, un invitado con su ficha llena). */
+export type DatosDeRival = Partial<Pick<RivalDelCreador, 'nombre' | 'handicap' | 'tees' | 'profileId' | 'genero' | 'hcpManual' | 'telefono'>>
 
 export function esRivalEnBlanco(r: RivalDelCreador): boolean {
   return !r.nombre.trim() && r.handicap == null && r.hcpManual == null && !r.telefono.trim() && !r.profileId
@@ -171,9 +172,10 @@ export function useFormularioDeRonda() {
     ultimoId.current += 1
     return {
       id: `rival-${ultimoId.current}`, tipo: base.profileId ? 'cuenta' : 'invitado',
-      nombre: base.nombre ?? '', telefono: '',
+      nombre: base.nombre ?? '', telefono: base.telefono ?? '',
       handicap: base.handicap ?? null, tees: base.tees ?? null, profileId: base.profileId ?? null,
       ...(base.genero !== undefined ? { genero: base.genero } : null),
+      ...(base.hcpManual != null ? { hcpManual: base.hcpManual } : null),
     }
   }
   const rivalesEnBlanco = (cantidad: number) => Array.from({ length: cantidad }, () => rivalVacio())
@@ -457,7 +459,11 @@ export function useFormularioDeRonda() {
     // jugadores que devuelve la base no está garantizado.
     const traidos = r.jugadores
       .filter(j => !j.esCreador)
-      .map(j => rivalVacio({ nombre: j.nombre, handicap: j.handicap, tees: j.tees, profileId: j.perfilId }))
+      // Con su género: sin él, un varón heredaba el Rojo de la ronda. El Rojo que trae de la ronda vieja tampoco vale
+      // (repetir no es elegirlo): queda sin tee propio, como el creador (`fetchRondasRecientes`).
+      .map(j => rivalVacio({
+        nombre: j.nombre, handicap: j.handicap, tees: teeHeredadoPara(j.tees, j.genero), profileId: j.perfilId, genero: j.genero ?? null,
+      }))
     setAnotaPorTodos(true)
     acomodarAlFormato(formatoRepetido, traidos, formato)
   }

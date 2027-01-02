@@ -40,9 +40,12 @@ describe('pantallaHabilitada — «todos» espera a que la pantalla esté comple
   // docs/plans/2027-01-01-nueva-ronda-dos-pasos.md) borra este test DESPUÉS de cerrar sus pendientes
   // (.claude/estado/nueva-ronda-etapa3.md): que el paso 2 cree la ronda con cualquier formato, el cambio tardío de
   // variante (desmonta la clásica y se pierde lo escrito), los «atrás» muertos tras recargar y la variante decidida con
-  // un token vencido. Y los de la revisión de la etapa 4: (a) `loginUrl` pierde `?pantalla=dos-pasos`; (b) dar salida a
-  // «Reintentar» los tees en el paso 2 (etapa 5); (c) la tarjeta de la cancha muestra el nombre oficial del club también en
+  // un token vencido. Y los de la revisión de la etapa 4: (a) `loginUrl` pierde `?pantalla=dos-pasos`; (b) la
+  // medianoche: «Hoy» se fija al abrir (`hoy = new Date()` en `BaldosasFechaYSalida`); (c) la tarjeta de la cancha muestra el nombre oficial del club también en
   // clubes con varios recorridos y en «Recientes» (hoy `CourseSelector` entrega solo el recorrido, o «Los Leones» recortado).
+  // De la revisión de la etapa 5, el Rojo solo de damas: (a) la clásica no filtra el Rojo elegido a mano para un varón (la
+  // de dos pasos sí); (b) con género desconocido se ofrece «Rojo · Damas», y un recordado sin género hereda el Rojo de la
+  // ronda: falta la decisión de producto.
   it('la pantalla de dos pasos todavía no está completa', () => {
     expect(DOS_PASOS_COMPLETA).toBe(false)
   })

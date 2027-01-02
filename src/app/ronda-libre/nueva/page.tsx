@@ -4,7 +4,6 @@ import Link from 'next/link'
 import { esMultiRecorrido } from '@/golf/ronda-libre/forma-de-la-ronda'
 import { AbriendoElHoyo } from './components/AbriendoElHoyo'
 import { AvisoDeRepetir } from './components/AvisoDeRepetir'
-import { BotonReintentar } from './components/BotonReintentar'
 import { DiferenciaDeHandicap } from './components/DiferenciaDeHandicap'
 import { colores } from './components/estilos'
 import { PantallaCompartir } from './components/PantallaCompartir'
@@ -181,7 +180,7 @@ export default function NuevaRondaLibrePage() {
           cta={nueva.cta}
           creando={nueva.creando}
           onCrear={nueva.crear}
-          extra={nueva.reintentar ? <BotonReintentar onReintentar={nueva.reintentar} /> : undefined}
+          onReintentar={nueva.reintentar}
         />
       </div>
     </div>
