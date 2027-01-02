@@ -1,5 +1,5 @@
 import { isSharedBallFormat } from '@/golf/formats'
-import { resolverCourseHandicap, resolverCourseHandicapSinRedondear, type CourseData } from '@/golf/core/course-handicap'
+import { resolverCourseHandicapDisplay, resolverCourseHandicapSinRedondear, type CourseData } from '@/golf/core/course-handicap'
 import { asignacionOficialScramble, FOURSOME_PCT_SUMA_OFICIAL, handicapDeEquipo } from '@/golf/formats/team-handicap'
 
 /** Los hoyos con que se mide el HCP de equipo que se MUESTRA (`handicap_equipo`): 18 también en una ronda de 9. */
@@ -31,7 +31,7 @@ export function hcpDelEquipoParaMostrar(
   for (const { indice, datos } of miembros) {
     if (indice == null || !datos) return null
     ch.push(resolverCourseHandicapSinRedondear(indice, datos, hoyos))
-    hcps.push(resolverCourseHandicap(indice, datos, hoyos))
+    hcps.push(resolverCourseHandicapDisplay(indice, datos, datos))
   }
   const hcp = handicapDeEquipo(formato, ch, { modo: 'oficial' })
   if (hcp == null) return null
