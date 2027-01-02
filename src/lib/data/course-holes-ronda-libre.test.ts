@@ -81,6 +81,7 @@ const LECTURA_DIRECTA_PERMITIDA: Record<string, string> = {
   'lib/data/tournaments/scoring.ts': 'puntaje del torneo por jugador (stroke play/stableford)',
   'lib/save-course-snapshot.ts': 'congelar el catálogo de la cancha',
   'lib/data/course-aptitud.ts': 'aptitud de la cancha al elegirla (aún no hay ronda)',
+  'lib/data/carta-de-varones.ts': 'al CREAR la ronda: compara el par de las dos cartas de la cancha (aún no hay match)',
   'lib/data/skins-ronda-nueva.ts': 'Skins al CREAR la ronda (aún no hay match)',
   'lib/data/course-tees.ts': 'recálculo con el rojo de la carta hermana: solo cuenta si esa carta tiene hoyos',
   'lib/data/ficha-de-la-tarjeta.ts': 'tarjeta del historial con la ficha del género del jugador (#1055); el match sigue con la tabla de la ronda',
