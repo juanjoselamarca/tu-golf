@@ -49,13 +49,19 @@ export function useEquiposDelPaso2(nueva: NuevaRonda, lista: readonly JugadorDel
     const suyos = e.miembros.flatMap(id => lista.find(j => j.id === id) ?? [])
     const enJuego = e.miembros.flatMap(id => jugadores.find(j => j.id === id) ?? [])
     const huecos = Math.max(minimo, e.miembros.length) - suyos.length
+    const hcp = form.modo === 'neto' && huecos === 0
+      ? hcpDelEquipoParaMostrar(form.formato, enJuego.map(j => ({ indice: j.indice, datos: datosDelTee(j.tees) })), forma.holes)
+      : null
     return {
       nombre: nombreVisibleDeEquipo(e.nombre, i),
-      jugadores: suyos,
+      // En un solo nueve de una cancha de recorridos, el HCP individual y el del equipo salen de ratings distintos: acá cada fila
+      // dice el número del que sale su parte. Uno puesto a mano se respeta.
+      jugadores: suyos.map((j): JugadorDelPaso2 => {
+        const suyo = j.hcpManual == null ? hcp?.hcps[enJuego.findIndex(x => x.id === j.id)] : undefined
+        return suyo == null ? j : { ...j, hcp: suyo }
+      }),
       huecos,
-      hcp: form.modo === 'neto' && huecos === 0
-        ? hcpDelEquipoParaMostrar(form.formato, enJuego.map(j => ({ indice: j.indice, datos: datosDelTee(j.tees) })), forma.holes)
-        : null,
+      hcp,
     }
   })
   const completos = equipos.every(e => e.huecos === 0)

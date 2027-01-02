@@ -249,6 +249,16 @@ describe('equipos con jugadores', () => {
     expect(textos[2]).toBe(`HCP del equipo${boton(/^HCP del equipo/, document.body).querySelector('b')?.textContent}`)
   })
 
+  it('cada fila dice el mismo HCP del que se saca su parte, aunque el individual salga de otra fuente (acá, índice + 1)', async () => {
+    await alPaso2('Scramble')
+    await agregar(/^Nico/, /^Max/)
+    const enFilas = filas('Equipo 1').slice(0, 3).map(f => /\d[.,]\d(\d+)/.exec(f)?.[1])
+    tocar(/^HCP del equipo/)
+    const enLaHoja = within(screen.getByRole('dialog')).getAllByRole('listitem').slice(0, 3).map(l => /de (\d+)$/.exec(l.textContent ?? '')?.[1])
+    expect(enLaHoja.every(Boolean)).toBe(true)
+    expect(enFilas).toEqual(enLaHoja)
+  })
+
   it('con tres en desorden, cada nombre lleva su parte: la mayor al HCP más bajo', async () => {
     await alPaso2('Scramble')
     await agregar(/^Nico/, /^Max/)
