@@ -12,6 +12,7 @@ import {
   segmentoStyle,
 } from '@/app/organizador/nuevo/pasos/estilos'
 import { swatchDeTee } from '@/golf/courses/tee-colors'
+import { sinHcpPorTee } from '@/golf/ronda-libre/neto-sin-tee'
 import { sinTeesParaElGenero, teesParaElGenero } from '@/golf/courses/tee-solo-damas'
 import {
   formatearHandicap,
@@ -136,8 +137,9 @@ function Contenido(props: Props & { jugador: JugadorDeLaHoja; onHcpPorCorregir: 
   const noHayTees = sinTeesParaElGenero(props.tees, jugador.genero)
   const muestraTees = !noHayTees && (props.tees.length > 0 || faltaElRojo) && (faltaTee || (neto && (props.tees.length > 1 || faltaElRojo)))
 
-  const hcp = aMano ? jugador.hcpManual : props.hcpVisibleDe(jugador.indice, jugador.tee)
-  const datos = !aMano && jugador.indice != null ? props.datosParaMostrar(jugador.tee) : null
+  const sinSuTee = sinHcpPorTee(props.tees, { genero: jugador.genero, tees: jugador.tee })
+  const hcp = aMano ? jugador.hcpManual : sinSuTee ? null : props.hcpVisibleDe(jugador.indice, jugador.tee)
+  const datos = !aMano && !sinSuTee && jugador.indice != null ? props.datosParaMostrar(jugador.tee) : null
 
   const elegirModoDelHcp = (mano: boolean) => {
     setAMano(mano)

@@ -8,6 +8,7 @@ import { HCP_PCT_DEFAULT } from '@/golf/core/playing-handicap'
 import type { FormatoJuego } from '@/golf/core/rules'
 import { isMatchPlayFormat, isSharedBallFormat } from '@/golf/formats'
 import { admiteEquiposDeClub } from '@/golf/ronda-libre/equipos-de-club'
+import { problemaDelNetoSinTee, sinHcpPorTee } from '@/golf/ronda-libre/neto-sin-tee'
 import { completarNueves, esMultiRecorrido, formaDeLaRonda, nuevesQueFaltan, recorridosDeLaRonda } from '@/golf/ronda-libre/forma-de-la-ronda'
 import { CARGANDO_LA_CANCHA, primerBloqueo, primerBloqueoDelPaso1, problemaDeNueves, problemaDelJuegoConLaCancha, ROJO_SIN_LEER, TEES_SIN_CARGAR } from './bloqueo-de-nueva-ronda'
 import { destinoAlCrear } from './destino-al-crear'
@@ -104,7 +105,7 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
   })
 
   const jugadoresBase = jugadoresDeLaRonda({
-    creador: { nombre: creador.nombre, indice: creador.indice },
+    creador: { nombre: creador.nombre, indice: creador.indice, genero: creador.genero },
     teeGlobal: form.tees,
     // «Solo equipos»: el creador es la única tarjeta (los rivales escritos quedan guardados por si vuelve).
     rivales: club.soloEquipos ? [] : form.rivalesEnJuego,
@@ -213,6 +214,9 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
     nueves,
     tees: sinLaCancha,
     formulario: problemaDelFormulario,
+    netoSinTee: form.modo === 'neto' && !club.soloEquipos
+      ? problemaDelNetoSinTee(tees, jugadores.map(j => ({ ...j, conHandicap: j.indicePropio != null || j.hcpManual != null })))
+      : null,
     hcpAMano: hcpAMano.problema,
     timba: problemaTimbaJugadores,
     skins: skins.problemaEnJugadores,
@@ -272,7 +276,8 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
 
   // La diferencia de hándicap del match: solo Match Play neto, con los dos jugadores en la ronda.
   const esMatchNeto = isMatchPlayFormat(form.formato) && form.modo === 'neto' && form.llevaElScoreDelGrupo && jugadores.length === 2
-  const hcpMostrado = (j: { indice: number | null; hcpManual?: number | null; tees: string | null }) => j.hcpManual ?? (j.tees ? handicap.hcpVisibleDe(j.indice, j.tees) : null)
+  const hcpMostrado = (j: { indice: number | null; hcpManual?: number | null; tees: string | null; genero: string | null }) =>
+    j.hcpManual ?? (j.tees && !sinHcpPorTee(tees, j) ? handicap.hcpVisibleDe(j.indice, j.tees) : null)
   const ladoDelMatch = (j: (typeof jugadores)[number]) => ({ nombre: j.nombre, golpes: handicap.golpesDe(j.indice, j.tees), hcp: hcpMostrado(j) })
 
   const teeDeHoy = (t: string) => teeIgualODelMismoColor(tees.map(x => x.nombre), t)

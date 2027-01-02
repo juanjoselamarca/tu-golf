@@ -214,6 +214,23 @@ describe('prepararEdicionDelSkins: el rojo es solo de damas también al editar',
   })
 })
 
+describe('prepararEdicionDelSkins: neto en una carta que solo publica el Rojo de damas', () => {
+  it('sumar a un varón con cuenta: 400 que lo nombra; en gross se puede', async () => {
+    const { ronda, ids } = await rondaCreada()
+    const pedido: JugadorEditado[] = [
+      { ...pedidoBase(ids)[0], tees: 'rojo' }, { nombre: 'Nico', user_id: null, perfil_sugerido_id: PERFIL, handicap: 10, tees: 'blanco' },
+    ]
+    const con = (r: RondaDelSkinsAEditar) => prepararEdicionDelSkins(
+      clienteFalso({ ...cancha(), course_tees: [ok([{ nombre: 'rojo' }]), tee(140, 73)] }),
+      { ronda: r, creadorId: CREADOR, pedido, jugadoresActuales: [{ id: ids[0], user_id: CREADOR }] },
+    )
+    const r = await con(ronda)
+    expect(r).toMatchObject({ ok: false, status: 400, error: expect.stringContaining('no tiene tee de varones para Nico.') })
+    const gross = await con({ ...ronda, modo_juego: 'gross' })
+    expect(gross.ok ? '' : gross.error).not.toContain('tee de varones')
+  })
+})
+
 /** Cliente que anota qué columnas pide cada tabla y responde por tabla. */
 function clienteQueAnota(respuestas: Record<string, { data: unknown; error: unknown }>) {
   const pedidas: Array<{ tabla: string; columnas: string }> = []

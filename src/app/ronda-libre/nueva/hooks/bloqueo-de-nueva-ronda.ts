@@ -44,6 +44,8 @@ export interface BloqueosDeLaRonda {
   tees: ProblemaDeLaRonda | null
   /** Nombres y tees que faltan (`useFormularioDeRonda`). */
   formulario: ProblemaDeLaRonda | null
+  /** En neto, un jugador sin tee suyo en la cancha (`problemaDelNetoSinTee`): se sabe antes que su HCP a mano. */
+  netoSinTee: ProblemaDeLaRonda | null
   /** «HCP a mano» que no se puede derivar (`conHcpAMano`). */
   hcpAMano: ProblemaDeLaRonda | null
   timba: ProblemaDeLaRonda | null
@@ -54,7 +56,7 @@ export interface BloqueosDeLaRonda {
 
 /** El aviso que gana cuando faltan varias cosas: la pantalla muestra uno solo, y el orden es este. */
 export function primerBloqueo(b: BloqueosDeLaRonda): ProblemaDeLaRonda | null {
-  return b.repetir ?? b.nueves ?? b.tees ?? b.formulario ?? b.hcpAMano ?? b.timba ?? b.skins ?? b.validador
+  return b.repetir ?? b.nueves ?? b.tees ?? b.formulario ?? b.netoSinTee ?? b.hcpAMano ?? b.timba ?? b.skins ?? b.validador
 }
 
 /**

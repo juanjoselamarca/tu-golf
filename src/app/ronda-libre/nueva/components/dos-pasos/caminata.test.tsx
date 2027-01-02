@@ -15,7 +15,7 @@ const CON_MOTOR = Number(process.env.CAMINATA_CON_MOTOR ?? Math.ceil(SECUENCIAS 
 const PASOS = Number(process.env.CAMINATA_PASOS ?? 15)
 
 const red = vi.hoisted(() => ({
-  creador: {} as CreadorDeRonda, variante: 'dos-pasos' as 'dos-pasos' | 'clasica', conMotor: false, cliente: (): unknown => ({}), fetch: vi.fn(),
+  creador: {} as CreadorDeRonda, variante: 'dos-pasos' as 'dos-pasos' | 'clasica', conMotor: false, enSoloRojo: false, cliente: (): unknown => ({}), fetch: vi.fn(),
   canchas: [] as { id: string | null; nombre: string }[], setups: {} as Record<string, SetupDeCancha>,
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
@@ -84,6 +84,7 @@ import { cargarCourseData, resolverCourseHandicapDisplay, cargarCourseDataParaMo
 import { isSharedBallFormat, isTeamFormat, KNOWN_FORMAT_KEYS } from '@/golf/formats'
 import { formatearHandicap } from '@/golf/handicap-index-range'
 import { teeNoExisteParaElGenero } from '@/golf/courses/tee-solo-damas'
+import { sinHcpPorTee } from '@/golf/ronda-libre/neto-sin-tee'
 import { validarNuevaRonda } from '@/golf/ronda-libre/validar-nueva-ronda'
 import { canchaDeLosEquipos, handicapsDeEquipoDeRondaNueva } from '@/lib/data/ronda-libre-equipos'
 import { clienteDeLaSemilla, semilla } from '../../__fixtures__/cliente-de-la-semilla'
@@ -112,6 +113,8 @@ const setup = (tees: string[], loops: string[] = []): SetupDeCancha => ({
   tees: tees.map(tee), loops: loops.map(recorrido => ({ recorrido, holes: 9, par: 36 })),
 })
 const LEONES = 'C.G. Los Leones'
+/** La carta que solo publica el Rojo de damas: un varón no tiene tee ni, en neto, hándicap. */
+const SOLO_ROJO = 'C.C. Solo Rojo (DAMAS)'
 const ROCAS = 'C.G. Rocas de Santo Domingo'
 /** Canchas de la base de pruebas: 18 con todos los tees, 27 por recorridos y una carta que solo publica el Rojo de damas. */
 const DE_LA_BASE = [
@@ -120,7 +123,7 @@ const DE_LA_BASE = [
 ]
 const NOMBRES = ['Nico', 'Pía', 'Max', 'Tomás', 'Maximiliano Undurraga']
 function creadorAlAzar(azar: Azar): CreadorDeRonda {
-  const cancha = red.conMotor ? azar.uno(DE_LA_BASE) : red.canchas[0]
+  const cancha = red.conMotor ? azar.uno(DE_LA_BASE) : red.enSoloRojo ? red.canchas.at(-1)! : red.canchas[0]
   const holes = azar.uno([9, 18])
   const recorridos = cancha.nombre === ROCAS ? (holes === 9 ? [azar.uno(['Azul', 'Blanca', 'Roja'])] : ['Blanca', 'Azul']) : []
   const ronda = {
@@ -132,10 +135,14 @@ function creadorAlAzar(azar: Azar): CreadorDeRonda {
       perfilId: i % 2 ? `p${i}` : null, genero: azar.uno([null, 'M', 'F']),
     })),
   } as RondaReciente
-  const nuevo = !red.conMotor && azar.si(0.3)
+  if (red.enSoloRojo) Object.assign(ronda, {
+    formato_juego: 'stroke_play', modo_juego: 'neto', jugadores: [{ nombre: 'Nico', handicap: 8, tees: null, esCreador: false, perfilId: 'p1', genero: 'M' }],
+  })
+  const nuevo = !red.conMotor && !red.enSoloRojo && azar.si(0.3)
   return {
     userId: 'u1', nombre: 'Ana', indice: azar.uno(red.conMotor ? [-1.5, 12.4] : [null, 12.4]), genero: azar.uno(['F', 'M', null]), setIndice: vi.fn(), rondasLeidas: true,
     rondasRecientes: nuevo ? [] : [ronda], ultimaCancha: nuevo ? null : { id: cancha.id, nombre: cancha.nombre }, yaCreoUnaRonda: !nuevo, cargado: true,
+    ...(red.enSoloRojo && { genero: 'F', indice: 12.4 }),
   } as CreadorDeRonda
 }
 
@@ -198,6 +205,13 @@ function revisarCuerpo(c: Cuerpo) {
   for (const [i, j] of c.jugadores.entries()) {
     const genero = i === 0 ? red.creador.genero : conocidos.find(k => k.perfilId && k.perfilId === j.perfil_sugerido_id)?.genero
     expect(teeNoExisteParaElGenero(j.tees, genero ?? null), `${j.nombre}, varón en Rojo`).toBe(false)
+    const solo = c.course_name === SOLO_ROJO || c.course_id === DE_LA_BASE[2].id
+    if (solo) {
+      const sinSuHcp = sinHcpPorTee([{ nombre: 'rojo' }], { genero: genero ?? null, tees: j.tees })
+      if (genero === 'M') CUENTA.varonesEnSoloRojo++
+      if (genero === 'F') { CUENTA.damasEnSoloRojo++; expect(j.tees, `${j.nombre}, dama`).toBe('rojo') }
+      expect(sinSuHcp && c.modo_juego === 'neto' && !equiposDeClub && j.handicap != null, `${j.nombre}, varón en neto sin tee suyo`).toBe(false)
+    }
   }
   if (isTeamFormat(c.formato_juego) && !equiposDeClub) {
     const enEquipos = c.equipos!.flatMap(e => e.jugadorIndices).sort((a, b) => a - b)
@@ -246,7 +260,7 @@ async function revisarHcps(c: Cuerpo) {
   CUENTA.equipos += delServidor.length
 }
 
-const CUENTA = { hcps: 0, equipos: 0, toques: 0, creadas: 0, comparadas: 0, formatos: new Set<string>() }
+const CUENTA = { hcps: 0, equipos: 0, toques: 0, creadas: 0, comparadas: 0, varonesEnSoloRojo: 0, damasEnSoloRojo: 0, formatos: new Set<string>() }
 
 async function caminar(azar: Azar, traza: string[]) {
   red.creador = creadorAlAzar(azar)
@@ -271,13 +285,22 @@ async function caminar(azar: Azar, traza: string[]) {
     CUENTA.formatos.add(mandado.formato_juego)
     return mandado
   }
-  if (red.conMotor) {
+  if (red.conMotor || red.enSoloRojo) {
     // Con el motor se parte de la ronda repetida, ya con todos: a azar casi ninguna llega en neto, con índices y completa.
     if (vista() === 'paso2') { window.history.back(); await quieta() }
     await ir(boton(/^Cambiar la cancha/), 'la cancha')
     await ir(boton(/20 dic/), 'repetir la ronda')
     await ir(boton(/^Elegir (jugadores|equipos)/), 'Elegir jugadores')
     if (!cta()!.disabled) await crearYRevisar()
+  }
+  if (red.enSoloRojo) {
+    // Una dama y un varón en la carta que solo publica el Rojo: en neto se dice qué falta, y gross lo destraba.
+    expect(cta()!.textContent).toBe('Sin tee de varones')
+    window.history.back()
+    await quieta()
+    await ir(boton(/^Gross/), 'Gross')
+    await ir(boton(/^Elegir jugadores/), 'Elegir jugadores')
+    expect((await crearYRevisar()).jugadores.map(j => j.tees)).toEqual(['rojo', 'blanco'])
   }
 
   for (let paso = 0; paso < PASOS; paso++) {
@@ -358,9 +381,9 @@ async function caminar(azar: Azar, traza: string[]) {
 }
 
 beforeEach(() => {
-  red.canchas = [{ id: 'c1', nombre: LEONES }, { id: 'c2', nombre: ROCAS }, { id: 'c3', nombre: 'C.C. Las Palmas' }, { id: null, nombre: 'Mi cancha' }]
+  red.canchas = [{ id: 'c1', nombre: LEONES }, { id: 'c2', nombre: ROCAS }, { id: 'c3', nombre: 'C.C. Las Palmas' }, { id: null, nombre: 'Mi cancha' }, { id: 'c4', nombre: SOLO_ROJO }]
   red.setups = {
-    c1: setup(['Azul', 'Blanco', 'Rojo']), c3: setup(['Blanco']),
+    c1: setup(['Azul', 'Blanco', 'Rojo']), c3: setup(['Blanco']), c4: setup(['Rojo']),
     c2: setup(['blanco_roja_azul', 'azul_roja_azul', 'blanco_azul_blanca', 'blanco_roja_blanca'], ['Azul', 'Blanca', 'Roja']),
   }
   red.fetch.mockReset().mockImplementation(async () => ({ ok: false, status: 500, json: async () => ({ ok: false, error: 'no' }) }))
@@ -379,8 +402,9 @@ describe('caminata al azar', () => {
     red.conMotor = cual !== ''
     red.cliente = clienteDeLaSemilla
     if (red.conMotor) red.canchas = DE_LA_BASE
-    Object.assign(CUENTA, { hcps: 0, equipos: 0, toques: 0, creadas: 0, comparadas: 0, formatos: new Set<string>() })
+    Object.assign(CUENTA, { hcps: 0, equipos: 0, toques: 0, creadas: 0, comparadas: 0, varonesEnSoloRojo: 0, damasEnSoloRojo: 0, formatos: new Set<string>() })
     for (let n = 0; n < secuencias; n++) {
+      red.enSoloRojo = !red.conMotor && n % 8 === 1
       const traza: string[] = []
       try {
         await caminar(azarDesde(SEMILLA + n), traza)
@@ -390,9 +414,14 @@ describe('caminata al azar', () => {
       cleanup()
       window.history.replaceState(null, '', '/ronda-libre/nueva')
     }
+    if (process.env.CAMINATA_VER) process.stdout.write(`CUENTA ${JSON.stringify({ ...CUENTA, formatos: [...CUENTA.formatos] })}\n`)
     // Que de verdad haya caminado: si la pantalla cambia y los toques ya no llegan a crear, esto lo dice.
     expect(CUENTA.creadas).toBeGreaterThan(secuencias)
     expect(CUENTA.comparadas).toBeGreaterThan(secuencias / 4)
+    if (!red.conMotor && secuencias > 1) {
+      expect(CUENTA.varonesEnSoloRojo).toBeGreaterThan(0)
+      expect(CUENTA.damasEnSoloRojo).toBeGreaterThan(0)
+    }
     if (red.conMotor) {
       expect(CUENTA.hcps).toBeGreaterThan(secuencias * 3)
       expect(CUENTA.equipos).toBeGreaterThan(secuencias / 2)

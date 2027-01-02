@@ -17,7 +17,7 @@ const red = vi.hoisted(() => ({
   loops: [] as CourseLoop[],
   recorridosElegidos: [] as string[],
   indiceParaHcp: { estado: 'listo', indice: 10 } as IndiceParaHcp,
-  sinTees: [] as never[],
+  tees: [] as { nombre: string }[],
   errorDeTees: false,
   cargandoLaCancha: false,
   conHoyos: true,
@@ -50,7 +50,7 @@ vi.mock('./useEmbudoDeNuevaRonda', () => ({
 }))
 vi.mock('./useSetupDeCancha', () => ({
   useSetupDeCancha: ({ courseId }: { courseId: string | null }) => ({
-    details: { par_total: 72, has_holes: red.conHoyos }, tees: red.sinTees, loops: red.loops, recorridosElegidos: red.recorridosElegidos,
+    details: { par_total: 72, has_holes: red.conHoyos }, tees: red.tees, loops: red.loops, recorridosElegidos: red.recorridosElegidos,
     setRecorridosElegidos: m.setRecorridosElegidos, cargando: courseId !== null && red.cargandoLaCancha, error: red.errorDeTees, reintentar: m.reintentarTees,
     rojoSinLeer: red.rojoSinLeer, releyendo: red.releyendo,
   }),
@@ -92,6 +92,7 @@ beforeEach(() => {
     ultimaCancha: null, yaCreoUnaRonda: null, cargado: true,
   }
   red.permiso = 'si'
+  red.tees = []
   red.loops = []
   red.recorridosElegidos = []
   red.errorDeTees = false
@@ -105,6 +106,47 @@ beforeEach(() => {
   m.contextoSkins.mockReturnValue(new Promise(() => {}))
 })
 afterEach(() => vi.unstubAllGlobals())
+
+describe('useNuevaRonda — un varón en una cancha que solo publica el Rojo de damas', () => {
+  const conNico = (over: Partial<RondaReciente> = {}) => ronda({ tees: 'rojo', jugadores: [
+    { nombre: 'Nico', handicap: 10, tees: null, esCreador: false, perfilId: 'p1', genero: 'M' },
+  ], ...over })
+  const hcps = (p: Montado) => p.v().jugadores.map(j => p.v().hcpMostrado(j))
+  const SIN_TEE = { titulo: 'Sin tee de varones', detalle: 'Esta cancha no tiene tee de varones para Nico. Elige la cancha de varones o juega gross.' }
+  beforeEach(() => { red.tees = [{ nombre: 'rojo' }]; red.creador = { ...red.creador, genero: 'F' } })
+
+  it('en neto frena antes de crear y no le muestra un HCP que no es suyo; la dama sigue con el suyo', () => {
+    const p = montar()
+    toques(p, n => n.repetir.repetir(conNico()))
+    expect(p.v().jugadores.map(j => j.tees)).toEqual(['rojo', 'blanco'])
+    expect(p.v().cta.problema).toEqual(SIN_TEE)
+    expect(hcps(p)).toEqual([13.4, null])
+  })
+  it('gross lo destraba, y cambiar a una cancha con su tee también', () => {
+    const p = montar()
+    toques(p, n => n.repetir.repetir(conNico()), n => n.club.elegirModo('gross'))
+    expect(p.v().cta).toMatchObject({ habilitado: true, problema: null })
+    toques(p, n => n.club.elegirModo('neto'))
+    expect(p.v().cta.problema).toEqual(SIN_TEE)
+    red.tees = [{ nombre: 'blanco' }, { nombre: 'rojo' }]
+    p.rerender()
+    expect(p.v().cta.problema).toBeNull()
+    expect(hcps(p)).toEqual([13.4, 11])
+  })
+  it('con HCP a mano también frena, y le gana a «no cargó la cancha»: el HCP escrito tampoco tiene tee', () => {
+    red.indiceParaHcp = { estado: 'sin-dato' }
+    const p = montar()
+    toques(p, n => n.repetir.repetir(conNico()), n => n.form.ponerHcpManual(n.jugadores[1].id, 14))
+    expect(p.v().cta.problema).toEqual(SIN_TEE)
+  })
+  it('el creador varón: se le habla de tú; sin índice juega gross y su aviso es otro', () => {
+    red.creador = { ...red.creador, genero: 'M' }
+    const p = montar()
+    toques(p, n => n.repetir.repetir(ronda({ tees: 'blanco' })))
+    expect(p.v().cta.problema?.detalle).toContain('para ti.')
+    expect(hcps(p)).toEqual([null])
+  })
+})
 
 describe('useNuevaRonda — qué aviso gana', () => {
   it('con todo mal, los avisos salen de a uno y en este orden', () => {

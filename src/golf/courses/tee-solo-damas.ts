@@ -72,6 +72,7 @@ export function teesParaEditar<T extends { nombre: string }>(tees: readonly T[],
 /**
  * ¿La cancha publica tees pero ninguno para este género? (Un varón en una carta que solo tiene el Rojo de damas: 56 cartas
  * DAMAS de FedeGolf.) Para él es una cancha sin tees: no hay cuál elegir, así que tampoco se le exige.
+ * En neto tampoco hay hándicap de cancha para él (`src/golf/ronda-libre/neto-sin-tee.ts`).
  */
 export function sinTeesParaElGenero(tees: readonly { nombre: string }[], genero: string | null | undefined): boolean {
   return tees.length > 0 && teesParaElGenero(tees, genero).length === 0

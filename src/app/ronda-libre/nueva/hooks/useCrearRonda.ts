@@ -35,6 +35,8 @@ export interface JugadorDeLaRonda {
   id: string
   nombre: string
   indice: number | null
+  /** `profiles.genero`; null = no se sabe. No viaja: el servidor lo lee de la cuenta. */
+  genero: string | null
   /** null = un rival que no puede heredar el tee de la ronda y todavía no eligió el suyo (`teeDelRival`). */
   tees: string | null
   esCreador: boolean
@@ -53,7 +55,7 @@ export interface JugadorDeLaRonda {
 }
 
 export function jugadoresDeLaRonda(args: {
-  creador: { nombre: string; indice: number | null }
+  creador: { nombre: string; indice: number | null; genero?: string | null }
   teeGlobal: string
   rivales: RivalDelCreador[]
 }): JugadorDeLaRonda[] {
@@ -63,6 +65,7 @@ export function jugadoresDeLaRonda(args: {
       id: ID_DEL_CREADOR,
       nombre: creador.nombre,
       indice: creador.indice,
+      genero: creador.genero ?? null,
       tees: teeGlobal,
       esCreador: true,
       esInvitado: false,
@@ -75,6 +78,7 @@ export function jugadoresDeLaRonda(args: {
         id: r.id,
         nombre: r.nombre.trim(),
         indice: r.handicap,
+        genero: r.genero ?? null,
         tees: teeDelRival(r, teeGlobal),
         esCreador: false,
         esInvitado: r.tipo === 'invitado',

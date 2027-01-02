@@ -6,10 +6,14 @@
 // («un concepto, una fuente», 26-nov-2026). Sin cambio de conducta.
 
 import { z } from 'zod'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { HANDICAP_INDEX_MAX, HANDICAP_INDEX_MIN, MENSAJE_INDICE_FUERA_DE_RANGO, tieneUnDecimalComoMaximo } from '@/golf/handicap-index-range'
 import { captureError } from '@/lib/error-tracking'
-import { teeHeredadoPara } from '@/golf/courses/tee-solo-damas'
+import { sinTeesParaElGenero, teeHeredadoPara } from '@/golf/courses/tee-solo-damas'
+import { teesDeLosRecorridos } from '@/golf/courses/tees-de-recorridos'
+import { problemaDelNetoSinTee } from '@/golf/ronda-libre/neto-sin-tee'
 import { teeAlCrear } from '@/golf/ronda-libre/tee-del-jugador'
+import type { ProblemaDeLaRonda } from '@/golf/ronda-libre/validar-nueva-ronda'
 import { generosDePerfiles, perfilesQueExisten } from './perfiles-existentes'
 
 /** Un jugador tal como lo manda el asistente de la ronda (crear y editar el Skins). */
@@ -133,6 +137,20 @@ export async function verificarPerfilesSugeridos(
   return { ok: true, validos }
 }
 
+interface QuienesSon {
+  creadorId: string; perfilesValidos: ReadonlySet<string> | null; teesDeLaRonda: string; context: string
+  cuentasGuardadas?: ReadonlyMap<number, string>
+}
+
+/** La cuenta verificada de quien juega en esa posición, o null (invitado, o una cuenta que no se pudo verificar). */
+function cuentaDe(ctx: QuienesSon, j: JugadorDeRonda, i: number): string | null {
+  if (i === 0) return ctx.creadorId
+  const guardada = ctx.cuentasGuardadas?.get(i)
+  if (guardada) return guardada
+  const id = perfilSugerido(j, i)
+  return id && ctx.perfilesValidos?.has(id) ? id : null
+}
+
 /**
  * El tee de la ronda lo HEREDA quien no eligió uno propio (`filasDeJugadores`). El rojo es solo de damas
  * (`tee-solo-damas.ts`): un varón conocido —el creador o un rival con cuenta verificada— sin tee propio no lo hereda,
@@ -144,23 +162,10 @@ export async function verificarPerfilesSugeridos(
  * `cuentasGuardadas` (editar un Skins): la cuenta de cada jugador que YA estaba en la ronda, por posición en el pedido,
  * leída de la base (`user_id` o `perfil_sugerido_id` de su fila). El pedido no la trae para los que ya estaban.
  */
-export async function verificarTeesDeLaRonda(
-  jugadores: readonly JugadorDeRonda[],
-  ctx: {
-    creadorId: string; perfilesValidos: ReadonlySet<string> | null; teesDeLaRonda: string; context: string
-    cuentasGuardadas?: ReadonlyMap<number, string>
-  },
-): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function verificarTeesDeLaRonda(jugadores: readonly JugadorDeRonda[], ctx: QuienesSon): Promise<{ ok: true } | { ok: false; error: string }> {
   if (teeHeredadoPara(ctx.teesDeLaRonda, 'M') != null) return { ok: true }
-  const cuentaDe = (j: JugadorDeRonda, i: number): string | null => {
-    if (i === 0) return ctx.creadorId
-    const guardada = ctx.cuentasGuardadas?.get(i)
-    if (guardada) return guardada
-    const id = perfilSugerido(j, i)
-    return id && ctx.perfilesValidos?.has(id) ? id : null
-  }
   const sinTeePropio = jugadores
-    .map((j, i) => ({ j, cuenta: j.tees ? null : cuentaDe(j, i) }))
+    .map((j, i) => ({ j, cuenta: j.tees ? null : cuentaDe(ctx, j, i) }))
     .filter((x): x is { j: JugadorDeRonda; cuenta: string } => x.cuenta != null)
   if (sinTeePropio.length === 0) return { ok: true }
   let generos: Map<string, string | null>
@@ -174,4 +179,31 @@ export async function verificarTeesDeLaRonda(
   if (sinTee.length === 0) return { ok: true }
   const nombres = sinTee.map(x => x.j.nombre.trim()).join(', ')
   return { ok: false, error: `Elige el tee de ${nombres}: el rojo es solo de damas.` }
+}
+
+/**
+ * En NETO, el mismo freno que la pantalla (`problemaDelNetoSinTee`): un varón conocido en una carta que solo publica el Rojo
+ * de damas no tiene hándicap de cancha. Los géneros se leen solo si la carta es de esas. Falla abierto, como el gate de
+ * aptitud: una lectura caída no impide empezar a jugar, y se avisa.
+ */
+export async function verificarNetoConTee(
+  supabase: SupabaseClient,
+  jugadores: readonly JugadorDeRonda[],
+  ctx: QuienesSon & { courseId: string | null; recorridos: string[] | null },
+): Promise<ProblemaDeLaRonda | null> {
+  if (!ctx.courseId) return null
+  try {
+    const { data, error } = await supabase.from('course_tees').select('nombre').eq('course_id', ctx.courseId)
+    if (error) throw error
+    const tees = teesDeLosRecorridos((data ?? []) as { nombre: string }[], ctx.recorridos ?? [])
+    if (!sinTeesParaElGenero(tees, 'M')) return null
+    const cuentas = jugadores.map((j, i) => cuentaDe(ctx, j, i))
+    const generos = await generosDePerfiles(cuentas.filter((c): c is string => c != null))
+    return problemaDelNetoSinTee(tees, jugadores.map((j, i) => ({
+      nombre: j.nombre, tees: j.tees || ctx.teesDeLaRonda, conHandicap: j.handicap != null, genero: generos.get(cuentas[i] ?? '') ?? null,
+    })))
+  } catch (err) {
+    void captureError(err, { context: ctx.context, userId: ctx.creadorId, level: 'warning' })
+    return null
+  }
 }

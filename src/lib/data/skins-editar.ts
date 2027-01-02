@@ -20,7 +20,7 @@ import { esFormatoSkins } from '@/golf/formats/skins/clave'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
 import type { ReglasSkinsGuardadas } from '@/golf/ronda-libre/skins-de-ronda-nueva'
 import { validarNuevaRonda } from '@/golf/ronda-libre/validar-nueva-ronda'
-import { filasDeJugadores, perfilSugerido, verificarPerfilesSugeridos, verificarTeesDeLaRonda, type FilaDeJugadorDeRonda, type JugadorDeRonda } from './ronda-libre-jugadores-filas'
+import { filasDeJugadores, perfilSugerido, verificarNetoConTee, verificarPerfilesSugeridos, verificarTeesDeLaRonda, type FilaDeJugadorDeRonda, type JugadorDeRonda } from './ronda-libre-jugadores-filas'
 import { skinsParaCrearRonda } from './skins-ronda-nueva'
 
 /** La ronda guardada, con lo que hace falta para validar y congelar igual que al crear. */
@@ -154,6 +154,11 @@ export async function prepararEdicionDelSkins(
     cuentasGuardadas,
   })
   if (!teesDeLaRonda.ok) return { ok: false, status: 400, error: teesDeLaRonda.error }
+  const netoSinTee = ronda.modo_juego !== 'neto' ? null : await verificarNetoConTee(supabase, pedido, {
+    creadorId, perfilesValidos: perfiles.validos, teesDeLaRonda: ronda.tees, courseId: ronda.course_id, recorridos: ronda.recorridos,
+    context: 'ronda-libre.skins-editar.neto-sin-tee', cuentasGuardadas,
+  })
+  if (netoSinTee) return { ok: false, status: 400, error: netoSinTee.detalle }
 
   const idsDelPedido = pedido.map(j => j.id ?? crypto.randomUUID())
   let siguiente = 0
