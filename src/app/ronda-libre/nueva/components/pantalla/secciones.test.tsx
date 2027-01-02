@@ -178,20 +178,38 @@ describe('SeccionEquipos', () => {
 })
 
 describe('ArreglarEquipos', () => {
-  it.each([[false, '', ''], [true, 'wrap', 'normal']])('con parteLasFilas=%s: la clásica sigue en una línea; la nueva baja el botón si no cabe', (parte, fila, boton) => {
-    render(
-      <ArreglarEquipos
-        {...(parte && { parteLasFilas: true })}
-        formato="best_ball"
-        equipos={[{ nombre: '', miembros: [ID_DEL_CREADOR, 'r1'] }, { nombre: '', miembros: ['r2', 'r3'] }]}
-        rivales={[rival('r1', 'Pedro'), rival('r2', 'Carla'), rival('r3', 'Max')]}
-        nombreDelCreador="Ana"
-        onAgregarEquipo={vi.fn()} onQuitarEquipo={vi.fn()} onRenombrarEquipo={vi.fn()} onMoverAlEquipo={vi.fn()}
-      />,
-    )
-    const cambiar = screen.getAllByRole('button', { name: /^Cambiar con/ })[0]
-    expect(cambiar.parentElement?.style.flexWrap).toBe(fila)
-    expect(cambiar.style.whiteSpace === 'normal' ? 'normal' : '').toBe(boton)
+  const LARGO = 'Maximiliano Undurraga Errázuriz'
+  const hoja = (enColumnas: boolean) => render(
+    <ArreglarEquipos
+      {...(enColumnas && { enColumnas: true })}
+      formato="best_ball"
+      equipos={[{ nombre: '', miembros: [ID_DEL_CREADOR, 'r1'] }, { nombre: '', miembros: ['r2', 'r3'] }]}
+      rivales={[rival('r1', 'Pedro'), rival('r2', 'Carla'), rival('r3', LARGO)]}
+      nombreDelCreador="Ana"
+      onAgregarEquipo={vi.fn()} onQuitarEquipo={vi.fn()} onRenombrarEquipo={vi.fn()} onMoverAlEquipo={vi.fn()}
+    />,
+  )
+
+  it('la clásica no cambia: la frase a la vista, «Quitar» junto al nombre del equipo', () => {
+    hoja(false)
+    const cambiar = screen.getByRole('button', { name: `Cambiar con ${LARGO}` })
+    expect(cambiar.textContent).toBe(`Cambiar con ${LARGO}`)
+    expect(cambiar.parentElement?.children).toHaveLength(2)
+    expect(screen.getByText('Ana').parentElement?.children).toHaveLength(1)
+    expect(screen.getByText(LARGO).style.textOverflow).toBe('')
+    expect(screen.getAllByRole('button', { name: 'Quitar' })).toHaveLength(1)
+  })
+
+  it('en columnas: todas las filas iguales, mover es un ícono con la frase para el lector, y «Quitar» no angosta un equipo', () => {
+    hoja(true)
+    const cambiar = screen.getByRole('button', { name: `Pedro: Cambiar con ${LARGO}` })
+    expect(cambiar.textContent).toBe('')
+    expect(cambiar.querySelector('svg')).toBeTruthy()
+    for (const nombre of ['Ana', 'Pedro', 'Carla', LARGO]) {
+      const [texto, columna, ...resto] = [...(screen.getByText(nombre).parentElement?.children ?? [])] as HTMLElement[]
+      expect([texto.style.textOverflow, columna.style.width, columna.style.height, resto.length]).toEqual(['ellipsis', '44px', '44px', 0])
+    }
+    expect(screen.queryByRole('button', { name: /^Quitar/ })).toBeNull()
   })
 })
 

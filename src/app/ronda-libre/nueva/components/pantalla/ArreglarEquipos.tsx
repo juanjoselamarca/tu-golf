@@ -3,6 +3,7 @@
 import type { CSSProperties } from 'react'
 import { campoGrandeStyle } from '@/app/organizador/nuevo/pasos/estilos'
 import type { FormatoJuego } from '@/golf/core/rules'
+import { ArrowUpDown } from '@/components/icons'
 import { NOMBRE_EQUIPO_MAX, nombreVisibleDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
 import { puedeSumarEquipo } from '@/golf/ronda-libre/plantilla-de-jugadores'
 import { nombreOJugadorN } from '@/lib/nombre-de-jugador'
@@ -29,13 +30,17 @@ export function nombreDelIntegrante({ rivales, nombreDelCreador }: Pick<PropsDeE
   return nombreOJugadorN(rivales[idx]?.nombre ?? null, Math.max(idx, 0) + 2)
 }
 
-const filaQueParteStyle: CSSProperties = { flexWrap: 'wrap', gap: '0 8px' }
-const botonQueParteStyle: CSSProperties = { flex: '0 1 auto', marginLeft: 'auto', whiteSpace: 'normal', overflowWrap: 'anywhere', textAlign: 'right' }
+const enUnaLineaStyle: CSSProperties = { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
+/** La columna de la derecha: el botón de mover o, en la fila que no lo tiene, el mismo espacio. */
+const columnaStyle: CSSProperties = { flex: 'none', width: 44, height: 44 }
 
 /** Corregir los equipos que se armaron solos: mover a alguien, renombrar, sumar o quitar un equipo rival. Es el contenido de la hoja «Equipos» de las dos pantallas. */
-export function ArreglarEquipos({ parteLasFilas = false, ...props }: PropsDeEquipos & {
-  /** Con nombres largos, el botón baja a su propia línea en vez de salirse de una pantalla angosta. La clásica no lo pide. */
-  parteLasFilas?: boolean
+export function ArreglarEquipos({ enColumnas = false, ...props }: PropsDeEquipos & {
+  /**
+   * Dos columnas parejas: el nombre en una línea y mover como ícono, con la frase para el lector de pantalla. «Quitar» no va
+   * junto al nombre del equipo: lo pone quien muestra la hoja, con las demás acciones. La clásica no lo pide.
+   */
+  enColumnas?: boolean
 }) {
   const totalJugadores = 1 + props.rivales.length
   const esRival = (id: string) => props.rivales.some(r => r.id === id)
@@ -53,7 +58,7 @@ export function ArreglarEquipos({ parteLasFilas = false, ...props }: PropsDeEqui
               onChange={e => props.onRenombrarEquipo(equipoIdx, e.target.value)}
               style={{ ...campoGrandeStyle, flex: 1, fontWeight: 600 }}
             />
-            {equipoIdx > 0 && (
+            {equipoIdx > 0 && !enColumnas && (
               <button type="button" onClick={() => props.onQuitarEquipo(equipoIdx)} style={{ ...botonDeTextoStyle, color: 'var(--error-fg)', fontSize: FONT_SIZE.body }}>
                 Quitar
               </button>
@@ -67,13 +72,21 @@ export function ArreglarEquipos({ parteLasFilas = false, ...props }: PropsDeEqui
                 : `Mover a ${nombreVisibleDeEquipo(props.equipos[movimiento.equipoIdx].nombre, movimiento.equipoIdx)}`
               : null
             return (
-              <div key={id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 44, ...(parteLasFilas && filaQueParteStyle) }}>
-                <span style={{ fontSize: FONT_SIZE.body, color: 'var(--text)', ...(parteLasFilas && { overflowWrap: 'anywhere' }) }}>{nombreDe(id)}</span>
+              <div key={id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 44 }}>
+                <span style={{ fontSize: FONT_SIZE.body, color: 'var(--text)', ...(enColumnas && enUnaLineaStyle) }}>{nombreDe(id)}</span>
                 {texto && (
-                  <button type="button" onClick={() => props.onMoverAlEquipo(id)} style={{ ...botonDeTextoStyle, fontSize: FONT_SIZE.body, ...(parteLasFilas && botonQueParteStyle) }}>
-                    {texto}
+                  <button
+                    type="button"
+                    aria-label={enColumnas ? `${nombreDe(id)}: ${texto}` : undefined}
+                    onClick={() => props.onMoverAlEquipo(id)}
+                    style={enColumnas
+                      ? { ...botonDeTextoStyle, ...columnaStyle, padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }
+                      : { ...botonDeTextoStyle, fontSize: FONT_SIZE.body }}
+                  >
+                    {enColumnas ? <ArrowUpDown size={20} strokeWidth={1.75} aria-hidden="true" /> : texto}
                   </button>
                 )}
+                {!texto && enColumnas && <span aria-hidden="true" style={columnaStyle} />}
               </div>
             )
           })}
