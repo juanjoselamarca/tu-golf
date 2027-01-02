@@ -32,7 +32,7 @@ export function HojaDelHcpDelEquipo({ formato, equipo, nav }: { formato: Formato
             {equipo.jugadores.map((j, i) => (
               <li key={j.id} style={{ ...filaStyle, listStyle: 'none' }}>
                 <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{j.nombre || 'Tú'}</span>
-                <span style={{ flex: 'none', color: 'var(--text-2)' }}>{hcp.porcentajes[i]} % de {j.hcp != null ? formatearHandicap(j.hcp) : '—'}</span>
+                <span style={{ flex: 'none', color: 'var(--text-2)' }}>{hcp.porcentajes[i]} % de {formatearHandicap(hcp.hcps[i])}</span>
               </li>
             ))}
             <li style={{ ...filaStyle, listStyle: 'none', fontWeight: 600 }}>

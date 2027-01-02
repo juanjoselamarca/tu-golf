@@ -54,7 +54,7 @@ export function useEquiposDelPaso2(nueva: NuevaRonda, lista: readonly JugadorDel
       jugadores: suyos,
       huecos,
       hcp: form.modo === 'neto' && huecos === 0
-        ? hcpDelEquipoParaMostrar(form.formato, enJuego.map(j => ({ indice: j.indice, datos: datosDelTee(j.tees) })))
+        ? hcpDelEquipoParaMostrar(form.formato, enJuego.map(j => ({ indice: j.indice, datos: datosDelTee(j.tees) })), forma.holes)
         : null,
     }
   })

@@ -244,7 +244,7 @@ describe('equipos con jugadores', () => {
     const hoja = screen.getByRole('dialog')
     const textos = within(hoja).getAllByRole('listitem').map(l => l.textContent)
     expect(textos[0]).toBe('Ana15 % de 13')
-    expect(textos[1]).toBe('Nico35 % de 9')
+    expect(textos[1]).toBe('Nico35 % de 8')
     expect(hoja.textContent).not.toMatch(/\d[.,]\d/)
     expect(textos[2]).toBe(`HCP del equipo${boton(/^HCP del equipo/, document.body).querySelector('b')?.textContent}`)
   })

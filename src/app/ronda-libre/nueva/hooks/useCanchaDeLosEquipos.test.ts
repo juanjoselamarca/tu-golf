@@ -44,6 +44,7 @@ vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 import { hcpDelEquipoParaMostrar } from '@/golf/ronda-libre/hcp-del-equipo'
 import { handicapsDeEquipoDeRondaNueva } from '@/lib/data/ronda-libre-equipos'
 import { useCanchaDeLosEquipos } from './useCanchaDeLosEquipos'
+import { useHandicapDeCancha } from './useHandicapDeCancha'
 
 const ROCAS = '23ed9c8c-76ee-497a-839c-5843dc5a88d4'
 const cancha = (id: string) => red.tablas.courses.find(c => c.id === id) as Fila
@@ -61,7 +62,7 @@ afterEach(() => { cleanup(); red.cae = 0; vi.useRealTimers() })
 async function losDos(ronda: { courseId: string; holes: number; hoyoInicio: number; recorridos: string[] }, equipo: { indice: number; tee: string }[], formato = 'scramble') {
   const { result } = renderHook(() => useCanchaDeLosEquipos({ activo: true, ...ronda, tees: equipo.map(m => m.tee) }))
   await waitFor(() => expect(equipo.every(m => result.current(m.tee))).toBe(true))
-  const mostrado = hcpDelEquipoParaMostrar(formato, equipo.map(m => ({ indice: m.indice, datos: result.current(m.tee) })))
+  const mostrado = hcpDelEquipoParaMostrar(formato, equipo.map(m => ({ indice: m.indice, datos: result.current(m.tee) })), ronda.holes)
   // Como el `POST`: sin recorridos no viaja la lista.
   const [guardado] = await handicapsDeEquipoDeRondaNueva(cliente(), { formato, ...ronda, recorridos: ronda.recorridos.length > 0 ? ronda.recorridos : null }, [equipo])
   cleanup()
@@ -93,6 +94,27 @@ describe('el HCP de equipo que se muestra es el que se graba', () => {
   })
 })
 
+describe('el HCP de cada uno en la hoja del equipo', () => {
+  // Con un solo nueve de una cancha de recorridos el motor individual no tiene un 18 confiable y la lista muestra el índice; el
+  // equipo se graba con los ratings de su tee. La hoja muestra los de la cuenta: con ellos el total se puede comprobar.
+  it.each([[['Blanca'], false], [['Azul'], false], [['Blanca', 'Azul'], true]] as const)('en %s de Rocas es entero, nunca «—», y da el total (el mismo de la lista: %s)', async (elegidos, igualQueLaLista) => {
+    const nueves = [...elegidos]
+    const ronda = { courseId: ROCAS, holes: nueves.length * 9, hoyoInicio: 1, recorridos: nueves }
+    const tee = 'blanco_azul_blanca'
+    const equipo = renderHook(() => useCanchaDeLosEquipos({ activo: true, ...ronda, tees: [tee] }))
+    const lista = renderHook(() => useHandicapDeCancha({ ...ronda, parTotal: Number(cancha(ROCAS).par_total), teesEnJuego: [tee] }))
+    await waitFor(() => expect(equipo.result.current(tee) && lista.result.current.hcpVisibleDe(20, tee) != null).toBe(true))
+    const datos = equipo.result.current(tee)
+    for (const par of [[12.4, 20], [3.1, 28.7]]) {
+      const r = hcpDelEquipoParaMostrar('scramble', par.map(indice => ({ indice, datos })), ronda.holes)
+      expect(r?.hcps.every(Number.isInteger)).toBe(true)
+      const cuenta = r!.hcps.reduce((n, h, i) => n + h * r!.porcentajes[i] / 100, 0)
+      expect(Math.abs(cuenta - r!.hcp)).toBeLessThanOrEqual(0.5 + 0.25)
+      if (igualQueLaLista) expect(r?.hcps).toEqual(par.map(i => lista.result.current.hcpVisibleDe(i, tee)))
+    }
+  })
+})
+
 describe('una sola fuente', () => {
   it('si el par de la ficha no calza con el de sus hoyos, los dos usan el de los hoyos', async () => {
     const ficha = deVarones[0]
@@ -114,6 +136,19 @@ describe('sin señal', () => {
     await vi.advanceTimersByTimeAsync(500)
     expect(result.current('azul')).toBeNull()
     await vi.advanceTimersByTimeAsync(3000)
+    await waitFor(() => expect(result.current('azul')).not.toBeNull())
+  })
+
+  it('agotados los reintentos no se rinde: lee al volver la señal', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    red.cae = Infinity
+    const { result } = renderHook(() => useCanchaDeLosEquipos({ activo: true, courseId: String(deVarones[0].id), holes: 18, hoyoInicio: 1, recorridos: [], tees: ['azul'] }))
+    await vi.advanceTimersByTimeAsync(20_000)
+    const consultas = red.consultas
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect([result.current('azul'), red.consultas]).toEqual([null, consultas])
+    red.cae = 0
+    window.dispatchEvent(new Event('online'))
     await waitFor(() => expect(result.current('azul')).not.toBeNull())
   })
 
