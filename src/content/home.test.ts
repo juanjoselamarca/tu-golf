@@ -39,7 +39,7 @@ describe('HOME copy — anti-voseo', () => {
 
   it('tiene copy en todas las secciones principales', () => {
     expect(ALL_STRINGS.length).toBeGreaterThan(30)
-    for (const key of ['meta', 'hero', 'pga', 'torneos', 'tuGolf'] as const) {
+    for (const key of ['meta', 'hero', 'demo', 'pga', 'torneos', 'tuGolf'] as const) {
       expect(collectStrings(HOME[key]).length, `sección "${key}" sin copy`).toBeGreaterThan(0)
     }
   })
@@ -123,8 +123,8 @@ describe('HOME copy — la Ryder Cup, solo como guiño', () => {
     expect(HOME.tour.aviso).toMatch(/no está afiliado/)
   })
   it('aparece solo en la frase aprobada', () => {
-    const permitidas = [HOME.torneos.campeonatos.desc, ...collectStrings(HOME.tour)]
+    const permitidas: string[] = [HOME.torneos.steps[2].desc, ...collectStrings(HOME.tour)]
     expect(ALL_STRINGS.filter((s) => /ryder/i.test(s) && !permitidas.includes(s))).toEqual([])
-    expect(HOME.torneos.campeonatos.desc.startsWith('Al estilo de la Ryder Cup')).toBe(true)
+    expect(HOME.torneos.steps[2].desc).toMatch(/al estilo de la Ryder Cup/)
   })
 })
