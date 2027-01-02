@@ -35,6 +35,15 @@ describe('pantallaHabilitada — «todos» espera a que la pantalla esté comple
   it('por defecto manda la constante', () => {
     expect(pantallaHabilitada('todos')).toBe(DOS_PASOS_COMPLETA)
   })
+
+  // Centinela: habilitar «todos» es una decisión, no un cambio de paso. Quien ponga la constante en `true` (etapa 7 de
+  // docs/plans/2027-01-01-nueva-ronda-dos-pasos.md) borra este test DESPUÉS de cerrar sus pendientes
+  // (.claude/estado/nueva-ronda-etapa3.md): que el paso 2 cree la ronda con cualquier formato, el cambio tardío de
+  // variante (desmonta la clásica y se pierde lo escrito), los «atrás» muertos tras recargar y la variante decidida con
+  // un token vencido.
+  it('la pantalla de dos pasos todavía no está completa', () => {
+    expect(DOS_PASOS_COMPLETA).toBe(false)
+  })
 })
 
 describe('interruptores — la migración dice lo mismo que la lista', () => {

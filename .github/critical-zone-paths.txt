@@ -29,6 +29,9 @@ src/app/perfil/historial/hooks/useAddRoundForm.ts
 # Las usa gente jugando un torneo: un error visual ahí es un error en la cancha.
 src/app/ronda-libre/[codigo]/
 src/app/ronda-libre/nueva/
+# Qué pantalla de «Nueva ronda» ve la gente: prenderla antes de tiempo deja a todos sin poder crear una ronda
+src/lib/interruptores.ts
+src/lib/data/interruptores.ts
 src/app/torneo/[slug]/
 src/app/torneo/unirme/
 src/app/en-vivo/
