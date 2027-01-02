@@ -1,6 +1,6 @@
 'use client'
 
-import { useSyncExternalStore, type ReactNode } from 'react'
+import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 /**
@@ -36,9 +36,16 @@ const noopSubscribe = () => () => {}
 const getClientSnapshot = () => true
 const getServerSnapshot = () => false
 
+/**
+ * Adónde van los overlays de un pedazo de app que se muestra dentro de otra página (el teléfono de la portada): a ese
+ * pedazo, no a la pantalla entera. Ese elemento tiene que ser el containing block de un `fixed` (`contain: layout`).
+ */
+export const DestinoDelPortal = createContext<HTMLElement | null>(null)
+
 /** `destino`: un hueco de la misma página en vez de `body` (contenido que se dibuja en otra parte, no un overlay). */
 export function Portal({ children, destino }: { children: ReactNode; destino?: HTMLElement }) {
+  const delContexto = useContext(DestinoDelPortal)
   const canPortal = useSyncExternalStore(noopSubscribe, getClientSnapshot, getServerSnapshot)
   if (!canPortal) return null
-  return createPortal(children, destino ?? document.body)
+  return createPortal(children, destino ?? delContexto ?? document.body)
 }

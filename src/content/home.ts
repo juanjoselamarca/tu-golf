@@ -32,13 +32,51 @@ export const HOME = {
   hero: {
     title: 'Anota tu ronda. Sigue el torneo en vivo.',
     subtitle:
-      'Golfers+ es la app para jugar y organizar golf con tus amigos o en tu club. Cada grupo anota en el celular y todos ven el leaderboard al instante, con hándicap incluido.',
+      'La app para jugar y organizar golf con tus amigos o en tu club. Pruébala: te queda el 18 para ganar el torneo.',
+    /** Parte la demo del teléfono (`demo`). */
+    ctaJugar: 'Jugar el 18',
     ctaPrimary: 'Crear cuenta gratis',
     /** Con sesión, en lugar de crear cuenta (y sin la línea `trust`, que habla del registro). */
     ctaConSesion: 'Ir a Mi Golf',
-    ctaSecondary: 'Ver un torneo de ejemplo',
     trust: 'Gratis y sin tarjeta. Más de 180 canchas de Chile y Latinoamérica.',
-    shotAlt: 'Leaderboard en vivo de una ronda en Golfers+, visto desde el celular',
+  },
+
+  /** La demo del hero: a quien entra le queda el 18 de un torneo inventado (`src/components/home/demo/partida.ts`). */
+  demo: {
+    region: 'Juega el hoyo 18',
+    torneo: 'Copa de Verano',
+    club: 'C.G. Los Leones',
+    fecha: '23 ene 2027',
+    tu: 'Tú',
+    /** El renglón sobre el teléfono. «Birdie en el 18: ganas el torneo.» */
+    voz: {
+      vasPrimero: 'Vas primero, con un hoyo por jugar.',
+      teAlcanzo: 'Tiger hizo birdie en el 18 y te alcanzó.',
+      conBirdieGanas: 'Con birdie ganas.',
+      faltaEl18: 'Te falta el 18.',
+      enEl18: 'en el 18',
+      ganas: 'ganas el torneo.',
+      empatasPrimero: 'empatas el primer lugar.',
+      empatasEl: 'empatas el',
+      quedasEn: 'quedas en el',
+      anotado: 'Ya anotaste el 18.',
+      ganaste: 'Ganaste.',
+      empataste: 'Empataste el primer lugar.',
+      quedaste: 'Quedaste',
+      abreTarjetas: 'Abre cualquier tarjeta.',
+      imagenGana: 'Ganaste la Copa de Verano.',
+      imagenEmpate: 'Empataste el primer lugar.',
+      imagenPierde: 'Esta vez ganó Tiger.',
+    },
+    anotar: 'Anotar el 18',
+    volverATarjeta: 'Volver a tu tarjeta',
+    verImagen: 'Ver la imagen del resultado',
+    imagenAlt: 'Imagen del resultado, lista para compartir',
+    armandoImagen: 'Armando la imagen…',
+    demoraImagen: 'La imagen se está demorando.',
+    sinImagen: 'No se pudo armar la imagen.',
+    otraVez: 'Jugar de nuevo',
+    crear: 'Crear cuenta',
   },
 
   /** «Hoy juegas»: solo con sesión y un torneo hoy (src/golf/torneo/hoy-juegas.ts decide cuál y adónde lleva). */
@@ -83,44 +121,30 @@ export const HOME = {
     aviso: 'Golfers+ no está afiliado a estos torneos. Las marcas son de sus dueños.',
   },
 
+  /** Los tres pasos avanzan con el scroll junto a un teléfono (`src/components/home/organiza/Organiza.tsx`). */
   torneos: {
-    title: 'Un torneo completo, sin planillas.',
-    subtitle: 'Desde el primer tee hasta la premiación, todo pasa en el celular.',
+    title: 'Organiza el próximo torneo de tu club.',
+    subtitle: 'Sin planillas: desde la inscripción hasta la premiación, todo pasa en el celular.',
     steps: [
       {
-        title: 'Creas el torneo',
-        desc: 'Eliges la cancha, el formato y los jugadores, y armas los grupos en minutos.',
-        shot: 'crear',
-        alt: 'Pantalla para crear un torneo en Golfers+',
+        title: 'Lo creas en tres pasos',
+        desc: 'Fecha, cancha y formato. Stroke play, scramble o una copa por equipos.',
       },
       {
-        title: 'Cada grupo anota',
-        desc: 'Un jugador por grupo marca los golpes hoyo a hoyo. Si se corta la señal, sigue anotando.',
-        shot: 'anotar',
-        alt: 'Tarjeta de un grupo anotando golpes hoyo a hoyo',
+        title: 'Invitas por WhatsApp',
+        desc: 'Mandas un link y cada uno se inscribe solo, con su hándicap.',
       },
+      /** Guiño a la Ryder Cup (Juanjo, 9-dic), solo como comparación en la bajada: la marca no va en el título (es de
+       *  la PGA of America y Ryder Cup Europe; ver test). La copa por equipos en match play gross es gratis hoy para
+       *  cualquier organizador; el neto del match play es Pro, por eso la de muestra se juega en gross. */
       {
-        title: 'Todos siguen el leaderboard',
-        desc: 'Compartes un link y se actualiza solo, hoyo a hoyo.',
-        shot: 'copa',
-        alt: 'Marcador en vivo de una copa por equipos en match play, Juniors contra Seniors',
+        title: 'Todo el club lo sigue en vivo',
+        desc: 'Cada match suma para su equipo, al estilo de la Ryder Cup.',
       },
     ],
-    /** Fotos de ambiente de un major (Unsplash, licencia libre de uso comercial). Sin logos a la vista. */
-    fotos: [
-      { src: '/home/tour/salidas.webp', alt: 'Caja verde con los horarios de salida y los grupos de un torneo' },
-      { src: '/home/tour/carteles.webp', alt: 'Carteles de madera hacia el tee del 18 en una cancha de torneo' },
-      { src: '/home/tour/tee-1.webp', alt: 'Cartel del hoyo 1 junto a un quitasol verde y blanco' },
-    ],
-    formats: 'Stroke Play, Stableford, Match Play, Best Ball, Scramble y Foursome.',
-    /** Guiño a la Ryder Cup (Juanjo, 9-dic), solo como comparación en la bajada: la marca no va en el título
-     *  (es de la PGA of America y Ryder Cup Europe; ver test). Lo que se nombra es gratis hoy para cualquier
-     *  organizador: copa por equipos en match play con su marcador (`golf/formats/copa-match-play`, en gross; el
-     *  neto del match play es Pro) y dos torneos con una sola portada (`EventoNuevo`). */
-    campeonatos: {
-      title: 'Arma la copa por equipos de tu club.',
-      desc: 'Al estilo de la Ryder Cup: equipos que se enfrentan en match play, con el marcador de puntos en vivo. Y si el día trae dos torneos, los dos van en una sola portada.',
-    },
+    formatoAlt: 'Pantalla para elegir el formato de un torneo',
+    panelAlt: 'Panel del torneo con la inscripción llenándose',
+    equipos: ['Team Jr.', 'Team Sr.'],
     /** La Timba libre y el Skins, con otro nombre. Hoy solo los usan admins y probadores (el resto ve
      *  "Próximamente" en Nueva Ronda): por eso llevan `pronto`. Al abrirlos a todos, se saca. */
     juegos: {

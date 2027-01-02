@@ -22,6 +22,9 @@
 }
 
 /* â”€â”€ CSS variables â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* También con `data-theme="light"` en un elemento (el teléfono de la portada): una zona clara dentro de una página oscura
+   trae TODOS los tokens del claro, no solo los del bloque de más abajo. */
+[data-theme="light"],
 :root {
   /* Fonts (mismo en ambos modos) */
   --font-playfair: 'Playfair Display', serif;

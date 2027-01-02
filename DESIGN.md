@@ -292,6 +292,11 @@ con él, reservando arriba 64 px (`RESERVA_DE_LOS_BOTONES_PX`) para los botones 
 cualquier foto (medido con toda la galería). Encima del texto la foto queda sin velo: la foto se ve limpia. No se copia a
 otras superficies.
 
+**Excepción (2-ene-2027, portada):** los dos teléfonos de muestra de `/` sí se mueven, porque enseñan cómo se usa la app.
+Solo dentro del teléfono: cambio de pantalla 320 ms, filas del leaderboard que se deslizan a su puesto nuevo (480 ms) y,
+en «Organiza», pasos que avanzan con el scroll e inscripción que sube de 4 a 8. El teléfono va siempre en claro
+(`data-theme="light"` en el elemento). Con `prefers-reduced-motion` cada paso muestra directo cómo termina.
+
 **Migración:** por "el que toca, ordena" — cada pantalla se lleva a §4/§13 cuando se modifica. Lo que vive en archivos
 protegidos (`layout.tsx`, `Navbar.tsx`) va por el protocolo de §11, en PR individual. Las pantallas de cancha (scorer,
 leaderboard, scorecard) se migran probando primero la alineación con `tabular-nums`.

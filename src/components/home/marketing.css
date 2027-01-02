@@ -1,12 +1,13 @@
 /* ════════════════════════════════════════════════════════════════════
    Estilos del HOME de marketing. TODO scoped bajo `.home-mkt` para no filtrar
    al resto de la app. Clash Display vía next/font/local (fonts.ts), solo acá.
-   Tres bloques: hero (navy, foto real + pantallazo + widget PGA), torneos
-   (marfil, 3 pasos con pantallazos reales) y tu golf + cierre (navy).
+   Tres bloques: hero (navy, foto real + teléfono con el 18 para jugar + widget
+   PGA), organizar (marfil, 3 pasos que avanzan con el scroll) y tu golf +
+   cierre (navy).
    Reglas DESIGN.md §4 y §13: escala 40/28/18/16/14/13, sin degradados ni
-   blur, radios 8/12/16, movimiento 150–200 ms y solo en respuesta al usuario.
-   Excepción documentada en §13: el widget PGA (.pgalive, al final) conserva su
-   look de transmisión (mono, mayúsculas, letra chica y punto en vivo).
+   blur, radios 8/12/16, movimiento 150–200 ms. Excepciones documentadas en §13:
+   el movimiento dentro de los teléfonos de muestra, y el widget PGA (.pgalive,
+   al final), que conserva su look de transmisión.
    ════════════════════════════════════════════════════════════════════ */
 
 .home-mkt {
@@ -14,7 +15,7 @@
   --ivory:#f4f1ea; --leak:#d8795f; --gain:#7ee0a8; --mute:rgba(244,241,234,0.72);
   --line:rgba(203,177,136,0.18);
   --paper:#f4f1ea; --paper-ink:#0b1424; --paper-mute:#4a5160; --paper-line:#ddd5c4; --gold-text:#8a6a12;
-  background:var(--navy); color:var(--ivory); overflow-x:hidden;
+  background:var(--navy); color:var(--ivory); overflow-x:clip;
   font-family:var(--font-dm-sans),system-ui,sans-serif; -webkit-font-smoothing:antialiased;
 }
 .home-mkt .display{font-family:var(--font-clash),sans-serif;font-weight:600;letter-spacing:-0.01em}
@@ -52,29 +53,46 @@ html:not([data-sesion]) .home-mkt .solo-con-sesion{display:none}
 .home-mkt .hoy-detalle.vivo{color:var(--gain);font-weight:600}
 .home-mkt .hoy-cta{flex-shrink:0;white-space:nowrap;gap:.4em}
 
-/* ── pantallazos: el teléfono es solo la pantalla, con borde y radio ── */
-.home-mkt .shot{margin:0;border-radius:16px;overflow:hidden;border:1px solid var(--line);background:#f8f7f3}
-.home-mkt .shot img{display:block;width:100%;height:auto}
-
 /* ════ 1 · HERO ════ */
-.home-mkt .hero{position:relative;overflow:hidden;padding:56px 0 64px}
+.home-mkt .hero{position:relative;overflow:hidden;padding:48px 0 56px}
 .home-mkt .hero-bg{position:absolute;inset:0;background:url('/home/hero-2.webp') center 70%/cover}
 .home-mkt .hero-bg::after{content:"";position:absolute;inset:0;background:rgba(7,13,24,0.86)}
-.home-mkt .hero-grid{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 360px;grid-template-areas:"copy shot" "pga shot";column-gap:64px;row-gap:36px;align-items:start}
+.home-mkt .hero-grid{position:relative;display:grid;grid-template-columns:minmax(0,1fr) 374px;grid-template-areas:"copy demo" "pga demo";column-gap:64px;row-gap:36px;align-items:start}
 .home-mkt .hero-copy{grid-area:copy;min-width:0}
-.home-mkt .hero-shot{grid-area:shot}
-.home-mkt .hero h1{font-size:40px;line-height:1.1;max-width:16ch}
+.home-mkt .hero-copy h1{font-size:40px;line-height:1.1;max-width:16ch}
 .home-mkt .hero .sub{font-size:18px;line-height:1.55;color:var(--mute);margin-top:18px;max-width:52ch}
 .home-mkt .hcta{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
-/* El marcador del hero: la pantalla sola (un bisel de teléfono sobre un recorte casi cuadrado se leía como
-   tableta), con radio de pantalla, filete dorado y sombra que la despega de la foto. */
-.home-mkt .hero-shot{border-radius:24px;border:1px solid rgba(203,177,136,0.45);box-shadow:0 0 0 6px rgba(7,13,24,0.55),0 30px 70px -30px rgba(0,0,0,0.95)}
 .home-mkt .pgaslot{grid-area:pga;align-self:start;min-width:0;max-width:420px}
 .home-mkt .pgaslot:empty{display:none}
 
+/* ── los teléfonos de muestra: la app de verdad, siempre en claro (`data-theme="light"` trae los tokens) ── */
+.home-mkt .telefono{position:relative;width:var(--w);overflow:hidden;contain:layout paint;isolation:isolate;border-radius:28px;box-shadow:0 0 0 6px #fff,0 0 0 7px var(--paper-line);background:var(--bg);color:var(--text);font-size:16px;line-height:1.5;font-variant-numeric:tabular-nums}
+.home-mkt .telefono :is(h1,h2,h3,h4){color:var(--text)}
+.home-mkt .pantalla{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--bg);transform:translateX(100%);visibility:hidden;transition:transform .32s cubic-bezier(.3,0,.1,1),visibility 0s .32s;outline:none}
+.home-mkt .pantalla.pasada{transform:translateX(-25%)}
+.home-mkt .pantalla.activa{transform:none;visibility:visible;transition-delay:0s;z-index:1}
+.home-mkt .tel-rueda{position:relative;flex:1;min-height:0;height:100%;box-sizing:border-box;overflow-y:auto;padding:12px;display:grid;gap:12px;align-content:start;grid-auto-rows:max-content}
+.home-mkt .tel-en-vivo{background:var(--bg-surface);border:1px solid var(--border-md);border-radius:16px;overflow:hidden}
+/* Menos aire que en la app: los cuatro jugadores entran enteros sobre el botón. */
+.home-mkt .tel-en-vivo .lb-individual > table > tbody > tr:not([data-testid]) > td{padding-block:3px !important}
+.home-mkt .tel-en-vivo .lb-individual :is(td,th):first-child{padding-left:12px !important}
+.home-mkt .tel-en-vivo .lb-individual :is(td,th):last-child{padding-right:12px !important}
+.home-mkt .tel-resultado{margin:0 -12px;padding:0 16px}
+.home-mkt .tel-golpes{position:relative;flex:1;min-height:140px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.home-mkt .tel-imagen{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:16px}
+.home-mkt .tel-imagen p{color:var(--text-2);text-align:center}
+.home-mkt .tel-imagen img{display:block;max-width:100%;max-height:100%;border-radius:12px;box-shadow:var(--shadow-lg)}
+.home-mkt .tel-pie{display:flex;gap:8px;flex-shrink:0;margin-top:auto;padding:8px 16px;background:var(--bg-surface);border-top:1px solid var(--border)}
+.home-mkt .tel-boton{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;border:0;border-radius:12px;background:var(--brand);color:var(--brand-dark);font-size:16px;font-weight:600;text-decoration:none;cursor:pointer}
+.home-mkt .tel-boton.suave{background:transparent;border:1px solid var(--border);color:var(--text-2);font-size:14px;font-weight:500}
+.home-mkt .telefono :is(a,button):focus-visible{outline:2px solid var(--text);outline-offset:-2px}
+.home-mkt .demo{grid-area:demo;justify-self:center;scroll-margin-top:12px}
+.home-mkt .demo-voz{min-height:24px;margin:0 0 14px;text-align:center;font-size:16px;font-weight:600;line-height:24px;color:var(--ivory)}
+.home-mkt .demo .telefono{--w:374px;height:564px}
+
 /* ════ 1b · TOUR: foto de torneo profesional + logos de los grandes (marfil, abre el bloque de torneos) ════ */
 .home-mkt .tour{background:var(--paper);color:var(--paper-ink)}
-.home-mkt .tour-photo{position:relative;height:440px;overflow:hidden}
+.home-mkt .tour-photo{position:relative;height:320px;overflow:hidden}
 .home-mkt .tour-photo img{object-fit:cover;object-position:center 60%}
 .home-mkt .tour-body{position:relative;padding-bottom:16px}
 /* Tarjeta navy que se monta sobre la foto: el titular no va sobre la imagen (contraste fijo, sin degradado). */
@@ -88,19 +106,33 @@ html:not([data-sesion]) .home-mkt .solo-con-sesion{display:none}
 .home-mkt .tour + .torneos{padding-top:56px}
 
 /* ════ 2 · TORNEOS (marfil) ════ */
-.home-mkt .torneos{background:var(--paper);color:var(--paper-ink);padding:80px 0}
+.home-mkt .torneos{background:var(--paper);color:var(--paper-ink);padding:80px 0 64px}
 .home-mkt .torneos h2,.home-mkt .torneos h3{color:var(--paper-ink)}
 .home-mkt .sec-title{font-size:28px;line-height:1.2}
 .home-mkt .sec-sub{font-size:18px;line-height:1.55;margin-top:10px;color:var(--paper-mute);max-width:52ch}
-.home-mkt .steps{list-style:none;margin:44px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px}
-.home-mkt .step .shot{border:1px solid var(--paper-line);border-radius:28px;width:calc(100% - 14px);max-width:300px;aspect-ratio:720/1558;box-shadow:0 0 0 6px #fff,0 0 0 7px var(--paper-line),0 18px 40px -18px rgba(11,22,40,.35);margin:7px 7px 0}
-.home-mkt .step .shot img{object-fit:cover;object-position:top;height:100%}
-.home-mkt .step h3{display:flex;align-items:center;gap:10px;font-size:18px;font-weight:700;margin-top:20px}
-.home-mkt .step .n{display:inline-grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--paper-ink);color:var(--gold-br);font-size:14px;font-weight:700;flex-shrink:0}
-.home-mkt .step p{font-size:16px;line-height:1.55;color:var(--paper-mute);margin-top:8px;max-width:34ch}
-.home-mkt .formats{font-size:16px;color:var(--paper-ink);margin:44px 0 0}
-/* Campeonatos y juegos: dos columnas bajo los pasos, separadas por una línea (sin tarjetas ni sombra). */
-.home-mkt .extras{margin-top:44px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px;border-top:1px solid var(--paper-line);padding-top:36px}
+/* El relato mide más que la pantalla y su bloque queda fijo bajo la barra: el scroll avanza los pasos. */
+.home-mkt .relato{height:260svh;margin-top:8px}
+.home-mkt .fijo{position:sticky;top:56px;height:calc(100svh - 56px);display:grid;grid-template-columns:minmax(0,1fr) 360px;column-gap:64px;align-items:center}
+.home-mkt .fijo .telefono{--w:min(340px,calc((100svh - 120px)*.462));aspect-ratio:390/844;justify-self:center}
+.home-mkt .pasos{list-style:none;margin:0;padding:0;display:grid;gap:36px}
+.home-mkt .pasos li{display:grid;grid-template-columns:28px minmax(0,1fr);column-gap:16px;color:var(--paper-mute)}
+.home-mkt .pasos .n{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;border:1px solid var(--paper-mute);font-size:14px;font-weight:700;transition:background-color .2s ease,color .2s ease}
+.home-mkt .pasos h3{font-size:18px;line-height:28px;font-weight:700;color:var(--paper-mute)}
+.home-mkt .pasos p{font-size:16px;line-height:1.55;margin-top:6px;max-width:38ch}
+.home-mkt .pasos .activo .n{background:var(--paper-ink);border-color:var(--paper-ink);color:var(--gold-br)}
+.home-mkt .pasos .activo h3{color:var(--paper-ink)}
+/* La pantalla entera de la app. Si el teléfono es más bajo (celular), se desliza hasta su final, como con el dedo. */
+.home-mkt .lamina{position:absolute;left:0;right:0;top:0;aspect-ratio:390/844;transition:top .4s cubic-bezier(.3,0,.1,1),transform .4s cubic-bezier(.3,0,.1,1)}
+.home-mkt .lamina.al-final{top:100%;transform:translateY(-100%)}
+.home-mkt .captura{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+.home-mkt .captura.ver{opacity:1}
+/* Dónde toca quien organiza: la misma marca que deja un dedo en la app. */
+.home-mkt .toque{position:absolute;left:4.1%;right:4.1%;border-radius:12px;background:rgba(11,20,36,.16)}
+.home-mkt .toque.match-play{top:41.8%;height:7.8%}
+.home-mkt .toque.crear{top:86.7%;height:6.2%}
+.home-mkt .copa-tel{--copa-velo:color-mix(in srgb,var(--bg) 97%,transparent);width:390px;position:relative;contain:layout paint}
+/* Los juegos del grupo, bajo los pasos y separados por una línea (sin tarjeta ni sombra). */
+.home-mkt .extras{margin-top:16px;border-top:1px solid var(--paper-line);padding-top:36px}
 .home-mkt .extra h3{font-size:24px;line-height:1.25;font-family:var(--font-clash),sans-serif;font-weight:600}
 .home-mkt .extra p{font-size:16px;line-height:1.55;color:var(--paper-mute);margin-top:10px;max-width:46ch}
 /* Etiqueta de lo que existe pero aún no está abierto a todos: contorno en línea con el título, nunca un
@@ -122,33 +154,44 @@ html:not([data-sesion]) .home-mkt .solo-con-sesion{display:none}
 .home-mkt .close{margin-top:72px;text-align:center;display:flex;flex-direction:column;align-items:center;position:relative;overflow:hidden;border-radius:20px;padding:88px 24px;isolation:isolate}
 .home-mkt .close-bg{object-fit:cover;z-index:-2}
 .home-mkt .close::before{content:"";position:absolute;inset:0;z-index:-1;background:rgba(8,16,30,.72)}
-.home-mkt .fotos{list-style:none;margin:56px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
-.home-mkt .fotos li{border-radius:14px;overflow:hidden;aspect-ratio:4/5}
-.home-mkt .fotos img{width:100%;height:100%;object-fit:cover;display:block}
 .home-mkt .close-title{font-size:28px;line-height:1.2;color:var(--ivory);margin-bottom:22px}
 
 /* ── responsive ── */
 @media(max-width:860px){
-  .home-mkt .hero{padding:36px 0 48px}
-  .home-mkt .hero-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"copy" "shot" "pga";row-gap:40px}
-  .home-mkt .hero-shot{width:100%;max-width:300px;justify-self:center}
+  .home-mkt .hero{padding:28px 0 40px}
+  .home-mkt .hero .sub{font-size:16px;margin-top:12px}
+  .home-mkt .hcta{margin-top:20px}
+  .home-mkt .demo .telefono{--w:min(374px,calc(100vw - 46px));height:clamp(480px,calc(100svh - 126px),564px)}
+  .home-mkt .hero-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"copy" "demo" "pga";row-gap:28px}
   .home-mkt .pgaslot{max-width:none}
-  .home-mkt .steps{grid-template-columns:1fr;gap:48px}
-  .home-mkt .tour-photo{height:280px}
+  .home-mkt .tour-photo{height:200px}
   .home-mkt .tour-card{margin-top:-64px;padding:24px 20px}
   .home-mkt .tour-card h2{font-size:24px}
   .home-mkt .tour-card p{font-size:16px}
   .home-mkt .tour-logos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 16px;margin-top:36px}
   .home-mkt .tour-logos img{height:56px}
-  .home-mkt .extras{grid-template-columns:1fr;gap:36px}
   .home-mkt .extra h3{font-size:20px}
   .home-mkt .ia{grid-template-columns:1fr;row-gap:6px}
-  .home-mkt .step .shot{max-width:280px}
-  .home-mkt .fotos{gap:8px;margin-top:40px}
-  .home-mkt .fotos li{border-radius:10px}
-  .home-mkt .close{padding:64px 20px;border-radius:16px}
+      .home-mkt .close{padding:64px 20px;border-radius:16px}
   .home-mkt .torneos,.home-mkt .tugolf{padding:56px 0 64px}
   .home-mkt .rows li{grid-template-columns:1fr;gap:6px}
+  .home-mkt .fijo{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);align-items:start;row-gap:16px;overflow:hidden;padding-top:16px}
+  /* Ocupa el alto que queda bajo el paso: así el pie de la app siempre se ve. */
+  .home-mkt .fijo .telefono{--w:min(310px,calc(100vw - 62px));aspect-ratio:auto;align-self:stretch;max-height:calc(var(--w)*844/390);margin:7px 0 16px}
+  /* Un paso a la vez, encimados: el teléfono no cambia de lugar. */
+  .home-mkt .pasos{display:block;position:relative;height:104px}
+  .home-mkt .pasos li{position:absolute;inset:0;column-gap:12px;align-content:start;opacity:0;transition:opacity .2s ease}
+  .home-mkt .pasos .activo{opacity:1}
+  .home-mkt .pasos p{margin-top:4px;max-width:none}
+}
+@media(max-width:360px){
+  .home-mkt .demo{margin:0 -10px}
+  .home-mkt .demo-voz{font-size:14px}
+  .home-mkt .demo .telefono{--w:calc((100vw - 28px)/.88);height:clamp(480px,calc((100svh - 126px)/.88),564px);zoom:.88}
+  .home-mkt .tel-en-vivo .lb-individual table{--lb-pad-x:3px}
+  .home-mkt .tel-en-vivo .lb-individual .leaderboard-name-short{letter-spacing:-.02em}
+  .home-mkt .pasos{height:124px}
+  .home-mkt .pasos p{font-size:14px;line-height:1.4}
 }
 @media(max-width:420px){
   .home-mkt .hcta{flex-direction:column}
