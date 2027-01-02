@@ -165,6 +165,10 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({ error: 'JSON inválido' }, { status: 400 })
   }
+  // `null`, un número o un texto son JSON válido: sin esta guarda, desestructurarlos reventaba en un 500.
+  if (body === null || typeof body !== 'object') {
+    return NextResponse.json({ error: 'JSON inválido' }, { status: 400 })
+  }
   const { action, tournament_id } = body
 
   if (!action || typeof action !== 'string') {

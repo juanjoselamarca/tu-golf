@@ -328,6 +328,15 @@ describe('/api/game — falla pasajera no se disfraza de 401/403', () => {
   })
 })
 
+describe('/api/game — body que no es un objeto', () => {
+  // `null`, un número y un texto son JSON válido: pasaban el `try` y desestructurarlos respondía 500.
+  it.each([['null', 'null'], ['un número', '7'], ['un texto', '"x"'], ['JSON cortado', '{"action":']])('%s → 400 y no se anota nada', async (_caso, body) => {
+    const res = await POST(new NextRequest('http://test/api/game', { method: 'POST', body, headers: { 'x-forwarded-for': '10.9.9.9' } }))
+    expect(res.status).toBe(400)
+    expect(upsertScore).not.toHaveBeenCalled()
+  })
+})
+
 describe('/api/game — códigos de los 403 y round_id malformado (PR #754 vuelta 2)', () => {
   const invitado = { 'x-guest-id': GUEST, 'x-guest-token': 't' }
 

@@ -29,7 +29,8 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    const body = await request.json()
+    // Un JSON cortado cae en el esquema como `null` y responde 400; suelto, reventaba en el 500 del `catch`.
+    const body = await request.json().catch(() => null)
     const parsed = ConfirmBodySchema.safeParse(body)
     if (!parsed.success) {
       return NextResponse.json(
