@@ -10,10 +10,9 @@
 // importadores ya no las crean (`esRojoDeVarones`).
 //
 // La regla, para un jugador concreto (el rojo de una ficha sin rojo propio se busca en la carta DAMAS hermana):
-//   - ELEGIDO a mano («Rojo · Damas»: el organizador en el panel de un torneo, el creador de una ronda libre en la
-//     tarjeta del jugador de la pantalla clásica) hoy se respeta para CUALQUIERA, varón incluido, y se mide con la carta
-//     y el rating de DAMAS. La ficha de «Nueva ronda» en dos pasos (`TeeDeLaFicha`) ya no se lo ofrece a un varón con
-//     género conocido, que es lo que pide la regla; la clásica queda pendiente (centinela en `interruptores.test.ts`).
+//   - ELEGIDO a mano («Rojo · Damas») por el organizador en el panel de un torneo se respeta para CUALQUIERA, varón
+//     incluido, y se mide con la carta y el rating de DAMAS. «Nueva ronda» no se lo ofrece a un varón con género conocido,
+//     en ninguna de sus dos pantallas (`teesParaElGenero`).
 //   - HEREDADO o implícito NUNCA llega a un varón (`teeHeredadoPara`, la misma regla en los dos lados): el tee del
 //     torneo o el default de la categoría (`resolve-player-tee`: sin tee, y el gate de inicio lo pide), el tee de la
 //     ronda libre para un jugador sin tee propio (el servidor responde 400 pidiendo su tee y su tarjeta en el
@@ -54,6 +53,11 @@ export function teeNoExisteParaElGenero(nombre: string | null | undefined, gener
 export function teeHeredadoPara(heredado: string | null | undefined, genero: string | null | undefined): string | null {
   if (!heredado) return null
   return teeNoExisteParaElGenero(heredado, genero) ? null : heredado
+}
+
+/** Los tees que se le ofrecen a un jugador para elegir: todos menos los que no existen para su género. */
+export function teesParaElGenero<T extends { nombre: string }>(tees: readonly T[], genero: string | null | undefined): T[] {
+  return tees.filter(t => !teeNoExisteParaElGenero(t.nombre, genero))
 }
 
 /** Fila de `course_tees` que no debe existir: un rojo con `genero='M'`. */

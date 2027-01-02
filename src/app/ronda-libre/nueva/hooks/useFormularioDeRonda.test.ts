@@ -146,6 +146,27 @@ describe('useFormularioDeRonda — quién anota se deriva del formato', () => {
   })
 })
 
+describe('useFormularioDeRonda — «Cada uno» no queda pegado sin nadie más', () => {
+  it('Cada uno → Match Play → quitar al rival → Stroke Play: vuelve a «La llevo yo» y se puede agregar', () => {
+    const { result } = renderHook(() => useFormularioDeRonda())
+    act(() => result.current.agregarRival({ nombre: 'Pedro' }))
+    act(() => result.current.elegirQuienAnota(false))
+    act(() => result.current.elegirFormato('match_play'))
+    act(() => result.current.quitarRival(0))
+    act(() => result.current.elegirFormato('stroke_play'))
+    expect(result.current.anotaPorTodos).toBe(true)
+    expect(result.current.llevaElScoreDelGrupo).toBe(false)
+  })
+
+  it('con gente, lo elegido se conserva al cambiar de formato', () => {
+    const { result } = renderHook(() => useFormularioDeRonda())
+    act(() => result.current.agregarRival({ nombre: 'Pedro' }))
+    act(() => result.current.elegirQuienAnota(false))
+    act(() => result.current.elegirFormato('stableford'))
+    expect(result.current.anotaPorTodos).toBe(false)
+  })
+})
+
 describe('useFormularioDeRonda — formatos por equipo (R4794T, 07-nov-2026)', () => {
   it('elegir Scramble arma Equipo 1 con el creador y UN compañero en blanco, sin preguntar nada', () => {
     const { result } = renderHook(() => useFormularioDeRonda())

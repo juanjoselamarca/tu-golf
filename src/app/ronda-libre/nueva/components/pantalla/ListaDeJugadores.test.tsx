@@ -30,8 +30,8 @@ const RECORDADA: SugerenciaDeJugador = {
 let ultimoForm: ReturnType<typeof useFormularioDeRonda> | null = null
 
 /** La lista con el hook real del formulario, como la arma la página. */
-function Lista({ modo = 'neto', holes = 18, indiceDelCreador = 12.4, hcpVisibleDe = (i: number | null | undefined) => (i == null ? null : Math.round(i)) }: {
-  modo?: ModoJuego; holes?: number; indiceDelCreador?: number
+function Lista({ modo = 'neto', holes = 18, indiceDelCreador = 12.4, tees = TEES, rojoSinLeer, reintentar = vi.fn(), hcpVisibleDe = (i: number | null | undefined) => (i == null ? null : Math.round(i)) }: {
+  modo?: ModoJuego; holes?: number; indiceDelCreador?: number; tees?: CourseTee[]; rojoSinLeer?: true; reintentar?: () => void
   hcpVisibleDe?: (i: number | null | undefined, t: string | null | undefined) => number | null
 }) {
   const form = useFormularioDeRonda()
@@ -43,9 +43,10 @@ function Lista({ modo = 'neto', holes = 18, indiceDelCreador = 12.4, hcpVisibleD
       holes={holes}
       formato={form.formato}
       esFormatoDeEquipo={form.esFormatoDeEquipo}
-      tees={TEES}
+      tees={tees}
+      setup={{ rojoSinLeer, releyendo: false, reintentar }}
       teeGlobal="Azul"
-      creador={{ id: 'yo', nombre: 'Ana Pérez', indice: indiceDelCreador }}
+      creador={{ id: 'yo', nombre: 'Ana Pérez', indice: indiceDelCreador, genero: 'F' }}
       rivales={form.rivales}
       equipos={form.equipos}
       ocultarRivales={false}
@@ -69,6 +70,32 @@ beforeEach(() => { busqueda.resultados = [] })
 afterEach(() => { cleanup(); ultimoForm = null })
 
 describe('ListaDeJugadores', () => {
+  describe('el Rojo es solo de damas', () => {
+    const CON_ROJO = [...TEES, { nombre: 'Rojo', color: 'rojo', genero: 'F', deOtraCarta: true } as unknown as CourseTee]
+    const abrirLaDePedro = (genero: string | null) => {
+      act(() => ultimoForm!.agregarRival({ nombre: 'Pedro', handicap: 9, tees: 'azul', genero }))
+      fireEvent.click(screen.getByRole('button', { name: /^HCP de Pedro/ }))
+      return within(screen.getByRole('group', { name: 'Tee de salida' })).getAllByRole('button').map(b => b.textContent)
+    }
+
+    it.each([['M', 2], ['F', 3], [null, 3]])('género %s: %i tees para elegir', (genero, cuantos) => {
+      render(<Lista tees={CON_ROJO} />)
+      expect(abrirLaDePedro(genero)).toHaveLength(cuantos)
+    })
+
+    it('si no cargó, una dama ve la fila y puede reintentar; un varón no', () => {
+      const reintentar = vi.fn()
+      render(<Lista rojoSinLeer reintentar={reintentar} />)
+      fireEvent.click(screen.getByRole('button', { name: /^HCP de Ana/ }))
+      expect(screen.getByText('Rojo no cargó')).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+      expect(reintentar).toHaveBeenCalledOnce()
+      fireEvent.click(screen.getByRole('button', { name: 'Listo' }))
+      abrirLaDePedro('M')
+      expect(screen.queryByText('Rojo no cargó')).toBeNull()
+    })
+  })
+
   it('el creador va primero, con «(tú)» y su HCP; abajo el campo «Jugador 2» listo para escribir', () => {
     render(<Lista />)
     expect(screen.getByText('(tú)')).toBeTruthy()

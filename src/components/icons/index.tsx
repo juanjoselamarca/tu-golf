@@ -6,7 +6,7 @@ export {
   Smartphone, PersonStanding, Check, Plus, Minus,
   Eye, EyeOff, Flame, AlertTriangle, MapPin, Dices, Mail, ArrowLeft, ArrowRight,
   User, Copy, Share2, X,
-  ArrowUpDown, ArrowUpRight, ArrowDownRight, ArrowUpCircle, ArrowDownCircle,
+  ArrowUp, ArrowDown, ArrowUpRight, ArrowDownRight, ArrowUpCircle, ArrowDownCircle,
   Search, MessageCircle, Repeat, Clock,
   Sun, Moon, Settings,
   MoreVertical, Pencil, Trash2,

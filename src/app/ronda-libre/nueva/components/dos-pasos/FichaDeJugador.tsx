@@ -8,7 +8,8 @@ import { AvisosDeLaCancha } from '../pantalla/AvisosDeLaCancha'
 import { ErrorDelCampo } from './CampoConPlus'
 import { HandicapDeLaFicha } from './HandicapDeLaFicha'
 import { ResultadoDeLaFicha } from './ResultadoDeLaFicha'
-import { TeeDeLaFicha, leFaltaElRojo } from './TeeDeLaFicha'
+import { leFaltaElRojo } from '../RojoNoCargo'
+import { TeeDeLaFicha } from './TeeDeLaFicha'
 import { useAvisarBloqueo } from './useAvisarBloqueo'
 
 interface Props {

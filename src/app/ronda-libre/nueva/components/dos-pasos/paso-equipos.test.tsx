@@ -386,6 +386,26 @@ describe('Timba y Skins', () => {
     expect([...cuerpo().reglas_juego.sorteo].sort()).toEqual([0, 1, 2])
   })
 
+  it('si las parejas no caben con los nombres enteros, van los cortos; el lector sigue oyendo los enteros', async () => {
+    red.creador.rondasRecientes![0].jugadores = [
+      ...red.creador.rondasRecientes![0].jugadores.slice(0, 1),
+      { ...red.creador.rondasRecientes![0].jugadores[1], nombre: 'Maximiliano Undurraga' },
+      { ...red.creador.rondasRecientes![0].jugadores[2], nombre: 'Maximiliano Errázuriz' },
+    ]
+    const ancho = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(200)
+    const medida = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(320)
+    await alPaso2('Timba')
+    await agregar(/^Nico/, /^Maximiliano U/, /^Maximiliano E/)
+    tocar('Sortear parejas')
+    const tramo = within(screen.getByRole('list', { name: 'Parejas' })).getAllByRole('listitem')[0]
+    const aLaVista = tramo.querySelector('.sr-only + [aria-hidden]')?.textContent
+    expect(aLaVista).toContain('M. Undurraga')
+    expect(aLaVista).toContain('M. Errázuriz')
+    expect(aLaVista).not.toContain('Maximiliano')
+    expect(tramo.querySelector('.sr-only')?.textContent).toContain('Maximiliano Undurraga')
+    ancho.mockRestore(); medida.mockRestore()
+  })
+
   it('parejas fijas: se elige al compañero y quedan las dos parejas, una por línea', async () => {
     await alPaso2('Timba', 'Neto', () => tocar(/^La Subterránea/))
     await agregar(...CUATRO)

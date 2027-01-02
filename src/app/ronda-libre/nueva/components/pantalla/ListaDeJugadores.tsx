@@ -24,6 +24,7 @@ import {
   type SugerenciaDeJugador,
 } from '../../hooks/sugerencias-de-jugador'
 import { teeNoExisteParaElGenero } from '@/golf/courses/tee-solo-damas'
+import type { LecturaDelRojo } from '../RojoNoCargo'
 import { Avatar, BotonEditar, CajaDelHcp, FilaDeJugador, inicialesDe, PildoraDeTee } from './FilaDeJugador'
 import { HojaDelHandicap, type JugadorDeLaHoja } from './HojaDelHandicap'
 import { nombresDeTees } from './nombre-de-tee'
@@ -41,7 +42,9 @@ interface Props {
   /** Los tees de los recorridos de la ronda. */
   tees: CourseTee[]
   teeGlobal: string
-  creador: { id: string | null; nombre: string; indice: number | null }
+  /** La lectura del Rojo de damas de la cancha (ver `HojaDelHandicap`). */
+  setup: LecturaDelRojo
+  creador: { id: string | null; nombre: string; indice: number | null; genero: string | null }
   rivales: RivalDelCreador[]
   equipos: EquipoDeLaRonda[]
   /** «Cada uno en su celular»: los demás se suman con el enlace; sus filas no se muestran. */
@@ -117,7 +120,7 @@ export function ListaDeJugadores(props: Props) {
   const jugadorEnLaHoja: JugadorDeLaHoja | null = (() => {
     if (editando === ID_DEL_CREADOR) {
       return {
-        id: ID_DEL_CREADOR, nombre: props.creador.nombre || 'Tú', esCreador: true, indice: props.creador.indice,
+        id: ID_DEL_CREADOR, nombre: props.creador.nombre || 'Tú', esCreador: true, genero: props.creador.genero, indice: props.creador.indice,
         hcpManual: props.hcpManualDe(ID_DEL_CREADOR), tee: teeDelCreador, telefono: null,
       }
     }
@@ -125,7 +128,7 @@ export function ListaDeJugadores(props: Props) {
     if (idx < 0) return null
     const r = props.rivales[idx]
     return {
-      id: r.id, nombre: nombreVisible(idx), esCreador: false, indice: r.handicap, hcpManual: r.hcpManual ?? null,
+      id: r.id, nombre: nombreVisible(idx), esCreador: false, genero: r.genero ?? null, indice: r.handicap, hcpManual: r.hcpManual ?? null,
       tee: teeDelRival(r, props.teeGlobal), telefono: r.profileId ? null : r.telefono,
     }
   })()
@@ -193,6 +196,7 @@ export function ListaDeJugadores(props: Props) {
         modo={props.modo}
         holes={props.holes}
         tees={props.tees}
+        setup={props.setup}
         hcpVisibleDe={props.hcpVisibleDe}
         datosParaMostrar={props.datosParaMostrar}
         onIndice={v => {

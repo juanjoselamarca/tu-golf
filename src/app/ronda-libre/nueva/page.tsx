@@ -122,7 +122,8 @@ export default function NuevaRondaLibrePage() {
                   esFormatoDeEquipo={form.esFormatoDeEquipo}
                   tees={nueva.tees}
                   teeGlobal={form.tees}
-                  creador={{ id: creador.userId, nombre: creador.nombre, indice: creador.indice }}
+                  setup={setup}
+                  creador={{ id: creador.userId, nombre: creador.nombre, indice: creador.indice, genero: creador.genero }}
                   rivales={form.rivales}
                   equipos={form.equipos}
                   ocultarRivales={form.preguntaQuienAnota && !form.anotaPorTodos}

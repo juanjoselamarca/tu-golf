@@ -273,6 +273,10 @@ export function useFormularioDeRonda() {
       setEquipos([])
     }
 
+    // «Cada uno la suya» sin nadie más no dice nada, y escondía el campo para agregar sin dejar cómo volver (Match Play
+    // quitando al rival, y de vuelta a Stroke Play): sin gente se vuelve al valor de partida.
+    if (!siguientes.some(r => r.nombre.trim())) setAnotaPorTodos(true)
+
     setFormatoState(nuevo)
     setRivales(siguientes)
   }

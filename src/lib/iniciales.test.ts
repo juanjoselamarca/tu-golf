@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { esColaDelApellido, esColaDelNombre, esNumeroSuelto, inicialesDelNombre, nombreConInicial, nombresConInicialDelPar, partesDelNombre } from './iniciales'
+import { esColaDelApellido, esColaDelNombre, esNumeroSuelto, inicialesDelNombre, nombreConInicial, nombresConInicialDelPar, nombresCortosDelGrupo, partesDelNombre } from './iniciales'
 
 describe('inicialesDelNombre', () => {
   it('primer nombre y última palabra', () => {
@@ -144,5 +144,15 @@ describe('un apellido unido al medio de tres palabras es el paterno, no el mater
   ])('%s → %s', (nombre, apellido, iniciales) => {
     expect(partesDelNombre(nombre).apellido).toBe(apellido)
     expect(inicialesDelNombre(nombre)).toBe(iniciales)
+  })
+})
+
+describe('nombresCortosDelGrupo', () => {
+  it.each([
+    [['Maximiliano Undurraga', 'Juan José Lamarca', 'Nico', 'Carla Soto'], ['M. Undurraga', 'J. Lamarca', 'Nico', 'C. Soto']],
+    [['Pedro Lamarca', 'Pablo Lamarca', 'Ana Soto', 'Tú'], ['Pedro L.', 'Pablo L.', 'A. Soto', 'Tú']],
+    [['Pedro Lamarca', 'Pedro Lamarca', 'Ana Soto', 'Eva Ríos'], ['Pedro Lamarca', 'Pedro Lamarca', 'A. Soto', 'E. Ríos']],
+  ])('%j → %j', (nombres, cortos) => {
+    expect(nombresCortosDelGrupo(nombres)).toEqual(cortos)
   })
 })
