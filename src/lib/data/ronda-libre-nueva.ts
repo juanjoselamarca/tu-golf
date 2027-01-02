@@ -10,7 +10,8 @@ import { captureError } from '@/lib/error-tracking'
 import { leerCartaDeVarones } from '@/lib/data/carta-de-varones'
 import { canchaCanonica, type CanchaCanonica } from '@/lib/data/courses'
 import { teesQueOfreceLaRondaLibre, type TeeDeLaRondaLibre } from '@/lib/data/course-tees'
-import { sinRojoDeVarones, sinTeesParaElGenero, teeNoExisteParaElGenero } from '@/golf/courses/tee-solo-damas'
+import type { CartaParaComparar } from '@/golf/courses/carta-de-varones'
+import { sinRojoDeVarones, teeNoExisteParaElGenero } from '@/golf/courses/tee-solo-damas'
 import { TEE_SUGERIDO_POR_DEFECTO } from '@/golf/courses/tees-de-recorridos'
 import { leerGeneroDelPerfil } from '@/lib/data/perfil'
 import { leerGenerosDePerfilesCon } from '@/lib/data/generos-de-perfil-lectura'
@@ -204,31 +205,33 @@ export function courseIdParaRepetir(
 }
 
 /**
- * La ficha de varones de cada carta de damas que solo publica el Rojo, para repetirla con un varón: la misma que da el buscador
- * (`fichaDelGenero`). Nueva ronda reemplaza sola las que puede comparar (`leerCartaDeVarones`); en las demás, repetir la ronda
- * volvía a traer la carta frenada. Opcional: si los tees no se pueden leer, la ronda se repite con su carta.
+ * La ficha de varones de cada carta de damas que solo publica el Rojo, para repetirla con un varón. Decide `leerCartaDeVarones`,
+ * la misma que la pantalla: donde no sirve (otro par, sin hoyos), la ronda se repite con su carta, que en gross se crea tal cual.
+ * Solo lee si alguna ronda con un varón está en una ficha de damas. Opcional: si no se puede leer, también queda su carta.
  */
 async function cartasDeVarones(
   supabase: ReturnType<typeof createClient>,
   courseIds: readonly (string | null)[],
   vigentes: ReadonlyMap<string, CanchaCanonica> | null,
 ): Promise<ReadonlyMap<string, string>> {
-  const deVarones = new Map<string, string>()
+  const deDamas = new Set<string>()
   for (const r of vigentes?.values() ?? []) {
     if (r.hermanaAmbigua || !r.hermana) continue
     for (const [ficha, otra] of [[r.canonica, r.hermana], [r.hermana, r.canonica]]) {
-      const suya = fichaDelGenero(ficha, otra, 'M')
-      if (suya.id !== ficha.id && courseIds.includes(ficha.id)) deVarones.set(ficha.id, suya.id)
+      if (courseIds.includes(ficha.id) && fichaDelGenero(ficha, otra, 'M').id !== ficha.id) deDamas.add(ficha.id)
     }
   }
-  if (deVarones.size === 0) return deVarones
-  const { data, error } = await supabase.from('course_tees').select('course_id, nombre').in('course_id', [...deVarones.keys()])
-  if (error) {
-    void captureError(error, { context: 'ronda-libre-nueva.cartas-de-varones', level: 'warning' })
+  if (deDamas.size === 0) return new Map()
+  try {
+    const { data, error } = await supabase.from('course_tees').select('course_id, nombre, genero, rating, slope').in('course_id', [...deDamas])
+    if (error) throw error
+    const tees = (data ?? []) as (CartaParaComparar['tees'][number] & { course_id: string })[]
+    const pares = await Promise.all([...deDamas].map(async id => [id, await leerCartaDeVarones(supabase, id, tees.filter(t => t.course_id === id))] as const))
+    return new Map(pares.flatMap(([id, suya]) => (suya ? [[id, suya] as const] : [])))
+  } catch (err) {
+    void captureError(err, { context: 'ronda-libre-nueva.cartas-de-varones', level: 'warning' })
     return new Map()
   }
-  const tees = (data ?? []) as { course_id: string; nombre: string }[]
-  return new Map([...deVarones].filter(([id]) => sinTeesParaElGenero(tees.filter(t => t.course_id === id), 'M')))
 }
 
 /**
