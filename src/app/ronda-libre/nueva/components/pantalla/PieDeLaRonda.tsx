@@ -39,8 +39,9 @@ export function PieDeLaRonda({ cta, creando, onCrear, onReintentar }: {
   return (
     <div style={pieStyle}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: conLugar ? 48 : undefined }}>
-        {onReintentar && <AlertTriangle size={20} strokeWidth={1.75} aria-hidden="true" style={{ flex: 'none', color: 'var(--error-fg)' }} />}
         <div id="nueva-ronda-aviso" role="status" style={{ ...estiloDeAviso(cta.problema), flex: 1, minWidth: 0, textAlign: onReintentar ? 'left' : 'center' }}>
+          {/* En la línea del texto y no en su propia columna: con letra grande a 320 px el detalle cabe en dos líneas. */}
+          {onReintentar && <AlertTriangle size={18} strokeWidth={1.75} aria-hidden="true" style={{ display: 'inline', verticalAlign: '-4px', marginRight: 4, color: 'var(--error-fg)' }} />}
           {detalle}
         </div>
         {onReintentar && <BotonReintentar alLado onReintentar={onReintentar} />}

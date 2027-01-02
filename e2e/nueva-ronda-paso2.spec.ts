@@ -249,12 +249,12 @@ for (const pantalla of ['dos-pasos', 'clasica'] as const) {
   test(`con la señal lenta no se crea mientras cargan los tees, ni con un segundo toque en «Reintentar»; el botón no se mueve (${pantalla})`, async ({ page }) => {
     let intentos = 0
     // Las lecturas de los tees esperan a que el test las conteste.
-    let esperando: ((ok: boolean) => void)[] = []
-    const contestar = (ok: boolean) => { const todas = esperando; esperando = []; for (const c of todas) c(ok) }
-    let demorar = true
+    let modo: 'espera' | 'falla' | 'sirve' = 'espera'
+    const esperando: (() => void)[] = []
+    const contestar = (como: 'falla' | 'sirve') => { modo = como; for (const seguir of esperando.splice(0)) seguir() }
     await page.route(/\/rest\/v1\/course_tees/, async r => {
-      const ok = demorar ? await new Promise<boolean>(c => { esperando.push(c) }) : true
-      await (ok ? r.fallback() : r.abort())
+      if (modo === 'espera') await new Promise<void>(seguir => { esperando.push(seguir) })
+      await (modo === 'sirve' ? r.fallback() : r.abort()) // El cliente reintenta solo unos segundos antes de darse por vencido.
     })
     await page.route(CREAR, r => { intentos++; return r.abort() })
     await abrir(page, pantalla, 'Stroke Play', 'Gross')
@@ -266,16 +266,17 @@ for (const pantalla of ['dos-pasos', 'clasica'] as const) {
     }
     await frenado('Cargando la cancha…') // La carga inicial.
     await expect.poll(() => esperando.length).toBeGreaterThan(0)
-    contestar(false)
+    contestar('falla')
+    await expect(cta(page)).toHaveText('No cargaron los tees', { timeout: 20_000 })
     const conError = await frenado('No cargaron los tees')
+    modo = 'espera'
     const reintentar = (await boton(cta(page).locator('..'), 'Reintentar').boundingBox())!
     const tocarAhi = () => page.mouse.click(reintentar.x + reintentar.width / 2, reintentar.y + reintentar.height / 2)
     await tocarAhi()
     expect(await frenado('Cargando la cancha…')).toEqual(conError)
     await tocarAhi()
     await expect.poll(() => esperando.length).toBeGreaterThan(0)
-    demorar = false
-    contestar(true)
+    contestar('sirve')
     await expect(cta(page)).toHaveText('Ir al hoyo 1')
     expect(await cta(page).boundingBox()).toEqual(conError)
     expect(intentos).toBe(0)
