@@ -7,7 +7,7 @@ import type { CreadorDeRonda } from '../../hooks/useCreadorDeRonda'
 import type { SearchResult } from '../../hooks/usePlayerSearch'
 
 const red = vi.hoisted(() => ({
-  creador: {} as CreadorDeRonda, tees: [] as CourseTee[], error: false, reintentar: vi.fn(), teesPedidos: [] as string[],
+  creador: {} as CreadorDeRonda, tees: [] as CourseTee[], error: false, rojoSinLeer: undefined as true | undefined, releyendo: false, reintentar: vi.fn(), teesPedidos: [] as string[],
   cuentas: [] as SearchResult[], fetch: vi.fn(), replace: vi.fn(),
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: red.replace }) }))
@@ -41,7 +41,7 @@ vi.mock('../../hooks/useSetupDeCancha', async () => {
       const [recorridosElegidos, setRecorridosElegidos] = useState<string[]>([])
       return {
         details: { par_total: 72, has_holes: true }, tees: red.tees, loops: [], recorridosElegidos, setRecorridosElegidos,
-        cargando: false, error: red.error, reintentar: red.reintentar,
+        cargando: false, error: red.error, rojoSinLeer: red.rojoSinLeer, releyendo: red.releyendo, reintentar: red.reintentar,
       }
     },
   }
@@ -104,7 +104,7 @@ async function agregar(...quienes: RegExp[]) {
 const cuerpo = () => JSON.parse(red.fetch.mock.calls.find(([u]) => String(u).includes('/create'))?.[1].body)
 
 beforeEach(() => {
-  Object.assign(red, { creador: creador(), tees: [tee('Azul'), tee('Blanco'), tee('Rojo')], error: false, cuentas: [], teesPedidos: [] })
+  Object.assign(red, { creador: creador(), tees: [tee('Azul'), tee('Blanco'), tee('Rojo')], error: false, rojoSinLeer: undefined, releyendo: false, cuentas: [], teesPedidos: [] })
   red.reintentar.mockReset()
   red.replace.mockReset()
   red.fetch.mockReset().mockResolvedValue({ ok: true, status: 200, json: async () => ({ codigo: 'ABC123' }) })
@@ -195,6 +195,28 @@ describe('agregar: cuentas e invitados', () => {
     fireEvent.click(cta())
     await waitFor(() => expect(red.fetch).toHaveBeenCalled())
     expect(cuerpo().jugadores[1]).toMatchObject({ nombre: 'Cristián', perfil_sugerido_id: 'p-cris', handicap: 4.5, tees: 'blanco', is_guest: false })
+  })
+
+  it('si el Rojo no cargó, el selector de tee de una dama lo dice con «Reintentar»; a un varón no', async () => {
+    Object.assign(red, { rojoSinLeer: true, tees: [tee('Azul')] })
+    await alPaso2()
+    await agregar(/^Max/)
+    abrirDe('Ana')
+    const aviso = within(ficha()).getByRole('note')
+    expect(aviso.textContent).toContain('Rojo no cargó')
+    tocar('Reintentar', aviso)
+    expect(red.reintentar).toHaveBeenCalledTimes(1)
+    tocar('Listo', ficha())
+    await hojaCerrada()
+    abrirDe('Max')
+    expect(within(ficha()).queryByText(/Rojo/)).toBeNull()
+  })
+
+  it('mientras el Rojo se vuelve a leer, «Reintentar» está apagado', async () => {
+    Object.assign(red, { rojoSinLeer: true, releyendo: true, tees: [tee('Azul'), tee('Blanco')] })
+    await alPaso2()
+    abrirDe('Ana')
+    expect(boton('Reintentar', within(ficha()).getByRole('note')).hasAttribute('disabled')).toBe(true)
   })
 
   it('creadora en Rojo y un varón recordado que salió de Rojo: no lo hereda, y no se crea hasta elegirle tee', async () => {

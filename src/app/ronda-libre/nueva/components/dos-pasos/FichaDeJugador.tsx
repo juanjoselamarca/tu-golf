@@ -8,7 +8,7 @@ import { AvisosDeLaCancha } from '../pantalla/AvisosDeLaCancha'
 import { ErrorDelCampo } from './CampoConPlus'
 import { HandicapDeLaFicha } from './HandicapDeLaFicha'
 import { ResultadoDeLaFicha } from './ResultadoDeLaFicha'
-import { TeeDeLaFicha } from './TeeDeLaFicha'
+import { TeeDeLaFicha, leFaltaElRojo } from './TeeDeLaFicha'
 import { useAvisarBloqueo } from './useAvisarBloqueo'
 
 interface Props {
@@ -29,13 +29,13 @@ export function FichaDeJugador({ jugador, nueva, onCambio, onBloquea, enfocar }:
   // En gross el tee no cambia el score: se elige solo si falta (sin él la ronda no se crea).
   // Si faltaba al abrir la ficha se queda a la vista: que no desaparezca bajo el dedo al elegirlo.
   const [faltaba] = useState(jugador.tee == null)
-  const pideTee = faltaba || jugador.tee == null || (neto && nueva.tees.length > 1)
+  const pideTee = faltaba || jugador.tee == null || (neto && (nueva.tees.length > 1 || leFaltaElRojo(nueva.setup, jugador.genero)))
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {!jugador.esCreador && !jugador.conCuenta && <CampoNombre nombre={jugador.nombre} onNombre={nombre => onCambio({ nombre })} onBloquea={onBloquea} />}
       {neto && <HandicapDeLaFicha jugador={jugador} nueva={nueva} onCambio={onCambio} onBloquea={onBloquea} enfocar={enfocar} />}
       <AvisosDeLaCancha setup={{ ...nueva.setup, details: null }} />
-      {pideTee && nueva.tees.length > 0 && <TeeDeLaFicha tees={nueva.tees} genero={jugador.genero} tee={jugador.tee} onTee={tee => onCambio({ tee })} />}
+      {pideTee && nueva.tees.length > 0 && <TeeDeLaFicha tees={nueva.tees} genero={jugador.genero} tee={jugador.tee} onTee={tee => onCambio({ tee })} setup={nueva.setup} />}
       {neto && <ResultadoDeLaFicha jugador={jugador} nueva={nueva} />}
       {jugador.telefono != null && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
