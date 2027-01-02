@@ -18,6 +18,9 @@ interface Props {
   onComoSeJuega?: () => void
 }
 
+/** El blanco es de 44 px, pero no agranda el renglón del título: aparecer no corre la grilla que se está tocando. */
+const comoSeJuegaStyle = { ...botonDeTextoStyle, margin: '-12px 0 -8px' }
+
 /**
  * Formato, en 2×2: los tres de casi todos y «Más». Con uno de «Más» elegido, la cuarta celda lo nombra y queda marcada: lo
  * elegido nunca está escondido. Tocarla abre siempre la lista.
@@ -29,7 +32,7 @@ export function GrillaDeFormato({ elegido, detalleDelElegido, conAyuda, onFormat
     <Seccion
       id="nueva-ronda-formato"
       titulo="Formato"
-      accion={onComoSeJuega && <button type="button" onClick={onComoSeJuega} style={botonDeTextoStyle}>Cómo se juega</button>}
+      accion={onComoSeJuega && <button type="button" onClick={onComoSeJuega} style={comoSeJuegaStyle}>Cómo se juega</button>}
     >
       <OpcionesEnFila<FormatoJuego | 'mas'>
         tituloId="nueva-ronda-formato"

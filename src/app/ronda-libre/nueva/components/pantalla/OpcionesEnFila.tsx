@@ -20,7 +20,7 @@ export interface OpcionEnFila<T extends string> {
 const GAP = 8
 
 const insigniaStyle: CSSProperties = {
-  position: 'absolute', top: -9, right: -6, minWidth: 26, height: 24, padding: '0 7px', borderRadius: 12,
+  position: 'absolute', top: -10, right: -6, minWidth: 26, height: 22, padding: '0 7px', borderRadius: 11,
   display: 'grid', placeItems: 'center', whiteSpace: 'nowrap', background: 'var(--brand-gold)', color: TEXTO_SOBRE_ORO,
   border: '2px solid var(--bg)', fontSize: FONT_SIZE.caption, fontWeight: 700, lineHeight: 1, fontVariantNumeric: 'tabular-nums',
 }
