@@ -287,6 +287,8 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
   const teeDeHoy = (t: string) => teeIgualODelMismoColor(tees.map(x => x.nombre), t)
   const formDeLaVista: FormularioParaLaVista = form
   const clubDeLaVista: EquiposDeClubParaLaVista = club
+  // Mientras la carta se lee, o si la de varones falló, todavía no se sabe.
+  const sinHcp = (j: { tees: string | null; genero: string | null }) => !setup.cargando && !varonesSinLeer && sinHcpPorTee(tees, j)
   const timbaDeLaVista: JuegoParaLaVista<typeof timba> = timba
   const skinsDeLaVista: JuegoParaLaVista<typeof skins> = skins
 
@@ -319,6 +321,8 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
     diferenciaDelMatch: esMatchNeto ? { jugadorA: ladoDelMatch(jugadores[0]), jugadorB: ladoDelMatch(jugadores[1]) } : null,
 
     elegirCancha, elegirHoyos, cambiarTeeDelCreador,
+    /** La carta no publica un tee suyo: no tiene HCP en ella, y un índice no se lo daría. */
+    sinHcp,
     elegirFormato: (f: FormatoJuego) => elegirFormatoDeLaRonda(piezas, f),
     elegirTimba: () => elegirTimbaDeLaRonda(piezas),
     elegirSkins: () => elegirSkinsDeLaRonda(piezas),

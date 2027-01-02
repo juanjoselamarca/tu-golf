@@ -20,10 +20,10 @@ const cajaStyle: CSSProperties = {
   background: 'var(--input-bg, var(--bg-surface))', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
 }
 
-/** El HCP a 18 hoyos y el tee con que sale; sin índice, la caja lo pide. */
+/** El HCP a 18 hoyos y el tee con que sale; sin índice, la caja lo pide, salvo que en esta carta no le sirva. */
 function CajaDelHcp({ jugador, nombreDelTee }: { jugador: JugadorDelPaso2; nombreDelTee: string | null }) {
   const aMano = jugador.hcpManual != null
-  const pideIndice = jugador.indice == null && !aMano
+  const pideIndice = jugador.indice == null && !aMano && !jugador.sinHcp
   return (
     <span
       style={{

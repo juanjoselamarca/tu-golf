@@ -7,9 +7,9 @@ import { botonDeTextoStyle } from '../pantalla/Seccion'
 
 /** Quién juega solo en gross por ir sin índice, con el camino para ponerlo. */
 export function AvisosDeIndice({ avisos, onPonerIndice }: { avisos: readonly AvisoDeIndice[]; onPonerIndice: (id: string) => void }) {
-  return avisos.map(a => (
+  return avisos.map(({ id, texto }) => (
     <div
-      key={a.id}
+      key={texto}
       role="note"
       style={{
         display: 'flex', flexWrap: 'wrap', alignItems: 'center', columnGap: 8, padding: '4px 12px', borderRadius: 12,
@@ -17,8 +17,8 @@ export function AvisosDeIndice({ avisos, onPonerIndice }: { avisos: readonly Avi
       }}
     >
       <AlertTriangle size={20} strokeWidth={1.75} aria-hidden="true" style={{ flex: 'none', color: 'var(--status-warn-fg)' }} />
-      <span style={{ flex: '1 1 140px', minWidth: 0, overflowWrap: 'anywhere', lineHeight: 1.35 }}>{a.texto}</span>
-      <button type="button" onClick={() => onPonerIndice(a.id)} style={{ ...botonDeTextoStyle, fontSize: FONT_SIZE.small }}>Poner índice</button>
+      <span style={{ flex: '1 1 140px', minWidth: 0, overflowWrap: 'anywhere', lineHeight: 1.35 }}>{texto}</span>
+      {id != null && <button type="button" onClick={() => onPonerIndice(id)} style={{ ...botonDeTextoStyle, fontSize: FONT_SIZE.small }}>Poner índice</button>}
     </div>
   ))
 }

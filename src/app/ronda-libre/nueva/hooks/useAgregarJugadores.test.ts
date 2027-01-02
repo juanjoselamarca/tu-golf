@@ -20,7 +20,7 @@ const agregarRivales = vi.fn()
 function abrir(formato: string, modo: 'neto' | 'gross' = 'neto') {
   const nueva = {
     creador: { userId: 'u1' }, jugadores: [{ nombre: 'Ana', perfilId: null }], frecuentes: gente,
-    form: { formato, modo, rivales: [], tees: 'azul', agregarRivales }, hcpMostrado: () => null, cotizarTee: vi.fn(),
+    form: { formato, modo, rivales: [], tees: 'azul', agregarRivales }, hcpMostrado: () => null, sinHcp: () => false, cotizarTee: vi.fn(),
   } as unknown as NuevaRonda
   return renderHook(() => useAgregarJugadores({ nueva, puedeSumar: true })).result
 }

@@ -64,6 +64,15 @@ function Lista({ modo = 'neto', holes = 18, indiceDelCreador = 12.4, tees = TEES
   )
 }
 
+it('en una carta que solo publica el Rojo de damas, al varón sin índice no se le pide: «—»', () => {
+  render(<Lista tees={[{ nombre: 'Rojo' } as CourseTee]} />)
+  act(() => { ultimoForm?.agregarRival({ nombre: 'Nico', genero: 'M', profileId: 'p1', tees: 'blanco' }) })
+  expect(screen.getByRole('button', { name: 'HCP de Nico: sin dato. Editar' }).textContent).toBe('—')
+  expect(screen.queryByText('Índice')).toBeNull()
+  act(() => { ultimoForm?.agregarRival({ nombre: 'Pía', genero: 'F', profileId: 'p2', tees: 'rojo' }) })
+  expect(screen.getByRole('button', { name: 'Agregar el índice de Pía' }).textContent).toBe('Índice')
+})
+
 const campo = (n: number) => screen.getByLabelText(`Nombre del jugador ${n}`) as HTMLInputElement
 
 beforeEach(() => { busqueda.resultados = [] })

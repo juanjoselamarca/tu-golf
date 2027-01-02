@@ -105,15 +105,17 @@ export function ListaDeJugadores(props: Props) {
     if (!neto) return <>{pildora}{puedeEditarEnGross && <BotonEditar onTocar={abrir} etiqueta={`Editar a ${nombre}`} />}</>
     const aMano = props.hcpManualDe(id) != null
     const hcp = hcpDe(id, indice, tee)
+    // Si la carta no publica un tee suyo, un índice no le daría HCP: no se le pide.
+    const pideIndice = indice == null && !aMano && !sinHcpPorTee(props.tees, { genero: generoDe(id), tees: tee })
     return (
       <>
         {pildora}
         <CajaDelHcp
-          indice={indice}
+          pideIndice={pideIndice}
           hcp={hcp}
           aMano={aMano}
           onTocar={abrir}
-          etiqueta={indice == null && !aMano ? `Agregar el índice de ${nombre}` : `HCP de ${nombre}: ${hcp == null ? 'sin dato' : formatearHandicap(hcp)}${aMano ? ', a mano' : ''}. Editar`}
+          etiqueta={pideIndice ? `Agregar el índice de ${nombre}` : `HCP de ${nombre}: ${hcp == null ? 'sin dato' : formatearHandicap(hcp)}${aMano ? ', a mano' : ''}. Editar`}
         />
       </>
     )

@@ -23,6 +23,11 @@ describe('avisosDeIndice', () => {
     const max = { ...nico, id: 'r2', nombre: 'Max' }
     expect(avisos('stroke_play', [ana, nico, max])).toEqual([{ id: 'r1', texto: '2 juegan gross.' }])
   })
+  it('«Poner índice» no abre a quien no tendría HCP en esta carta; si no le sirve a nadie, queda el aviso solo', () => {
+    const max = { ...nico, id: 'r2', nombre: 'Max' }
+    expect(avisos('stroke_play', [ana, { ...nico, sinHcp: true }, max])).toEqual([{ id: 'r2', texto: '2 juegan gross.' }])
+    expect(avisos('stroke_play', [ana, { ...nico, sinHcp: true }])).toEqual([{ id: null, texto: 'Nico juega gross.' }])
+  })
   it('un HCP a mano que se está convirtiendo no es un jugador sin índice', () => {
     expect(frena('match_play', [ana, { ...nico, hcpManual: 14 }])).toBe(false)
   })

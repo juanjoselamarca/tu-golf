@@ -22,6 +22,8 @@ export interface JugadorDelPaso2 {
   hcpManual: number | null
   /** El HCP que se muestra, a 18 hoyos; `null` = sin índice, sin tee o todavía cargando. */
   hcp: number | null
+  /** La carta no publica un tee suyo: en neto no tiene HCP, y un índice no se lo daría. */
+  sinHcp: boolean
   /** `null` = tiene que elegirlo. */
   tee: string | null
   /** Solo los invitados: a quien tiene cuenta la ronda le llega en la app. */
@@ -64,7 +66,7 @@ export function usePasoDeJugadores(nueva: NuevaRonda) {
     return {
       id: j.id, nombre: j.nombre, esCreador: j.esCreador, conCuenta: !j.esInvitado,
       genero: j.esCreador ? creador.genero : rival?.genero ?? null,
-      indice: j.indicePropio, hcpManual: j.hcpManual, hcp: nueva.hcpMostrado(j),
+      indice: j.indicePropio, hcpManual: j.hcpManual, hcp: nueva.hcpMostrado(j), sinHcp: nueva.sinHcp(j),
       tee: j.tees || null, telefono: j.esInvitado ? j.telefono : null,
     }
   })
@@ -92,7 +94,7 @@ export function usePasoDeJugadores(nueva: NuevaRonda) {
   const agregar = useAgregarJugadores({ nueva, puedeSumar })
   const porEquipos = useEquiposDelPaso2(nueva, lista)
   // Con alguien sin tee en la carta, poner un índice no destraba nada: el botón dice lo que sí.
-  const ronda = { formato: nueva.formatoQueViaja, modo: form.modo, jugadores }
+  const ronda = { formato: nueva.formatoQueViaja, modo: form.modo, jugadores: jugadores.map(j => ({ ...j, sinHcp: nueva.sinHcp(j) })) }
   const avisos = soloEquipos || nueva.cta.problema?.titulo === TITULO_CARTA_DE_DAMAS ? [] : avisosDeIndice(ronda)
 
   return {
