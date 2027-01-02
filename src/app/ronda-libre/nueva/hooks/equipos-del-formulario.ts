@@ -85,6 +85,32 @@ export function equiposSirvenPara(
   return equipos.every(e => e.miembros.length >= porEquipo.min && e.miembros.length <= porEquipo.max)
 }
 
+/**
+ * Los equipos con uno más, sin preguntar a cuál va: al que está cojo; si no, mientras haya un solo equipo se vuelve a repartir
+ * (con cuatro quedan dos parejas) y con dos, al que tenga cupo. `null` = no cabe en ninguno.
+ */
+export function equiposConUnoMas(formato: FormatoJuego, equipos: readonly EquipoDeLaRonda[], id: string): EquipoDeLaRonda[] | null {
+  const porEquipo = jugadoresPorEquipo(formato)
+  if (!porEquipo) return null
+  const ids = equipos.flatMap(e => e.miembros)
+  if (equipos.length < EQUIPOS_PARA_COMPETIR) return repartirEnEquipos(formato, [...ids, id], equipos)
+  const cojo = equipos.findIndex(e => e.miembros.length < porEquipo.min)
+  const destino = cojo >= 0 ? cojo : equipos.findIndex(e => e.miembros.length < porEquipo.max)
+  return destino < 0 ? null : equipos.map((e, i) => (i === destino ? { ...e, miembros: [...e.miembros, id] } : e))
+}
+
+/** ¿Caben todos en un solo equipo (Scramble de cuatro contra el par)? Con uno solo no hay nada que juntar. */
+export function sePuedenJuntar(formato: FormatoJuego, equipos: readonly EquipoDeLaRonda[]): boolean {
+  const porEquipo = jugadoresPorEquipo(formato)
+  return porEquipo !== null && equipos.length > 1 && equipos.flatMap(e => e.miembros).length <= porEquipo.max
+}
+
+/** ¿El único equipo alcanza para dos completos? */
+export function sePuedeRepartir(formato: FormatoJuego, equipos: readonly EquipoDeLaRonda[]): boolean {
+  const porEquipo = jugadoresPorEquipo(formato)
+  return porEquipo !== null && equipos.length === 1 && equipos[0].miembros.length >= porEquipo.min * EQUIPOS_PARA_COMPETIR
+}
+
 /** A qué equipo puede pasar un jugador y, si hace falta, con quién se intercambia. */
 export interface MovimientoDeEquipo {
   /** Índice del equipo de destino. */

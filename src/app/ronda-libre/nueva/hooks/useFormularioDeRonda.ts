@@ -22,10 +22,13 @@ import type { NetoFeature } from '@/golf/billing/plans'
 import { useAccesoNeto } from '@/hooks/useAccesoNeto'
 import {
   destinoParaMover,
+  equiposConUnoMas,
   equiposSirvenPara,
   ID_DEL_CREADOR,
   moverEntreEquipos,
   repartirEnEquipos,
+  sePuedeRepartir,
+  sePuedenJuntar,
   type EquipoDeLaRonda,
 } from './equipos-del-formulario'
 import { useEstadoAlDia } from './useEstadoAlDia'
@@ -119,12 +122,13 @@ export function esRivalEnBlanco(r: RivalDelCreador): boolean {
 /**
  * Suma jugadores a la ronda, de a uno y sobre lo que va quedando. Uno con nombre ocupa primero la tarjeta en blanco
  * (la que se abre sola al elegir un formato que necesita gente), que conserva su id y su equipo. En un formato por
- * equipos el nuevo entra al equipo pedido o, si no se pide ninguno, al primero con cupo. `sinCupo`: los que no caben.
+ * equipos el nuevo entra al equipo pedido o, si no se pide ninguno, al primero con cupo; con `'solos'` los equipos se arman
+ * solos (`equiposConUnoMas`). `sinCupo`: los que no caben.
  */
 function sumarRivales(
   { formato, rivales, equipos }: { formato: FormatoJuego; rivales: RivalDelCreador[]; equipos: EquipoDeLaRonda[] },
   nuevos: RivalDelCreador[],
-  equipoIdx?: number,
+  equipoIdx?: number | 'solos',
 ): { rivales: RivalDelCreador[]; equipos: EquipoDeLaRonda[]; sinCupo: RivalDelCreador[] } {
   const sinCupo: RivalDelCreador[] = []
   for (const nuevo of nuevos) {
@@ -133,9 +137,16 @@ function sumarRivales(
       rivales = rivales.map((r, i) => (i === enBlanco ? { ...nuevo, id: r.id } : r))
       continue
     }
+    if (equipoIdx === 'solos' && isTeamFormat(formato)) {
+      const conEl = rivales.length < maxRivales(formato) ? equiposConUnoMas(formato, equipos, nuevo.id) : null
+      if (!conEl) { sinCupo.push(nuevo); continue }
+      rivales = [...rivales, nuevo]
+      equipos = conEl
+      continue
+    }
     const total = 1 + rivales.length
     const cabeEn = (e: EquipoDeLaRonda | undefined) => puedeSumarCompanero(formato, e?.miembros.length ?? 0, total)
-    const destino = isTeamFormat(formato) ? (equipoIdx ?? equipos.findIndex(cabeEn)) : null
+    const destino = isTeamFormat(formato) ? (typeof equipoIdx === 'number' ? equipoIdx : equipos.findIndex(cabeEn)) : null
     if (rivales.length >= maxRivales(formato) || (destino !== null && (destino < 0 || !cabeEn(equipos[destino])))) {
       sinCupo.push(nuevo)
       continue
@@ -267,7 +278,7 @@ export function useFormularioDeRonda() {
     acomodarAlFormato(nuevo, leerRivales(), formato)
   }
 
-  const sumar = (nuevos: RivalDelCreador[], equipoIdx?: number): RivalDelCreador[] => {
+  const sumar = (nuevos: RivalDelCreador[], equipoIdx?: number | 'solos'): RivalDelCreador[] => {
     const quedan = sumarRivales({ formato, rivales: leerRivales(), equipos: leerEquipos() }, nuevos, equipoIdx)
     setRivales(quedan.rivales)
     setEquipos(quedan.equipos)
@@ -278,12 +289,13 @@ export function useFormularioDeRonda() {
   const agregarRival = (base: DatosDeRival = {}, equipoIdx?: number) => { sumar([rivalVacio(base)], equipoIdx) }
 
   /**
-   * Suma a varios en una sola actualización. Los que vienen sin nombre se ignoran. Devuelve los que no caben en el formato, para avisarlo.
+   * Suma a varios en una sola actualización y deja los equipos armados. Los que vienen sin nombre se ignoran. Devuelve los que
+   * no caben en el formato, para avisarlo.
    */
   const agregarRivales = <B extends DatosDeRival>(bases: readonly B[]): B[] => {
     const conNombre = bases.filter(b => b.nombre?.trim())
     const nuevos = conNombre.map(rivalVacio)
-    const sinCupo = new Set(sumar(nuevos))
+    const sinCupo = new Set(sumar(nuevos, 'solos'))
     return conNombre.filter((_, i) => sinCupo.has(nuevos[i]))
   }
 
@@ -355,6 +367,15 @@ export function useFormularioDeRonda() {
       const movimiento = destinoParaMover(formato, prev, id)
       return movimiento ? moverEntreEquipos(prev, id, movimiento) : prev
     })
+  }
+
+  /** Todos en un equipo, contra el par. */
+  const juntarEquipos = () => {
+    setEquipos(prev => (sePuedenJuntar(formato, prev) ? [{ ...prev[0], miembros: prev.flatMap(e => e.miembros) }] : prev))
+  }
+  /** El equipo único, en dos. */
+  const repartirEquipos = () => {
+    setEquipos(prev => (sePuedeRepartir(formato, prev) ? repartirEnEquipos(formato, prev[0].miembros, prev) : prev))
   }
 
   /**
@@ -494,7 +515,7 @@ export function useFormularioDeRonda() {
     rivales, rivalesEnJuego, rivalesConNombre, filasSinNombre, agregarRival, agregarRivales, actualizarRival, quitarRival,
     problemaDelFormulario,
     repetirRonda,
-    equipos, agregarEquipoRival, quitarEquipo, renombrarEquipo, moverAlEquipo,
+    equipos, agregarEquipoRival, quitarEquipo, renombrarEquipo, moverAlEquipo, juntarEquipos, repartirEquipos,
     hoyosElegidos, elegirHoyos,
     mitad, elegirMitad,
     shotgun, hoyoShotgun, elegirHoyoDeSalida,
