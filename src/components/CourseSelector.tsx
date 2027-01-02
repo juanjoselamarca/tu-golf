@@ -35,9 +35,11 @@ interface CourseSelectorProps {
   enfocarAlAbrir?: boolean
   /** Lo primero bajo el buscador mientras no se escribe (en ronda libre, «Tus últimas rondas»); al buscar, se va. */
   bajoElBuscador?: ReactNode
+  /** Favoritas y recientes con el nombre oficial del club («C.G. Los Leones»), no solo el recorrido («Los Leones»). */
+  conNombreOficial?: boolean
 }
 
-export default function CourseSelector({ onSelect, initialValue, conGenero = true, elegirClub, enfocarAlAbrir = false, bajoElBuscador }: CourseSelectorProps) {
+export default function CourseSelector({ onSelect, initialValue, conGenero = true, elegirClub, enfocarAlAbrir = false, bajoElBuscador, conNombreOficial = false }: CourseSelectorProps) {
   const buscadorRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
     if (enfocarAlAbrir) buscadorRef.current?.focus({ preventScroll: true })
@@ -71,6 +73,7 @@ export default function CourseSelector({ onSelect, initialValue, conGenero = tru
       key={`${course.clubId}_${course.displayName}`}
       course={course}
       showClub={showClub}
+      conNombreOficial={conNombreOficial}
       isSearchResult={isSearchResult}
       fav={isFavorite(course.displayName, course.clubId)}
       onElegir={() => doSelect(course, gender)}

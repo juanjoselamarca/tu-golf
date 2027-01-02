@@ -46,7 +46,7 @@ export function PasoCancha({ nueva, nav, conAyuda = false }: Props) {
         />
       )}
 
-      <TarjetaDeCancha cancha={form.cancha} cargando={cargando} onAbrir={() => nav.abrir('cancha')} />
+      <TarjetaDeCancha cancha={form.cancha} ficha={setup.details?.ficha} cargando={cargando} onAbrir={() => nav.abrir('cancha')} />
       {form.cancha && <AvisosDeLaCancha setup={setup} />}
 
       {!cargando && (

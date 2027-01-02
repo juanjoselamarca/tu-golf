@@ -12,6 +12,7 @@ import {
   segmentoStyle,
 } from '@/app/organizador/nuevo/pasos/estilos'
 import { swatchDeTee } from '@/golf/courses/tee-colors'
+import { teesParaElGenero } from '@/golf/courses/tee-solo-damas'
 import {
   formatearHandicap,
   leerCampoHandicap,
@@ -23,6 +24,7 @@ import type { CourseData } from '@/golf/core/course-handicap'
 import type { ModoJuego } from '@/golf/core/rules'
 import { useCampoHandicap } from '@/hooks/useCampoHandicap'
 import type { CourseTee } from '@/lib/data/ronda-libre-nueva'
+import { leFaltaElRojo, RojoNoCargo, type LecturaDelRojo } from '../RojoNoCargo'
 import { botonDeTextoStyle } from './Seccion'
 import { formulaDelHcp } from './formula-del-hcp'
 import { nombresDeTees } from './nombre-de-tee'
@@ -34,6 +36,8 @@ export interface JugadorDeLaHoja {
   /** Como se ve en la lista («Pedro», «Jugador 2»). */
   nombre: string
   esCreador: boolean
+  /** A un varón no se le ofrece el Rojo; `null` = no se sabe y no se descarta nada. */
+  genero: string | null
   indice: number | null
   hcpManual: number | null
   /** El tee con que juega; `null` = tiene que elegirlo. */
@@ -50,6 +54,8 @@ interface Props {
   /** Hoyos de la ronda: el HCP se muestra y se escribe siempre a 18; en 9 se dice, porque se recibe la mitad. */
   holes: number
   tees: CourseTee[]
+  /** La lectura del Rojo de damas: si no llegó, su fila dice que no cargó y deja reintentar. */
+  setup: LecturaDelRojo
   hcpVisibleDe: (indice: number | null | undefined, tee: string | null | undefined) => number | null
   datosParaMostrar: (tee: string | null | undefined) => CourseData | null
   onIndice: (indice: number | null) => void
@@ -124,7 +130,9 @@ function Contenido(props: Props & { jugador: JugadorDeLaHoja; onHcpPorCorregir: 
   const nombreDeTee = nombresDeTees(props.tees)
   const faltaTee = jugador.tee == null
   // En gross el tee no cambia nada del score: se elige solo si falta.
-  const muestraTees = props.tees.length > 0 && (faltaTee || (neto && props.tees.length > 1))
+  const tees = teesParaElGenero(props.tees, jugador.genero)
+  const faltaElRojo = leFaltaElRojo(props.setup, jugador.genero)
+  const muestraTees = (props.tees.length > 0 || faltaElRojo) && (faltaTee || (neto && (props.tees.length > 1 || faltaElRojo)))
 
   const hcp = aMano ? jugador.hcpManual : props.hcpVisibleDe(jugador.indice, jugador.tee)
   const datos = !aMano && jugador.indice != null ? props.datosParaMostrar(jugador.tee) : null
@@ -207,7 +215,7 @@ function Contenido(props: Props & { jugador: JugadorDeLaHoja; onHcpPorCorregir: 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <span id={`hoja-${jugador.id}-tee`} style={etiquetaPasoStyle}>Tee de salida</span>
           <div role="group" aria-labelledby={`hoja-${jugador.id}-tee`} style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            {props.tees.map(t => {
+            {tees.map(t => {
               const val = t.nombre.toLowerCase()
               const elegido = jugador.tee === val
               const muestra = swatchDeTee(t.nombre)
@@ -239,6 +247,7 @@ function Contenido(props: Props & { jugador: JugadorDeLaHoja; onHcpPorCorregir: 
               )
             })}
           </div>
+          {faltaElRojo && <RojoNoCargo setup={props.setup} />}
           {faltaTee && <p style={{ ...ayudaPasoStyle, color: 'var(--error-fg)' }}>Elige {su} tee: sin él no se crea la ronda.</p>}
         </div>
       )}

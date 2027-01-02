@@ -3,6 +3,7 @@
 import type { CSSProperties } from 'react'
 import { ChevronRight, Search } from '@/components/icons'
 import { EscudoDelClub } from '@/components/mi-golf/resumen/piezas'
+import type { FichaDeLaRonda } from '@/golf/courses/club-oficial'
 import { FONT_SIZE } from '@/lib/font-size'
 import { identidadDelClub } from '../pantalla/identidad-del-club'
 
@@ -14,7 +15,12 @@ const cajaStyle: CSSProperties = {
 const textoStyle: CSSProperties = { flex: 1, minWidth: 0, fontSize: FONT_SIZE.h2, lineHeight: 1.25, overflowWrap: 'anywhere' }
 
 /** La cancha, entera tocable: con ella puesta, su escudo y su nombre oficial; sin ella, el buscador; cargando, su lugar. */
-export function TarjetaDeCancha({ cancha, cargando, onAbrir }: { cancha: string; cargando: boolean; onAbrir: () => void }) {
+export function TarjetaDeCancha({ cancha, ficha = null, cargando, onAbrir }: {
+  cancha: string
+  ficha?: FichaDeLaRonda | null
+  cargando: boolean
+  onAbrir: () => void
+}) {
   if (cargando) return <div role="status" aria-busy="true" aria-label="Cargando la cancha" style={{ ...cajaStyle, cursor: 'default' }} />
   const flecha = <ChevronRight size={20} strokeWidth={1.75} aria-hidden="true" style={{ flex: 'none' }} />
   if (!cancha) {
@@ -26,7 +32,7 @@ export function TarjetaDeCancha({ cancha, cargando, onAbrir }: { cancha: string;
       </button>
     )
   }
-  const { titulo, escudo } = identidadDelClub(cancha)
+  const { titulo, escudo } = identidadDelClub(cancha, ficha)
   return (
     <button type="button" onClick={onAbrir} aria-label={`Cambiar la cancha (${titulo})`} style={cajaStyle}>
       <EscudoDelClub club={escudo} />

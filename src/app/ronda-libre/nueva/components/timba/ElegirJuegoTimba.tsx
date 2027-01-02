@@ -12,7 +12,7 @@ import { Fila, MasReglas, Opciones, SelectorPuntosEspeciales, caption } from '..
 import { OpcionesEnFila } from '../pantalla/OpcionesEnFila'
 import { NOMBRE_PUNTITO, PLANTILLAS_DEL_CATALOGO, bajadaDePlantilla, rotuloDeJugadores } from './catalogo'
 import { ejemploDelHoyo } from './ejemplo-del-hoyo'
-import { FraseDelJuego } from './FraseDelJuego'
+import { FraseDelJuego, type HojaDelValor } from './FraseDelJuego'
 import { FONT_SIZE } from '@/lib/font-size'
 
 interface Props {
@@ -23,6 +23,7 @@ interface Props {
   holes: number
   /** En la vista propia de la Timba: sin la bajada, que repite la frase, y con la frase en renglones corridos. */
   compacta?: boolean
+  hojaDelValor?: HojaDelValor
 }
 
 const PLANTILLAS: readonly PlantillaJuego[] = [...PLANTILLAS_DEL_CATALOGO, 'personalizado_total']
@@ -31,7 +32,7 @@ const PLANTILLAS: readonly PlantillaJuego[] = [...PLANTILLAS_DEL_CATALOGO, 'pers
  * Timba libre en «Nueva ronda»: el juego (fichas de las plantillas), la frase con los valores tocables y, plegado en
  * «Más reglas», el ejemplo con el motor, los puntos especiales y las reglas finas. El modo lo elige «Hándicap».
  */
-export function ElegirJuegoTimba({ timba, onTimba, modo, holes, compacta }: Props) {
+export function ElegirJuegoTimba({ timba, onTimba, modo, holes, compacta, hojaDelValor }: Props) {
   const { config } = timba
   const cambiar = (c: ConfigJuego) => onTimba(conConfig(timba, c))
   const ejemplo = ejemploDelHoyo(config)
@@ -52,7 +53,7 @@ export function ElegirJuegoTimba({ timba, onTimba, modo, holes, compacta }: Prop
         <span style={caption}>
           {compacta ? 'Toca lo subrayado para cambiarlo' : `${bajadaDePlantilla(config.plantilla, holes)} · toca lo subrayado para cambiarlo`}
         </span>
-        <FraseDelJuego config={config} holes={holes} compacta={compacta} onConfig={cambiar} />
+        <FraseDelJuego config={config} holes={holes} compacta={compacta} hoja={hojaDelValor} onConfig={cambiar} />
       </section>
 
       {/* El hándicap de la Timba solo existe en neto: en gross ni se nombra (lo elegido queda por si vuelve a neto). */}

@@ -87,8 +87,15 @@ const cta = () => document.getElementById('nueva-ronda-cta') as HTMLButtonElemen
 const enElPie = () => document.getElementById('nueva-ronda-aviso')?.textContent
 const abrirDe = (nombre: string) => fireEvent.click(within(screen.getByRole('list', { name: 'Jugadores' })).getByText(nombre))
 
-async function alPaso2(formato?: string, modo: 'Neto' | 'Gross' = 'Neto') {
+/** Con la última ronda en su cancha se abre en el paso 2: para elegir otro juego se vuelve al 1, como lo haría el jugador. */
+async function alPaso1() {
   render(<Pantalla />)
+  const donde = () => document.querySelector('[data-vista]')?.getAttribute('data-vista')
+  if (donde() === 'paso2') tocar('Volver')
+  await enVista('paso1')
+}
+async function alPaso2(formato?: string, modo: 'Neto' | 'Gross' = 'Neto') {
+  await alPaso1()
   if (formato) tocar(formato)
   tocar(new RegExp(`^${modo}`))
   tocar('Elegir jugadores')
@@ -517,6 +524,22 @@ describe('el índice', () => {
     expect(nombres()).toEqual(['Ana(tú)Índice 12.413Azul'])
   })
 
+  it('en gross, un índice fuera de rango se dice en la fila y se corrige en su ficha', async () => {
+    red.creador = creador({ indice: 99 })
+    await alPaso2(undefined, 'Gross')
+    expect((cta() as HTMLButtonElement).disabled).toBe(true)
+    expect(nombres()).toEqual(['Ana(tú)Revisa el índice'])
+    abrirDe('Ana')
+    expect(hay('HCP a mano')).toBe(false)
+    fireEvent.change((document.getElementById('ficha-indice') as HTMLInputElement), { target: { value: '9.9' } })
+    // El campo no desaparece bajo el dedo al quedar bien.
+    expect((document.getElementById('ficha-indice') as HTMLInputElement).value).toBe('9.9')
+    tocar('Listo', ficha())
+    await hojaCerrada()
+    expect(nombres()).toEqual(['Ana(tú)'])
+    expect((cta() as HTMLButtonElement).disabled).toBe(false)
+  })
+
   it('un HCP con decimales no vale', async () => {
     await alPaso2()
     abrirDe('Ana')
@@ -613,7 +636,15 @@ describe('los tees y los otros formatos', () => {
 
   it('el resumen de arriba vuelve al paso 1', async () => {
     await alPaso2()
-    tocar('18 hoyos, Stroke Play, Neto')
+    tocar(/18 hoyos, Stroke Play, Neto$/)
     await enVista('paso1')
+    // La fecha se dice solo cuando no es hoy.
+    tocar(/^Fecha/)
+    await screen.findByRole('dialog')
+    tocar(/^Ayer/)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    tocar('Elegir jugadores')
+    await enVista('paso2')
+    expect(boton(/18 hoyos, Stroke Play, Neto, Ayer$/)).toBeTruthy()
   })
 })

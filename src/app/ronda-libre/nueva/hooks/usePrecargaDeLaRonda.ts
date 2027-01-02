@@ -1,21 +1,22 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
-import { queSePrecarga } from './precarga-de-la-ronda'
+import { useEffect, useRef, useState } from 'react'
+import { entradaConLaPrecarga, queSePrecarga, type Entrada } from './precarga-de-la-ronda'
 import type { CreadorDeRonda } from './useCreadorDeRonda'
 import type { FormularioDeRonda } from './useFormularioDeRonda'
 
 /**
  * La pantalla abre con la última ronda (cancha, tee, hoyos, juego, hándicap), o al menos con la última cancha
  * (`queSePrecarga`). Se decide una sola vez, cuando ya llegó todo lo del creador (la cancha recordada llega antes que
- * las rondas), y solo si el usuario no eligió nada.
+ * las rondas), y solo si el usuario no eligió nada. Devuelve con qué paso abre la pantalla de dos pasos; la clásica no lo usa.
  */
 export function usePrecargaDeLaRonda({ creador, form, marcarCanchaPrecargada }: {
   creador: Pick<CreadorDeRonda, 'cargado' | 'rondasRecientes' | 'ultimaCancha'>
   form: Pick<FormularioDeRonda, 'courseId' | 'cancha' | 'precargarUltimaRonda' | 'elegirCancha'>
   marcarCanchaPrecargada: () => void
-}): void {
+}): Entrada {
   const precargada = useRef(false)
+  const [entrada, setEntrada] = useState<Entrada>('paso1')
   useEffect(() => {
     if (!creador.cargado || precargada.current) return
     precargada.current = true
@@ -27,6 +28,8 @@ export function usePrecargaDeLaRonda({ creador, form, marcarCanchaPrecargada }: 
     if (nombrePrecargado) marcarCanchaPrecargada()
     if (precarga && 'ronda' in precarga) form.precargarUltimaRonda(precarga.ronda)
     else if (precarga) form.elegirCancha(precarga.cancha)
+    setEntrada(entradaConLaPrecarga(precarga))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [creador.cargado])
+  return entrada
 }

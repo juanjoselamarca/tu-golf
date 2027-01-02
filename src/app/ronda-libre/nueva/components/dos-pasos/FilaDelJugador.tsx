@@ -4,7 +4,7 @@ import type { CSSProperties } from 'react'
 import { Pencil } from '@/components/icons'
 import { formatearHandicap, formatearIndice } from '@/golf/handicap-index-range'
 import { FONT_SIZE } from '@/lib/font-size'
-import type { JugadorDelPaso2 } from '../../hooks/usePasoDeJugadores'
+import { tieneMalElIndice, type JugadorDelPaso2 } from '../../hooks/usePasoDeJugadores'
 import { LogoDeCuenta } from './LogoDeCuenta'
 import { MuestraDeTee } from './MuestraDeTee'
 
@@ -54,10 +54,12 @@ interface Props {
   onAbrir: () => void
 }
 
-/** Un jugador de la ronda. Toda la fila abre su ficha; en gross, quien no tiene nada que editar (el creador) no es un botón. */
+/** Un jugador de la ronda. Toda la fila abre su ficha; en gross, quien no tiene nada que corregir (el creador) no es un botón. */
 export function FilaDelJugador({ jugador, neto, nombreDelTee, hayTees, onAbrir }: Props) {
   const faltaTee = jugador.tee == null
-  const editable = neto || !jugador.esCreador || (faltaTee && hayTees)
+  // Mal escrito frena la ronda también en gross: se dice en su fila y su ficha lo deja corregir.
+  const indiceMalo = tieneMalElIndice(jugador, neto)
+  const editable = neto || !jugador.esCreador || indiceMalo || (faltaTee && hayTees)
   const nombre = jugador.nombre || 'Tú'
   const contenido = (
     <>
@@ -67,9 +69,9 @@ export function FilaDelJugador({ jugador, neto, nombreDelTee, hayTees, onAbrir }
           {jugador.conCuenta && <LogoDeCuenta />}
           {jugador.esCreador && jugador.nombre && <span style={{ flex: 'none', fontSize: FONT_SIZE.small, color: 'var(--text-2)' }}>(tú)</span>}
         </span>
-        {(neto || faltaTee) && (
-          <span style={{ display: 'block', marginTop: 2, fontSize: FONT_SIZE.small, color: faltaTee ? 'var(--error-fg)' : 'var(--text-2)', fontVariantNumeric: 'tabular-nums' }}>
-            {faltaTee ? 'Elige tee' : conQueJuega(jugador)}
+        {(neto || faltaTee || indiceMalo) && (
+          <span style={{ display: 'block', marginTop: 2, fontSize: FONT_SIZE.small, color: faltaTee || indiceMalo ? 'var(--error-fg)' : 'var(--text-2)', fontVariantNumeric: 'tabular-nums' }}>
+            {faltaTee ? 'Elige tee' : indiceMalo ? 'Revisa el índice' : conQueJuega(jugador)}
           </span>
         )}
       </span>

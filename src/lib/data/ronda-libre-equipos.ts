@@ -13,6 +13,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { isSharedBallFormat } from '@/golf/formats'
 import { handicapDeEquipo } from '@/golf/formats/team-handicap'
 import { resolverCourseData, resolverCourseHandicapSinRedondear, type CourseData } from '@/golf/core/course-handicap'
+import { hoyosDelHcpVisibleDelEquipo } from '@/golf/ronda-libre/hcp-del-equipo'
 import { fetchHoyosDeLaRonda } from './course-holes'
 import { parYSiDeLaRonda, type HoyoDeCatalogoEnVivo } from './ronda-libre'
 import type { HandicapsDeEquipo } from '@/golf/formats/team-handicap'
@@ -39,8 +40,6 @@ export interface RondaNuevaParaEquipos {
 
 const SIN_HANDICAP: HandicapsDeEquipo = { completo: null, juego: null }
 
-/** Los hoyos con que se mide el HCP de equipo que se MUESTRA (`handicap_equipo`): 18 también en una ronda de 9. */
-export const hoyosDelHcpVisibleDelEquipo = (holes: number): number => Math.max(18, holes)
 
 /**
  * FUENTE ÚNICA de los datos de cancha (slope, rating y par de un tee, en la escala de `hoyos`) del HCP de un equipo: la usan

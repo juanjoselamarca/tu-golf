@@ -1,3 +1,5 @@
+import type { VarianteDeNuevaRonda } from './usePantallaDeNuevaRonda'
+
 /**
  * El embudo de «Nueva ronda»: qué pasos dio una visita a la pantalla y cuánto demoró. Parte pura: recibe lo que la
  * pantalla sabe en cada momento y dice qué eventos tocan. Solo mide: nada de la pantalla depende de esto.
@@ -8,6 +10,8 @@ export const EVENTOS_DEL_EMBUDO = {
   abierta: 'nueva_ronda_abierta',
   canchaElegida: 'nueva_ronda_cancha_elegida',
   jugadorAgregado: 'nueva_ronda_jugador_agregado',
+  /** Solo en la pantalla de dos pasos: la primera vez que se ve el paso de los jugadores. */
+  paso2Abierto: 'nueva_ronda_paso_2_abierto',
   /** El de siempre (`useCrearRonda`): el admin lo lee por este nombre. */
   creada: 'ronda_creada',
 } as const
@@ -22,13 +26,20 @@ export interface EstadoDelEmbudo {
   /** Cuándo se montó la pantalla (ms): desde acá se cuenta la carga. */
   montadaEn: number
   /** Cuándo la pantalla quedó usable (ms). `null` = todavía cargando. */
+  listaEn: number | null
+  /** Lo mismo, una vez anotada la visita (`nueva_ronda_abierta`); `null` = falta cargar o saber qué pantalla le tocó. */
   abiertaEn: number | null
   canchaElegida: boolean
   jugadorAgregado: boolean
+  paso2Abierto: boolean
 }
 
 /** Lo que la pantalla sabe ahora. */
 export interface FotoDeLaPantalla {
+  /** Qué pantalla le tocó; `null` = todavía se decide, y la visita no se da por abierta: saldría anotada en la que no es. */
+  variante: VarianteDeNuevaRonda | null
+  /** Ya se vio el paso 2. */
+  enPaso2: boolean
   /** Ya se puede usar (`CreadorDeRonda.cargado`). */
   lista: boolean
   /** `null` = las rondas no se leyeron (plazo vencido o lectura fallida): no se sabe. */
@@ -41,7 +52,7 @@ export interface FotoDeLaPantalla {
 }
 
 export function embudoNuevo(visitaId: string | null, ahora: number): EstadoDelEmbudo {
-  return { visitaId, montadaEn: ahora, abiertaEn: null, canchaElegida: false, jugadorAgregado: false }
+  return { visitaId, montadaEn: ahora, listaEn: null, abiertaEn: null, canchaElegida: false, jugadorAgregado: false, paso2Abierto: false }
 }
 
 /** Segundos enteros desde que abrió. Nunca negativos: el reloj del teléfono puede corregirse hacia atrás. */
@@ -62,16 +73,20 @@ export function avanzarEmbudo(
   foto: FotoDeLaPantalla,
   ahora: number,
 ): { estado: EstadoDelEmbudo; eventos: EventoDelEmbudo[] } {
-  if (estado.abiertaEn === null && !foto.lista) return { estado, eventos: [] }
+  // `listaEn`: cuándo quedó usable de verdad. Lo que después demore en saberse la variante no cuenta como carga.
+  const listaEn = estado.listaEn ?? (foto.lista ? ahora : null)
+  if (estado.abiertaEn === null && (listaEn === null || foto.variante === null)) {
+    return { estado: listaEn === estado.listaEn ? estado : { ...estado, listaEn }, eventos: [] }
+  }
 
-  const abiertaEn = estado.abiertaEn ?? ahora
+  const abiertaEn = estado.abiertaEn ?? listaEn ?? ahora
   const visita_id = estado.visitaId
   const segundos = segundosDesde(abiertaEn, ahora)
   const eventos: EventoDelEmbudo[] = []
 
   if (estado.abiertaEn === null) {
     eventos.push({ nombre: EVENTOS_DEL_EMBUDO.abierta, datos: {
-      visita_id, tiene_recientes: foto.tieneRecientes, segundos_de_carga: segundosDesde(estado.montadaEn, ahora),
+      visita_id, variante: foto.variante, tiene_recientes: foto.tieneRecientes, segundos_de_carga: segundosDesde(estado.montadaEn, abiertaEn),
     } })
   }
   if (!estado.canchaElegida && foto.hayCancha) {
@@ -81,11 +96,17 @@ export function avanzarEmbudo(
     eventos.push({ nombre: EVENTOS_DEL_EMBUDO.jugadorAgregado, datos: { visita_id, segundos } })
   }
 
+  if (!estado.paso2Abierto && foto.enPaso2) {
+    eventos.push({ nombre: EVENTOS_DEL_EMBUDO.paso2Abierto, datos: { visita_id, segundos } })
+  }
+
   return {
     estado: {
       visitaId: visita_id,
       montadaEn: estado.montadaEn,
+      listaEn,
       abiertaEn,
+      paso2Abierto: estado.paso2Abierto || foto.enPaso2,
       canchaElegida: estado.canchaElegida || foto.hayCancha,
       jugadorAgregado: estado.jugadorAgregado || foto.hayOtroJugador,
     },
@@ -100,8 +121,9 @@ export interface DatosDelEmbudo {
 
 /** Lo que se suma a `ronda_creada` para unirla con su visita. */
 export function datosParaRondaCreada(estado: EstadoDelEmbudo, ahora: number): DatosDelEmbudo {
+  const abiertaEn = estado.abiertaEn ?? estado.listaEn
   return {
     visita_id: estado.visitaId,
-    segundos_desde_abrir: estado.abiertaEn === null ? null : segundosDesde(estado.abiertaEn, ahora),
+    segundos_desde_abrir: abiertaEn === null ? null : segundosDesde(abiertaEn, ahora),
   }
 }

@@ -8,6 +8,8 @@ type Formulario = Pick<NuevaRonda, 'creador' | 'form' | 'juego'> & {
   hayEquipos: boolean
   /** El equipo elegido tiene HCP que explicar. */
   hayHcpDelEquipo: () => boolean
+  /** La frase de la Timba tiene el valor elegido (`useValorDeLaTimba`). */
+  hayValorDeTimba: () => boolean
 }
 
 /** Mientras no llega la última ronda no se ofrece nada: lo que se tocara lo pisaría la precarga. */
@@ -26,7 +28,7 @@ const HOJAS_DE: Readonly<Record<Vista, Partial<Record<Hoja, (f: Formulario) => b
   },
   cancha: {},
   mas: { 'como-se-juega': siempre },
-  timba: { 'como-se-juega': siempre },
+  timba: { 'como-se-juega': siempre, 'valor-del-juego': f => f.hayValorDeTimba() },
   skins: { 'como-se-juega': siempre },
   paso2: { ficha: f => f.hayFicha(), equipos: f => f.hayEquipos, 'hcp-del-equipo': f => f.hayHcpDelEquipo() },
   agregar: {},

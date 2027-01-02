@@ -115,3 +115,18 @@ export function nombresConInicialDelPar(a: string, b: string): { a: string; b: s
   const cb = nombreConInicial(b)
   return ca.toLowerCase() === cb.toLowerCase() ? { a, b } : { a: ca, b: cb }
 }
+
+/**
+ * Los nombres cortos de un grupo que se lee junto (las parejas de una Timba): `nombreConInicial`; los que así quedan
+ * iguales («Pedro Lamarca» y «Pablo Lamarca»), el nombre de pila y la inicial del apellido («Pedro L.», «Pablo L.»), y si
+ * tampoco se distinguen, enteros. Mismo orden que `nombres`.
+ */
+export function nombresCortosDelGrupo(nombres: readonly string[]): string[] {
+  const unicoEn = (lista: readonly string[], i: number) => lista.every((n, j) => j === i || n.toLowerCase() !== lista[i].toLowerCase())
+  const conInicial = nombres.map(nombreConInicial)
+  const conPila = nombres.map(n => {
+    const p = partesDelNombre(n)
+    return p.apellido ? `${p.pila} ${p.apellido[0].toUpperCase()}.` : p.completo
+  })
+  return nombres.map((n, i) => (unicoEn(conInicial, i) ? conInicial[i] : unicoEn(conPila, i) ? conPila[i] : n))
+}

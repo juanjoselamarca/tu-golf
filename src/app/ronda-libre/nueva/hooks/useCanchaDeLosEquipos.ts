@@ -2,11 +2,12 @@
 
 import { useEffect, useState } from 'react'
 import type { CourseData } from '@/golf/core/course-handicap'
-import { canchaDeLosEquipos, hoyosDelHcpVisibleDelEquipo } from '@/lib/data/ronda-libre-equipos'
+import { hoyosDelHcpVisibleDelEquipo } from '@/golf/ronda-libre/hcp-del-equipo'
+import { canchaDeLosEquipos } from '@/lib/data/ronda-libre-equipos'
 import { captureError } from '@/lib/error-tracking'
 import { createClient } from '@/lib/supabase'
 
-/** La espera antes de cada reintento si la lectura falla (la señal en el club va y viene). */
+/** La espera antes de cada reintento si la lectura falla (la señal en el club va y viene). Después se intenta al volver la señal. */
 const ESPERAS_MS: readonly number[] = [2000, 5000, 10000]
 
 interface Args {
@@ -36,6 +37,8 @@ export function useCanchaDeLosEquipos({ activo, courseId, holes, hoyoInicio, rec
     const deLaCancha = JSON.stringify(cancha)
     let vigente = true
     let reloj: ReturnType<typeof setTimeout> | undefined
+    /** Se acabaron los reintentos: lo que sigue lo parte la señal o volver a la app. */
+    let detenido = false
     const leer = async (intento: number) => {
       try {
         const datosDe = canchaDeLosEquipos(createClient(), cancha, { lanzarSiFalla: true })
@@ -45,11 +48,26 @@ export function useCanchaDeLosEquipos({ activo, courseId, holes, hoyoInicio, rec
       } catch (err) {
         if (!vigente) return
         if (intento < ESPERAS_MS.length) reloj = setTimeout(() => void leer(intento + 1), ESPERAS_MS[intento])
-        else void captureError(err, { context: 'ronda-libre.nueva.cancha-de-los-equipos', level: 'warning', meta: { courseId: cancha.courseId, tees: pedidos } })
+        else {
+          detenido = true
+          void captureError(err, { context: 'ronda-libre.nueva.cancha-de-los-equipos', level: 'warning', meta: { courseId: cancha.courseId, tees: pedidos } })
+        }
       }
     }
+    const alVolver = () => {
+      if (!detenido || document.visibilityState !== 'visible') return
+      detenido = false
+      void leer(0)
+    }
+    window.addEventListener('online', alVolver)
+    document.addEventListener('visibilitychange', alVolver)
     void leer(0)
-    return () => { vigente = false; clearTimeout(reloj) }
+    return () => {
+      vigente = false
+      clearTimeout(reloj)
+      window.removeEventListener('online', alVolver)
+      document.removeEventListener('visibilitychange', alVolver)
+    }
   }, [clave])
 
   return tee => (tee && leidos.cancha === claveDeCancha ? leidos.porTee.get(tee) ?? null : null)

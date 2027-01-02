@@ -101,8 +101,15 @@ const enElPie = () => document.getElementById('nueva-ronda-aviso')?.textContent
 const marcada = (name: string | RegExp) => boton(name).getAttribute('aria-pressed') === 'true' || boton(name).getAttribute('aria-checked') === 'true'
 
 /** Elige en el paso 1 cualquier formato o juego, esté a la vista o en «Más», y pasa al paso 2. */
-async function alPaso2(juego: string, modo: 'Neto' | 'Gross' = 'Neto', armar?: () => void) {
+/** Con la última ronda en su cancha se abre en el paso 2: para elegir otro juego se vuelve al 1, como lo haría el jugador. */
+async function alPaso1() {
   render(<Pantalla />)
+  const donde = () => document.querySelector('[data-vista]')?.getAttribute('data-vista')
+  if (donde() === 'paso2') tocar('Volver')
+  await enVista('paso1')
+}
+async function alPaso2(juego: string, modo: 'Neto' | 'Gross' = 'Neto', armar?: () => void) {
+  await alPaso1()
   if (JUEGOS_A_LA_VISTA.some(f => nombreDelJuego(f) === juego)) tocar(juego)
   else {
     tocar('Más')
@@ -237,9 +244,19 @@ describe('equipos con jugadores', () => {
     const hoja = screen.getByRole('dialog')
     const textos = within(hoja).getAllByRole('listitem').map(l => l.textContent)
     expect(textos[0]).toBe('Ana15 % de 13')
-    expect(textos[1]).toBe('Nico35 % de 9')
+    expect(textos[1]).toBe('Nico35 % de 8')
     expect(hoja.textContent).not.toMatch(/\d[.,]\d/)
     expect(textos[2]).toBe(`HCP del equipo${boton(/^HCP del equipo/, document.body).querySelector('b')?.textContent}`)
+  })
+
+  it('cada fila dice el mismo HCP del que se saca su parte, aunque el individual salga de otra fuente (acá, índice + 1)', async () => {
+    await alPaso2('Scramble')
+    await agregar(/^Nico/, /^Max/)
+    const enFilas = filas('Equipo 1').slice(0, 3).map(f => /\d[.,]\d(\d+)/.exec(f)?.[1])
+    tocar(/^HCP del equipo/)
+    const enLaHoja = within(screen.getByRole('dialog')).getAllByRole('listitem').slice(0, 3).map(l => /de (\d+)$/.exec(l.textContent ?? '')?.[1])
+    expect(enLaHoja.every(Boolean)).toBe(true)
+    expect(enFilas).toEqual(enLaHoja)
   })
 
   it('con tres en desorden, cada nombre lleva su parte: la mayor al HCP más bajo', async () => {
@@ -279,7 +296,7 @@ describe('equipos con jugadores', () => {
     await alPaso2('Stroke Play')
     await agregar(/^Nico/)
     tocar('Cada uno la suya')
-    tocar('18 hoyos, Stroke Play, Neto')
+    tocar(/18 hoyos, Stroke Play, Neto/)
     await enVista('paso1')
     tocar('Scramble')
     tocar('Elegir equipos')
@@ -293,7 +310,7 @@ describe('equipos con jugadores', () => {
   it('de Scramble con equipos a Stroke Play: siguen todos, sin equipos, y se elige la tarjeta', async () => {
     await alPaso2('Scramble')
     await agregar(...CUATRO)
-    tocar('18 hoyos, Scramble, Neto')
+    tocar(/18 hoyos, Scramble, Neto/)
     await enVista('paso1')
     tocar('Stroke Play')
     tocar('Elegir jugadores')
@@ -377,6 +394,26 @@ describe('Timba y Skins', () => {
     expect(hay('Cada uno la suya')).toBe(false)
     await crear()
     expect([...cuerpo().reglas_juego.sorteo].sort()).toEqual([0, 1, 2])
+  })
+
+  it('si las parejas no caben con los nombres enteros, van los cortos; el lector sigue oyendo los enteros', async () => {
+    red.creador.rondasRecientes![0].jugadores = [
+      ...red.creador.rondasRecientes![0].jugadores.slice(0, 1),
+      { ...red.creador.rondasRecientes![0].jugadores[1], nombre: 'Maximiliano Undurraga' },
+      { ...red.creador.rondasRecientes![0].jugadores[2], nombre: 'Maximiliano Errázuriz' },
+    ]
+    const ancho = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(200)
+    const medida = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(320)
+    await alPaso2('Timba')
+    await agregar(/^Nico/, /^Maximiliano U/, /^Maximiliano E/)
+    tocar('Sortear parejas')
+    const tramo = within(screen.getByRole('list', { name: 'Parejas' })).getAllByRole('listitem')[0]
+    const aLaVista = tramo.querySelector('.sr-only + [aria-hidden]')?.textContent
+    expect(aLaVista).toContain('M. Undurraga')
+    expect(aLaVista).toContain('M. Errázuriz')
+    expect(aLaVista).not.toContain('Maximiliano')
+    expect(tramo.querySelector('.sr-only')?.textContent).toContain('Maximiliano Undurraga')
+    ancho.mockRestore(); medida.mockRestore()
   })
 
   it('parejas fijas: se elige al compañero y quedan las dos parejas, una por línea', async () => {

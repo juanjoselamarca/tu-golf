@@ -36,7 +36,7 @@ export function SeccionJuego({ formato, juego, onFormato, modo, holes, timba, sk
   const [banner, setBanner] = useState<'timba' | 'skins' | null>(null)
 
   const opcion = (e: EleccionDeJuego): OpcionEnFila<EleccionDeJuego> => {
-    const base = { valor: e, texto: nombreDelJuego(e), detalle: jugadoresDelJuego(e) }
+    const base = { valor: e, texto: nombreDelJuego(e), detalle: jugadoresDelJuego(e, true) }
     if (e !== 'timba' && e !== 'skins') return base
     const puede = e === 'timba' ? timba.puedeElegir : skins.puedeElegir
     return { ...base, detalle: puede ? base.detalle : MARCA_PROXIMAMENTE, deshabilitada: !puede }

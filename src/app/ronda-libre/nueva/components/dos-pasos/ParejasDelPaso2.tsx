@@ -3,28 +3,40 @@
 import { Shuffle } from '@/components/icons'
 import { hoyosPorTramoParejo, type Pareja } from '@/golf/formats/personalizado'
 import { FONT_SIZE } from '@/lib/font-size'
+import { nombresCortosDelGrupo } from '@/lib/iniciales'
+import { useCabeEnteroEnLinea } from '../../hooks/useCabeEnteroEnLinea'
 import { conCompanero, parejasFijas, sortear, sorteoVigente, tramosDelSorteo } from '../../hooks/timba-del-formulario'
 import type { NuevaRonda } from '../../hooks/useNuevaRonda'
 import { secundario } from '../estilos'
 import { OpcionesEnFila } from '../pantalla/OpcionesEnFila'
 import { Seccion, botonDeTextoStyle } from '../pantalla/Seccion'
 
-// Las columnas crecen parejo hasta lo que mide cada nombre: el corto se lee entero y solo el largo termina en «…».
+// Las columnas crecen parejo hasta lo que mide cada nombre: solo el que ni acortado cabe termina en «…».
 const lineaStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(0, max-content) auto minmax(0, max-content)', justifyContent: 'start', whiteSpace: 'pre' }
 const nombreStyle: React.CSSProperties = { overflow: 'hidden', textOverflow: 'ellipsis' }
 
-/** Dos parejas, una por línea: un nombre largo nunca tapa a su compañero. El lector de pantalla oye quién va contra quién. */
-function DosParejas({ nombreDe, parejas }: { nombreDe: (i: number) => string; parejas: readonly [Pareja, Pareja] }) {
+const medidaStyle: React.CSSProperties = { position: 'absolute', visibility: 'hidden', whiteSpace: 'pre', width: 'max-content' }
+
+/**
+ * Dos parejas, una por línea: un nombre largo nunca tapa a su compañero. Si alguna línea no cabe con los nombres enteros, las
+ * dos van con los cortos (dos «Maximil…» no dicen quién es quién). El lector de pantalla oye quién va contra quién.
+ */
+function DosParejas({ nombreDe: entero, parejas }: { nombreDe: (i: number) => string; parejas: readonly [Pareja, Pareja] }) {
+  const enteras = parejas.map(p => p.map(entero).join(' · ')).join('\n')
+  const { caja, medida, cabe } = useCabeEnteroEnLinea(enteras)
+  const cortos = nombresCortosDelGrupo([0, 1, 2, 3].map(entero))
+  const nombreDe = (i: number) => (cabe ? entero(i) : cortos[i])
   return (
-    <span style={{ flex: 1, minWidth: 0, fontSize: FONT_SIZE.small, lineHeight: 1.5, color: 'var(--text)' }}>
-      <span className="sr-only">{parejas.map(p => p.map(nombreDe).join(' y ')).join(' contra ')}</span>
-      <span aria-hidden="true" style={{ display: 'block' }}>
+    <span style={{ position: 'relative', flex: 1, minWidth: 0, overflow: 'hidden', fontSize: FONT_SIZE.small, lineHeight: 1.5, color: 'var(--text)' }}>
+      <span className="sr-only">{parejas.map(p => p.map(entero).join(' y ')).join(' contra ')}</span>
+      <span ref={caja} aria-hidden="true" style={{ display: 'block' }}>
         {parejas.map(([a, b], i) => (
           <span key={i} style={lineaStyle}>
             <span style={nombreStyle}>{nombreDe(a)}</span><span>{' · '}</span><span style={nombreStyle}>{nombreDe(b)}</span>
           </span>
         ))}
       </span>
+      <span ref={medida} aria-hidden="true" style={medidaStyle}>{enteras}</span>
     </span>
   )
 }

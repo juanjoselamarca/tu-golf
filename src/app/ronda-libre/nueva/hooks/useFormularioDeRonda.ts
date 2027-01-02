@@ -33,7 +33,7 @@ import {
 } from './equipos-del-formulario'
 import { useEstadoAlDia } from './useEstadoAlDia'
 import { nombreDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
-import { fechaLocal } from './fecha-de-la-ronda'
+import { useDiaDeHoy } from './useDiaDeHoy'
 import type { NuevesRepetidos } from './useSetupDeCancha'
 
 export const FALTA_UN_NOMBRE = 'Falta un nombre'
@@ -199,7 +199,11 @@ export function useFormularioDeRonda() {
   // en vez de los dos primeros del catálogo (`useSetupDeCancha`). Elegir otra cancha a mano los suelta.
   const [nuevesRepetidos, setNuevesRepetidos] = useState<NuevesRepetidos | null>(null)
   const [tees, setTees] = useState('blanco')
-  const [fecha, setFecha] = useState(() => fechaLocal(new Date()))
+  // Sin tocarla, la ronda es de hoy, y «hoy» puede cambiar con la pantalla abierta (`useDiaDeHoy`). La elegida queda.
+  const hoy = useDiaDeHoy()
+  const [fechaElegida, setFechaElegida] = useState<string | null>(null)
+  const fecha = fechaElegida ?? hoy
+  const setFecha = (f: string) => setFechaElegida(f === hoy ? null : f)
 
   const [formato, setFormatoState] = useState<FormatoJuego>('stroke_play')
   // Lo que el usuario PIDIÓ (botón o ronda repetida). El modo que se muestra y
@@ -268,6 +272,10 @@ export function useFormularioDeRonda() {
       siguientes = [...siguientes, ...rivalesEnBlanco(Math.max(0, rivalesIniciales(nuevo) - siguientes.length))]
       setEquipos([])
     }
+
+    // «Cada uno la suya» sin nadie más no dice nada, y escondía el campo para agregar sin dejar cómo volver (Match Play
+    // quitando al rival, y de vuelta a Stroke Play): sin gente se vuelve al valor de partida.
+    if (!siguientes.some(r => r.nombre.trim())) setAnotaPorTodos(true)
 
     setFormatoState(nuevo)
     setRivales(siguientes)

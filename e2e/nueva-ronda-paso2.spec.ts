@@ -1,5 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import { adminDePruebas, simulacionHabilitada } from './helpers/simulacion-lb/base'
+import { alPaso1 } from './helpers/nueva-ronda'
 import { cleanupRondaFixture, createRondaFixture, getTestUserId } from './helpers/ronda-fixture'
 
 /**
@@ -43,6 +44,7 @@ test.afterAll(async () => {
 async function abrir(page: Page, pantalla: 'dos-pasos' | 'clasica', formato: 'Stroke Play' | 'Match Play', modo: 'Neto' | 'Gross' = 'Neto') {
   await page.route('**/api/ronda-libre/pantalla', r => r.fulfill({ json: { pantalla: 'a_pedido' } }))
   await page.goto(`/ronda-libre/nueva?pantalla=${pantalla}`)
+  if (pantalla === 'dos-pasos') await alPaso1(page)
   await expect(boton(page, /^Cambiar la cancha/)).toBeVisible({ timeout: 30_000 })
   await boton(page, new RegExp(`^${formato}`)).click()
   await boton(page, new RegExp(`^${modo}`)).click()
@@ -166,7 +168,7 @@ for (const recarga of [false, true]) test(`«atrás» desde el anotador sale de 
   await abrir(page, 'dos-pasos', 'Stroke Play', 'Gross')
   if (recarga) {
     await page.reload()
-    await vista(page, 'paso1')
+    await alPaso1(page)
     await expect(boton(page, /^Cambiar la cancha/)).toBeVisible({ timeout: 30_000 })
     await boton(page, /^Gross/).click()
     await boton(page, 'Elegir jugadores').click()

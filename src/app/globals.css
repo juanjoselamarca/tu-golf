@@ -522,6 +522,20 @@
     .plegable-summary svg { transition: none; }
   }
 
+  /* La fila que acaba de cambiar de equipo: fondo por un momento. Sin movimiento, aparece y se va sin transición. */
+  .fila-que-cambia {
+    margin-inline: -8px;
+    padding-inline: 8px;
+    border-radius: 10px;
+    transition: background-color 250ms;
+  }
+  .fila-que-cambia[data-cambio] {
+    background-color: var(--status-open-bg);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .fila-que-cambia { transition: none; }
+  }
+
   /* Golden divider line */
   .gold-divider {
     width: 100%;

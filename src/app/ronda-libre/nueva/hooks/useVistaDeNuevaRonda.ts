@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   alVolver, esHoja, esVista, INICIO, loQueCorresponde, navegar, pasosHasta,
   type AccionDeNavegacion, type EstadoDeNavegacion, type Hoja, type Vista,
@@ -66,12 +66,14 @@ export function irALaPrimeraEntrada(): Promise<void> {
  * - Abrir una vista o una hoja agrega una entrada con `pushState`, no con `router.push`: Next lo integra sin volver a
  *   pedir ni montar la página, y el formulario (que vive en memoria) no se pierde.
  * - Cada entrada lleva su vista, su hoja y la visita que la creó; `?vista=` es solo el reflejo, nunca se lee. Tras recargar quedan en el historial entradas de la
- *   visita anterior, con un formulario que ya no existe: llegar a una de ellas muestra el paso 1, no un paso 2 vacío.
+ *   visita anterior, con un formulario que ya no existe: al llegar a una de ellas se vuelve sola a la primera de todas. Así
+ *   no quedan «atrás» que no hacen nada, ni un «adelante» desde el anotador que abra otra vez la ronda ya creada.
  * - `puedeMostrar` dice si la vista puede dibujar una hoja con lo elegido ahora. «Adelante» puede caer en la entrada de una que
  *   ya no: se vuelve sola a la de abajo, que es la misma vista sin hoja. Reescribir la entrada no sirve: quedarían dos iguales
  *   seguidas, y el próximo «atrás» no haría nada.
  *   `puedeEstar` dice lo mismo de una vista entera (agregar jugadores cuando ya no caben). Lo que no corresponde tampoco se abre.
- * - `entrada: 'paso2'` deja el paso 1 debajo, para que «atrás» lleve a él.
+ * - `entrada: 'paso2'` deja el paso 1 debajo, para que «atrás» lleve a él. Puede llegar después de montar (la última ronda se
+ *   lee por red): vale una sola vez, y solo si todavía no se abrió nada.
  */
 export function useVistaDeNuevaRonda({ entrada = 'paso1', puedeMostrar = siempre, puedeEstar = siempre }: {
   entrada?: 'paso1' | 'paso2'
@@ -82,6 +84,9 @@ export function useVistaDeNuevaRonda({ entrada = 'paso1', puedeMostrar = siempre
   const visita = useRef<string | null>(null)
   const debajo = useRef(0)
   const volviendoHasta = useRef(0)
+  /** La pantalla ya está en su primera entrada, con la marca de esta visita. */
+  const [asentada, setAsentada] = useState(false)
+  const seAbrioAlgo = useRef(false)
   const corresponde = useRef({ puedeMostrar, puedeEstar })
   useLayoutEffect(() => { corresponde.current = { puedeMostrar, puedeEstar } })
 
@@ -92,27 +97,41 @@ export function useVistaDeNuevaRonda({ entrada = 'paso1', puedeMostrar = siempre
     if (ahora === antes) return
     // Una entrada que se cerraría sola al dibujarla no se anota: el toque no haría nada y «adelante» volvería a caer en ella.
     if (pasosHasta(ahora, loQueCorresponde(ahora, corresponde.current)) > 0) return
+    seAbrioAlgo.current = true
     window.history.pushState({ [CLAVE]: { ...ahora, visita: visita.current, debajo: debajo.current } }, '', urlDe(ahora))
     poner(ahora)
   }, [leer, poner])
 
-  useEffect(() => {
+  // Antes de pintar: quien entra directo al paso 2 no ve pasar el paso 1.
+  useLayoutEffect(() => {
     const ruta = window.location.pathname
-    const volverAlInicio = () => {
-      // La entrada en que se está puede ser de una visita anterior, con las suyas debajo: se cuentan antes de reescribirla.
+    let respaldo: ReturnType<typeof setTimeout> | undefined
+    const partirDeCero = () => {
+      clearTimeout(respaldo)
+      // Si el navegador no se movió, la entrada puede ser de una visita anterior, con las suyas debajo: se cuentan antes de reescribirla.
       debajo.current = entradasDebajo(marcaDe(window.history.state))
       window.history.replaceState({ [CLAVE]: { ...INICIO, visita: visita.current, debajo: debajo.current } }, '', urlDe(INICIO))
       poner(previo => navegar(previo, { tipo: 'historial', a: INICIO }))
+      setAsentada(true)
+    }
+    const volverAlInicio = () => {
+      const pasos = entradasDebajo(marcaDe(window.history.state))
+      if (pasos === 0) return partirDeCero()
+      poner(previo => navegar(previo, { tipo: 'historial', a: INICIO }))
+      volviendoHasta.current = Date.now() + ESPERA_DEL_HISTORIAL_MS
+      clearTimeout(respaldo)
+      respaldo = setTimeout(partirDeCero, ESPERA_DEL_HISTORIAL_MS)
+      window.history.go(-pasos)
     }
 
     // Una sola vez por visita, aunque React monte el efecto dos veces (StrictMode).
     if (visita.current === null) {
       visita.current = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`
       volverAlInicio()
-      if (entrada === 'paso2') mover({ tipo: 'abrir', vista: 'paso2' })
     }
 
     const alMoverseElHistorial = (e: PopStateEvent) => {
+      clearTimeout(respaldo)
       if (window.location.pathname !== ruta) return // Sale de «Nueva ronda»: la página se desmonta sola.
       volviendoHasta.current = 0
       const marca = marcaDe(e.state)
@@ -125,8 +144,15 @@ export function useVistaDeNuevaRonda({ entrada = 'paso1', puedeMostrar = siempre
       poner(previo => navegar(previo, { tipo: 'historial', a: { vista, hoja } }))
     }
     window.addEventListener('popstate', alMoverseElHistorial)
-    return () => window.removeEventListener('popstate', alMoverseElHistorial)
-  }, [entrada, mover, poner])
+    return () => {
+      clearTimeout(respaldo)
+      window.removeEventListener('popstate', alMoverseElHistorial)
+    }
+  }, [poner])
+
+  useLayoutEffect(() => {
+    if (entrada === 'paso2' && asentada && !seAbrioAlgo.current) mover({ tipo: 'abrir', vista: 'paso2' })
+  }, [entrada, asentada, mover])
 
   const retroceder = useCallback((pasos: number) => {
     // Un doble toque en «atrás» son dos pedidos antes del primer `popstate`: el segundo se llevaría otra vista.

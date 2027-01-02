@@ -37,6 +37,11 @@ async function elegirCancha(page: Page, buscar: string, nombre: RegExp) {
   await expect(boton(page, /^Cambiar la cancha/)).toContainText(nombre)
 }
 
+/** Las pruebas entran sin última ronda (paso 1); si ya creó alguna o nunca, que es lo que prende las ayudas, lo dice cada una. */
+const RONDAS = /rest\/v1\/rondas_libres\?select=/
+const yaCreo = (page: Page, si: boolean) =>
+  page.route(RONDAS, r => r.fulfill({ json: si && /select=id&/.test(r.request().url()) ? [{ id: 'previa' }] : [] }))
+
 test.beforeEach(async ({ page }) => {
   escrituras = []
   await page.route('**/api/ronda-libre/pantalla', r => r.fulfill({ json: { pantalla: 'a_pedido' } }))
@@ -47,6 +52,7 @@ test.beforeEach(async ({ page }) => {
     escrituras.push(`${metodo} ${r.request().url()}`)
     return r.abort()
   })
+  await yaCreo(page, true)
   await page.goto('/ronda-libre/nueva?pantalla=dos-pasos')
   await vista(page, 'paso1')
   await expect(page.getByRole('group', { name: 'Hoyos' }).first()).toBeVisible({ timeout: 30_000 })
@@ -191,4 +197,13 @@ test('«adelante» hacia una hoja que ya no corresponde no traba el paso 1', asy
   await boton(page, 'Stroke Play').click()
   await page.evaluate(() => window.history.forward())
   await sigueVivo()
+})
+
+test('solo quien nunca creó una ronda ve las ayudas', async ({ page }) => {
+  const ayuda = page.getByText('cuenta cada golpe', { exact: true })
+  await expect(ayuda).toHaveCount(0)
+  await page.unroute(RONDAS)
+  await yaCreo(page, false)
+  await page.reload()
+  await expect(ayuda).toBeVisible({ timeout: 30_000 })
 })

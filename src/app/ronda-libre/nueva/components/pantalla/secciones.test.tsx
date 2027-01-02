@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { ID_DEL_CREADOR, type RivalDelCreador } from '../../hooks/useFormularioDeRonda'
 import { LineaDeFecha } from './LineaDeFecha'
 import { ArreglarEquipos } from './ArreglarEquipos'
@@ -210,6 +210,32 @@ describe('ArreglarEquipos', () => {
       expect([texto.style.textOverflow, columna.style.width, columna.style.height, resto.length]).toEqual(['ellipsis', '44px', '44px', 0])
     }
     expect(screen.queryByRole('button', { name: /^Quitar/ })).toBeNull()
+  })
+
+  it('en columnas: al tocar se realzan las dos filas que cambiaron, el lector lo oye, y el realce se va', () => {
+    vi.useFakeTimers()
+    const { container } = hoja(true)
+    const realzadas = () => [...container.querySelectorAll('[data-cambio]')].map(f => f.textContent)
+    fireEvent.click(screen.getByRole('button', { name: /^Pedro: / }))
+    expect(screen.getByRole('status').textContent).toBe(`Pedro y ${LARGO} cambiaron de equipo`)
+    expect(realzadas()).toEqual(['Pedro', LARGO])
+    act(() => { vi.advanceTimersByTime(2000) })
+    expect(realzadas()).toEqual([])
+    expect(screen.getByRole('status').textContent).not.toBe('')
+  })
+
+  it('la flecha apunta al otro equipo: abajo en el primero, arriba en el segundo', () => {
+    hoja(true)
+    const flecha = (n: RegExp) => screen.getByRole('button', { name: n }).querySelector('svg')?.getAttribute('class')
+    expect(flecha(/^Pedro: /)).toContain('arrow-down')
+    expect(flecha(/^Carla: /)).toContain('arrow-up')
+  })
+
+  it('la clásica no anuncia ni realza', () => {
+    const { container } = hoja(false)
+    fireEvent.click(screen.getByRole('button', { name: `Cambiar con ${LARGO}` }))
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(container.querySelector('[data-cambio]')).toBeNull()
   })
 })
 

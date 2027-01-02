@@ -1,9 +1,9 @@
 'use client'
 
-import type { CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { campoGrandeStyle } from '@/app/organizador/nuevo/pasos/estilos'
 import type { FormatoJuego } from '@/golf/core/rules'
-import { ArrowUpDown } from '@/components/icons'
+import { ArrowDown, ArrowUp } from '@/components/icons'
 import { NOMBRE_EQUIPO_MAX, nombreVisibleDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
 import { puedeSumarEquipo } from '@/golf/ronda-libre/plantilla-de-jugadores'
 import { nombreOJugadorN } from '@/lib/nombre-de-jugador'
@@ -33,18 +33,27 @@ export function nombreDelIntegrante({ rivales, nombreDelCreador }: Pick<PropsDeE
 const enUnaLineaStyle: CSSProperties = { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
 /** La columna de la derecha: el botón de mover o, en la fila que no lo tiene, el mismo espacio. */
 const columnaStyle: CSSProperties = { flex: 'none', width: 44, height: 44 }
+/** Cuánto quedan realzadas las filas que cambiaron. */
+const MS_DEL_REALCE = 1600
 
 /** Corregir los equipos que se armaron solos: mover a alguien, renombrar, sumar o quitar un equipo rival. Es el contenido de la hoja «Equipos» de las dos pantallas. */
 export function ArreglarEquipos({ enColumnas = false, ...props }: PropsDeEquipos & {
   /**
-   * Dos columnas parejas: el nombre en una línea y mover como ícono, con la frase para el lector de pantalla. «Quitar» no va
-   * junto al nombre del equipo: lo pone quien muestra la hoja, con las demás acciones. La clásica no lo pide.
+   * Dos columnas parejas: el nombre en una línea y mover como flecha hacia el otro equipo, con la frase para el lector de
+   * pantalla. Al mover, se realzan las filas que cambiaron y el lector oye el resultado. «Quitar» no va junto al nombre del
+   * equipo: lo pone quien muestra la hoja, con las demás acciones. La clásica no lo pide.
    */
   enColumnas?: boolean
 }) {
   const totalJugadores = 1 + props.rivales.length
   const esRival = (id: string) => props.rivales.some(r => r.id === id)
   const nombreDe = (id: string) => nombreDelIntegrante(props, id)
+  const [cambio, setCambio] = useState<{ ids: readonly string[]; texto: string } | null>(null)
+  useEffect(() => {
+    if (!cambio?.ids.length) return
+    const t = setTimeout(() => setCambio({ ids: [], texto: cambio.texto }), MS_DEL_REALCE)
+    return () => clearTimeout(t)
+  }, [cambio])
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {props.equipos.map((equipo, equipoIdx) => (
@@ -71,19 +80,36 @@ export function ArreglarEquipos({ enColumnas = false, ...props }: PropsDeEquipos
                 ? `Cambiar con ${nombreDe(movimiento.intercambiaCon)}`
                 : `Mover a ${nombreVisibleDeEquipo(props.equipos[movimiento.equipoIdx].nombre, movimiento.equipoIdx)}`
               : null
+            const mover = () => {
+              props.onMoverAlEquipo(id)
+              if (!enColumnas || !movimiento) return
+              const otro = movimiento.intercambiaCon
+              setCambio({
+                ids: otro ? [id, otro] : [id],
+                texto: otro
+                  ? `${nombreDe(id)} y ${nombreDe(otro)} cambiaron de equipo`
+                  : `${nombreDe(id)} pasó a ${nombreVisibleDeEquipo(props.equipos[movimiento.equipoIdx].nombre, movimiento.equipoIdx)}`,
+              })
+            }
+            const Flecha = movimiento && movimiento.equipoIdx > equipoIdx ? ArrowDown : ArrowUp
+            const realzada = !!cambio?.ids.includes(id)
             return (
-              <div key={id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 44 }}>
+              <div
+                key={id}
+                {...(enColumnas && { className: 'fila-que-cambia', 'data-cambio': realzada || undefined })}
+                style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minHeight: 44 }}
+              >
                 <span style={{ fontSize: FONT_SIZE.body, color: 'var(--text)', ...(enColumnas && enUnaLineaStyle) }}>{nombreDe(id)}</span>
                 {texto && (
                   <button
                     type="button"
                     aria-label={enColumnas ? `${nombreDe(id)}: ${texto}` : undefined}
-                    onClick={() => props.onMoverAlEquipo(id)}
+                    onClick={mover}
                     style={enColumnas
                       ? { ...botonDeTextoStyle, ...columnaStyle, padding: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }
                       : { ...botonDeTextoStyle, fontSize: FONT_SIZE.body }}
                   >
-                    {enColumnas ? <ArrowUpDown size={20} strokeWidth={1.75} aria-hidden="true" /> : texto}
+                    {enColumnas ? <Flecha size={24} strokeWidth={1.75} aria-hidden="true" /> : texto}
                   </button>
                 )}
                 {!texto && enColumnas && <span aria-hidden="true" style={columnaStyle} />}
@@ -97,6 +123,7 @@ export function ArreglarEquipos({ enColumnas = false, ...props }: PropsDeEquipos
           + Agregar equipo rival
         </button>
       )}
+      {enColumnas && <span role="status" className="sr-only">{cambio?.texto ?? ''}</span>}
     </div>
   )
 }
