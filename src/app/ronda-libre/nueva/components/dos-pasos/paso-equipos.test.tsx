@@ -101,14 +101,14 @@ const enElPie = () => document.getElementById('nueva-ronda-aviso')?.textContent
 const marcada = (name: string | RegExp) => boton(name).getAttribute('aria-pressed') === 'true' || boton(name).getAttribute('aria-checked') === 'true'
 
 /** Elige en el paso 1 cualquier formato o juego, esté a la vista o en «Más», y pasa al paso 2. */
-async function alPaso2(juego: string, modo: 'Neto' | 'Gross' = 'Neto') {
+async function alPaso2(juego: string, modo: 'Neto' | 'Gross' = 'Neto', armar?: () => void) {
   render(<Pantalla />)
   if (JUEGOS_A_LA_VISTA.some(f => nombreDelJuego(f) === juego)) tocar(juego)
   else {
     tocar('Más')
     await enVista('mas')
     tocar(new RegExp(`^${juego}`))
-    if (/Timba|Skins/.test(juego)) { await waitFor(() => expect(hay('Listo')).toBe(true)); tocar('Listo') }
+    if (/Timba|Skins/.test(juego)) { await waitFor(() => expect(hay('Listo')).toBe(true)); armar?.(); tocar('Listo') }
     await enVista('paso1')
   }
   tocar(new RegExp(`^${modo}`))
@@ -353,6 +353,15 @@ describe('solo equipos', () => {
   })
 })
 
+/** A la vista, una pareja por línea y sin «contra»; el lector de pantalla oye la frase entera. */
+function parejasEnDosLineas(en: HTMLElement) {
+  const frase = en.querySelector('.sr-only')?.textContent ?? ''
+  expect(frase).toMatch(/^\S+ y \S+ contra \S+ y \S+$/)
+  const lineas = [...(en.querySelector('.sr-only + [aria-hidden]')?.children ?? [])] as HTMLElement[]
+  expect(lineas.map(l => l.textContent)).toEqual(frase.split(' contra ').map(p => p.replace(' y ', ' · ')))
+  expect(lineas.every(l => l.style.textOverflow === 'ellipsis' && l.style.whiteSpace === 'nowrap')).toBe(true)
+}
+
 describe('Timba y Skins', () => {
   it('parejas que rotan: con los cuatro se sortean, y cambiar a uno obliga a sortear de nuevo', async () => {
     await alPaso2('Timba')
@@ -362,10 +371,19 @@ describe('Timba y Skins', () => {
     await agregar(/^Max/)
     tocar('Sortear parejas')
     expect(filas('Parejas').map(t => t.slice(0, 8))).toEqual([expect.stringMatching(/^1 al 6/), expect.stringMatching(/^7 al 12/), expect.stringMatching(/^13 al 1/)])
+    for (const tramo of within(screen.getByRole('list', { name: 'Parejas' })).getAllByRole('listitem')) parejasEnDosLineas(tramo)
     expect(cta().disabled).toBe(false)
     expect(hay('Cada uno la suya')).toBe(false)
     await crear()
     expect([...cuerpo().reglas_juego.sorteo].sort()).toEqual([0, 1, 2])
+  })
+
+  it('parejas fijas: se elige al compañero y quedan las dos parejas, una por línea', async () => {
+    await alPaso2('Timba', 'Neto', () => tocar(/^La Subterránea/))
+    await agregar(...CUATRO)
+    tocar(/^Nico/, screen.getByRole('group', { name: 'Tu pareja' }))
+    parejasEnDosLineas(screen.getByRole('group', { name: 'Tu pareja' }).parentElement as HTMLElement)
+    expect(document.body.textContent).toMatch(/Ana y Nico contra \S+ y \S+/)
   })
 
   it('Skins: el que no tiene índice se dice una vez, en la lista, y al ponerlo se crea', async () => {

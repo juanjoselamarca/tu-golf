@@ -9,7 +9,19 @@ import { secundario } from '../estilos'
 import { OpcionesEnFila } from '../pantalla/OpcionesEnFila'
 import { Seccion, botonDeTextoStyle } from '../pantalla/Seccion'
 
-const contraStyle: React.CSSProperties = { flex: 1, minWidth: 0, fontSize: FONT_SIZE.small, lineHeight: 1.4, color: 'var(--text)', overflowWrap: 'anywhere' }
+const lineaStyle: React.CSSProperties = { display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
+
+/** Dos parejas, una por línea: con nombres largos cada una se corta en la suya. El lector de pantalla oye quién va contra quién. */
+function DosParejas({ nombreDe, parejas }: { nombreDe: (i: number) => string; parejas: readonly [Pareja, Pareja] }) {
+  return (
+    <span style={{ flex: 1, minWidth: 0, fontSize: FONT_SIZE.small, lineHeight: 1.5, color: 'var(--text)' }}>
+      <span className="sr-only">{parejas.map(p => p.map(nombreDe).join(' y ')).join(' contra ')}</span>
+      <span aria-hidden="true" style={{ display: 'block' }}>
+        {parejas.map((p, i) => <span key={i} style={lineaStyle}>{p.map(nombreDe).join(' · ')}</span>)}
+      </span>
+    </span>
+  )
+}
 
 /**
  * Las parejas de la Timba, cuando ya están los cuatro: fijas, se elige al compañero del creador; rotativas, se sortean y quedan
@@ -20,7 +32,7 @@ export function ParejasDelPaso2({ nueva }: { nueva: NuevaRonda }) {
   const jugadores = nueva.jugadoresDeLaTimba
   if (!timba || timba.config.unidad === 'individual' || jugadores.length !== 4) return null
   const ids = jugadores.map(j => j.id)
-  const nombres = ([a, b]: Pareja) => `${jugadores[a].nombre || 'Tú'} y ${jugadores[b].nombre || 'Tú'}`
+  const nombreDe = (i: number) => jugadores[i].nombre || 'Tú'
 
   if (timba.config.unidad === 'parejas_fijas') {
     const parejas = parejasFijas(timba, ids)
@@ -33,7 +45,7 @@ export function ParejasDelPaso2({ nueva }: { nueva: NuevaRonda }) {
           valor={timba.companeroDelCreador}
           onElegir={id => setTimba(conCompanero(timba, id))}
         />
-        {parejas && <span style={contraStyle}>{nombres(parejas[0])} contra {nombres(parejas[1])}</span>}
+        {parejas && <DosParejas nombreDe={nombreDe} parejas={parejas} />}
       </Seccion>
     )
   }
@@ -49,12 +61,12 @@ export function ParejasDelPaso2({ nueva }: { nueva: NuevaRonda }) {
     >
       {orden ? (
         <ol aria-label="Parejas" style={{ listStyle: 'none', margin: 0, padding: 0, borderTop: '1px solid var(--border)' }}>
-          {tramosDelSorteo(orden).map(([p1, p2], i) => (
+          {tramosDelSorteo(orden).map((parejasDelTramo, i) => (
             <li key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 48, padding: '8px 0', borderBottom: '1px solid var(--border)' }}>
               <span style={{ flex: 'none', minWidth: 64, fontSize: FONT_SIZE.small, color: 'var(--text-2)', fontVariantNumeric: 'tabular-nums' }}>
                 {porTramo ? `${i * porTramo + 1} al ${(i + 1) * porTramo}` : `${i + 1}°`}
               </span>
-              <span style={contraStyle}>{nombres(p1)} contra {nombres(p2)}</span>
+              <DosParejas nombreDe={nombreDe} parejas={parejasDelTramo} />
             </li>
           ))}
         </ol>
