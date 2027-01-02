@@ -23,12 +23,14 @@ async function elegirCancha(page: Page, buscar: string, nombre: RegExp) {
   await boton(page, /^(Buscar cancha|Cambiar la cancha)/).click()
   await vista(page, 'cancha')
   await page.getByLabel('Buscar cancha').fill(buscar)
-  const club = page.locator('div[style*="min-height: 60px"]', { hasText: nombre }).first()
-  await expect(club).toBeVisible({ timeout: 20_000 })
-  await club.click()
+  await expect(page.getByText('Resultados')).toBeVisible({ timeout: 20_000 })
+  // La primera mención es el club; abierto, la segunda es su primera cancha.
+  const menciones = page.locator('[data-vista="cancha"]').getByText(nombre)
+  await expect(menciones.first()).toBeVisible({ timeout: 20_000 })
+  await menciones.first().click()
   await expect(async () => {
     if (await page.locator('[data-vista="cancha"]').count()) {
-      await page.locator('div[style*="min-height: 56px"]', { hasText: nombre }).first().click({ timeout: 1_000 })
+      await menciones.nth(1).click({ timeout: 1_000 })
     }
     await expect(page.locator('[data-vista]')).toHaveAttribute('data-vista', 'paso1', { timeout: 1_000 })
   }).toPass({ timeout: 15_000 })
