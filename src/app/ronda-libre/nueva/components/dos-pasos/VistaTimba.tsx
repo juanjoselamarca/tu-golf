@@ -10,7 +10,7 @@ export function VistaTimba({ nueva, nav }: { nueva: NuevaRonda; nav: Navegacion 
   const { timba } = nueva
   return (
     <VistaDelJuego nueva={nueva} nav={nav} juego="timba" subtitulo={SUBTITULO_TIMBA} onElegir={nueva.elegirTimba}>
-      {timba.timba && <ElegirJuegoTimba timba={timba.timba} onTimba={timba.setTimba} modo={nueva.form.modo} holes={nueva.forma.holes} />}
+      {timba.timba && <ElegirJuegoTimba compacta timba={timba.timba} onTimba={timba.setTimba} modo={nueva.form.modo} holes={nueva.forma.holes} />}
     </VistaDelJuego>
   )
 }

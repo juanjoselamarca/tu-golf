@@ -21,6 +21,8 @@ interface Props {
   /** El modo de la ronda (lo elige «Hándicap»): el ejemplo aclara que no cuenta hándicap. */
   modo: ModoJuego
   holes: number
+  /** En la vista propia de la Timba: sin la bajada, que repite la frase, y con la frase en renglones corridos. */
+  compacta?: boolean
 }
 
 const PLANTILLAS: readonly PlantillaJuego[] = [...PLANTILLAS_DEL_CATALOGO, 'personalizado_total']
@@ -29,7 +31,7 @@ const PLANTILLAS: readonly PlantillaJuego[] = [...PLANTILLAS_DEL_CATALOGO, 'pers
  * Timba libre en «Nueva ronda»: el juego (fichas de las plantillas), la frase con los valores tocables y, plegado en
  * «Más reglas», el ejemplo con el motor, los puntos especiales y las reglas finas. El modo lo elige «Hándicap».
  */
-export function ElegirJuegoTimba({ timba, onTimba, modo, holes }: Props) {
+export function ElegirJuegoTimba({ timba, onTimba, modo, holes, compacta }: Props) {
   const { config } = timba
   const cambiar = (c: ConfigJuego) => onTimba(conConfig(timba, c))
   const ejemplo = ejemploDelHoyo(config)
@@ -47,8 +49,10 @@ export function ElegirJuegoTimba({ timba, onTimba, modo, holes }: Props) {
       />
 
       <section aria-label="Así se juega" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-        <span style={caption}>{bajadaDePlantilla(config.plantilla, holes)} · toca lo subrayado para cambiarlo</span>
-        <FraseDelJuego config={config} holes={holes} onConfig={cambiar} />
+        <span style={caption}>
+          {compacta ? 'Toca lo subrayado para cambiarlo' : `${bajadaDePlantilla(config.plantilla, holes)} · toca lo subrayado para cambiarlo`}
+        </span>
+        <FraseDelJuego config={config} holes={holes} compacta={compacta} onConfig={cambiar} />
       </section>
 
       {/* El hándicap de la Timba solo existe en neto: en gross ni se nombra (lo elegido queda por si vuelve a neto). */}
