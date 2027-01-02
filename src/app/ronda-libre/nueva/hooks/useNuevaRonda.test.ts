@@ -597,6 +597,22 @@ describe('useNuevaRonda — «Has jugado con»', () => {
     expect(p.v().jugadores).toHaveLength(2)
     expect(p.v().cta.problema).toMatchObject({ titulo: 'Falta un tee', detalle: 'Elige el tee de Diego.' })
   })
+
+  it('con HCP a mano y el tee por elegir, el botón pide el tee: no se queda en «Cargando la cancha»', () => {
+    // Los datos de un jugador sin tee no llegan nunca: esperar por ellos sería para siempre.
+    red.indiceParaHcp = { estado: 'cargando' }
+    const DIEGO = con('Diego', { perfilId: 'p1', genero: 'M', tees: 'rojo' })
+    red.creador = { ...red.creador, genero: 'F', rondasRecientes: [ronda({ jugadores: [DIEGO] })] }
+    const p = montar()
+    toques(p, n => n.elegirCancha(CANCHA), n => n.elegirFormato('scramble'), n => n.cambiarTeeDelCreador('rojo'),
+      n => n.form.agregarRivales(n.frecuentes.map(f => ({ nombre: f.nombre, handicap: f.indice, tees: f.tee, profileId: f.perfilId, genero: f.genero }))),
+      n => n.form.ponerHcpManual(n.form.rivales[0].id, 11))
+    expect(p.v().jugadores[1]).toMatchObject({ tees: null, hcpManual: 11 })
+    expect(p.v().cta.texto).toBe('Falta un tee')
+    expect(p.v().reintentar).toBeUndefined()
+    toques(p, n => n.form.actualizarRival(0, 'tees', 'blanco'))
+    expect(p.v().cta.texto).toBe('Cargando la cancha…')
+  })
 })
 
 describe('useNuevaRonda — ¿ya creó una ronda?', () => {
