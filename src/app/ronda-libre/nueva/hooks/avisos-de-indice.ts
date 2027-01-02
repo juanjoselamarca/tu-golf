@@ -12,6 +12,7 @@ interface Jugador {
 }
 
 export interface AvisoDeIndice {
+  /** A quién abre «Poner índice»: con varios, al primero. */
   id: string
   texto: string
   /** Sin ese índice la ronda no se crea; si no, el jugador compite solo en gross. */
@@ -19,7 +20,7 @@ export interface AvisoDeIndice {
 }
 
 /**
- * Qué decir de cada jugador sin índice, con la misma respuesta del validador (`sinIndiceEnLaRonda`) y el formato que viaja.
+ * Qué decir de los jugadores sin índice, en un solo aviso (con varios, cuántos: cada fila ya dice a quién le falta), con la misma respuesta del validador (`sinIndiceEnLaRonda`) y el formato que viaja.
  * Cuando basta con el índice de uno cualquiera no se nombra a nadie, salvo que haya uno solo: lo dice el botón.
  */
 export function avisosDeIndice<J extends Jugador>({ jugadores, ...ronda }: Pick<RondaAValidar, 'formato' | 'modo'> & { jugadores: readonly J[] }): AvisoDeIndice[] {
@@ -27,13 +28,17 @@ export function avisosDeIndice<J extends Jugador>({ jugadores, ...ronda }: Pick<
   const sin = sinIndiceEnLaRonda({ ...ronda, jugadores: jugadores.map(j => ({ ...j, indice: j.indice ?? j.hcpManual ?? null })) })
   if (!sin || (sin.consecuencia === 'falta-uno' && jugadores.length > 1)) return []
   const frena = sin.consecuencia !== 'juegan-gross'
-  return sin.jugadores.map(j => ({
+  const [j, ...otros] = sin.jugadores
+  if (!j) return []
+  const cuantos = otros.length + 1
+  if (cuantos > 1) return [{ id: j.id, frena, texto: frena ? `Faltan ${cuantos} índices.` : `${cuantos} juegan gross.` }]
+  return [{
     id: j.id,
     frena,
     texto: frena
       ? (j.esCreador ? 'Falta tu índice.' : `Falta el índice de ${j.nombre}.`)
       : (j.esCreador ? 'Juegas gross.' : `${j.nombre} juega gross.`),
-  }))
+  }]
 }
 
 /** Timba y Skins dicen lo mismo con otra frase («Para jugar neto, Pía necesita hándicap.»). */
