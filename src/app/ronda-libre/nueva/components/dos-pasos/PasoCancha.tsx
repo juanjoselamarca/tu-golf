@@ -2,6 +2,7 @@
 
 import { NOMBRE_PLANTILLA } from '@/golf/formats/personalizado'
 import type { ModoJuego } from '@/golf/core/rules'
+import { esperandoLaPrecarga } from '../../hooks/hojas-de-la-vista'
 import type { NuevaRonda } from '../../hooks/useNuevaRonda'
 import type { Navegacion } from '../../hooks/useVistaDeNuevaRonda'
 import { AvisoDeRepetir } from '../AvisoDeRepetir'
@@ -28,10 +29,9 @@ interface Props {
 
 /** Paso 1: dónde, cuántos hoyos y a qué se juega. Viene armado con la última ronda y de acá se pasa a los jugadores. */
 export function PasoCancha({ nueva, nav, conAyuda = false }: Props) {
-  const { creador, form, setup, club, timba, repetir, juego } = nueva
+  const { form, setup, club, timba, repetir, juego } = nueva
   const elegido = juego ?? form.formato
-  // Mientras no llega la última ronda no se ofrece nada: lo que se tocara lo pisaría la precarga.
-  const cargando = !creador.cargado && !form.cancha
+  const cargando = esperandoLaPrecarga(nueva)
 
   return (
     <>
@@ -59,7 +59,7 @@ export function PasoCancha({ nueva, nav, conAyuda = false }: Props) {
             conAyuda={conAyuda}
             onFormato={nueva.elegirFormato}
             onMas={() => nav.abrir('mas')}
-            onComoSeJuega={juego ? () => nav.abrirHoja('como-se-juega') : undefined}
+            onComoSeJuega={nav.puedeAbrir('como-se-juega') ? () => nav.abrirHoja('como-se-juega') : undefined}
           />
 
           <Seccion id="nueva-ronda-score" titulo="Score">

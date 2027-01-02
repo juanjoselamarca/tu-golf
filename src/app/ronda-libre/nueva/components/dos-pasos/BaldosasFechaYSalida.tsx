@@ -10,12 +10,12 @@ import { HojaDeFecha } from './HojaDeFecha'
 import { HojaDeSalida } from './HojaDeSalida'
 
 /**
- * Lo que casi nunca se toca: la fecha y el hoyo de salida, con su valor a la vista. Con 9 hoyos no hay salida: el nueve
- * elegido ya dice dónde se empieza.
+ * Lo que casi nunca se toca: la fecha y el hoyo de salida, con su valor a la vista. Con 9 hoyos no hay salida
+ * (`hojas-de-la-vista.ts`).
  */
 export function BaldosasFechaYSalida({ nueva, nav }: { nueva: NuevaRonda; nav: Navegacion }) {
   const { form, setup, forma, recorridos } = nueva
-  const conSalida = form.hoyosElegidos === 18
+  const conSalida = nav.puedeAbrir('salida')
   const hoy = new Date()
   return (
     <div style={{ display: 'grid', gridTemplateColumns: conSalida ? 'repeat(2, minmax(0, 1fr))' : 'minmax(0, 1fr)', gap: 8 }}>
@@ -24,7 +24,7 @@ export function BaldosasFechaYSalida({ nueva, nav }: { nueva: NuevaRonda; nav: N
 
       <HojaDeFecha abierta={nav.hoja === 'fecha'} onCerrar={nav.cerrar} fecha={form.fecha} onFecha={form.setFecha} hoy={hoy} />
       <HojaDeSalida
-        abierta={nav.hoja === 'salida' && conSalida}
+        abierta={nav.hoja === 'salida'}
         onCerrar={nav.cerrar}
         tramos={tramosDeLaRonda(setup.loops, recorridos, forma.holes).map(t => ({
           ...t, titulo: t.recorrido ? `${t.recorrido}, ${rotuloDelTramo(t)}` : rotuloDelTramo(t),

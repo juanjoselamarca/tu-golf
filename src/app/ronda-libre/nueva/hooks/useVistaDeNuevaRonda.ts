@@ -13,6 +13,8 @@ const CLAVE = 'nuevaRonda'
 /** Cuánto se espera el `popstate` de un «atrás» pedido desde la pantalla antes de volver a aceptar toques. */
 const ESPERA_DEL_HISTORIAL_MS = 500
 
+const siempre = () => true
+
 type Marca = EstadoDeNavegacion & { visita: string }
 
 /** La URL de ahora con (o sin) `?vista=`; los demás parámetros quedan. El paso 1 no lleva ninguno. */
@@ -32,9 +34,15 @@ function urlDe({ vista }: EstadoDeNavegacion): string {
  *   pedir ni montar la página, y el formulario (que vive en memoria) no se pierde.
  * - Cada entrada lleva su vista, su hoja y la visita que la creó; `?vista=` es solo el reflejo, nunca se lee. Tras recargar quedan en el historial entradas de la
  *   visita anterior, con un formulario que ya no existe: llegar a una de ellas muestra el paso 1, no un paso 2 vacío.
+ * - `puedeMostrar` dice si la vista puede dibujar una hoja con lo elegido ahora. «Adelante» puede caer en la entrada de una que
+ *   ya no: se vuelve sola a la de abajo, que es la misma vista sin hoja. Reescribir la entrada no sirve: quedarían dos iguales
+ *   seguidas, y el próximo «atrás» no haría nada.
  * - `entrada: 'paso2'` deja el paso 1 debajo, para que «atrás» lleve a él.
  */
-export function useVistaDeNuevaRonda({ entrada = 'paso1' }: { entrada?: 'paso1' | 'paso2' } = {}) {
+export function useVistaDeNuevaRonda({ entrada = 'paso1', puedeMostrar = siempre }: {
+  entrada?: 'paso1' | 'paso2'
+  puedeMostrar?: (vista: Vista, hoja: Hoja) => boolean
+} = {}) {
   const [estado, poner, leer] = useEstadoAlDia<EstadoDeNavegacion>(INICIO)
   const visita = useRef<string | null>(null)
   const volviendoHasta = useRef(0)
@@ -84,9 +92,15 @@ export function useVistaDeNuevaRonda({ entrada = 'paso1' }: { entrada?: 'paso1' 
     window.history.go(-pasos)
   }, [])
 
+  const puedeAbrir = (hoja: Hoja) => puedeMostrar(estado.vista, hoja)
+  const hojaQueNoVa = estado.hoja !== null && !puedeAbrir(estado.hoja)
+  useEffect(() => { if (hojaQueNoVa) retroceder(1) }, [hojaQueNoVa, retroceder])
+
   return {
     vista: estado.vista,
-    hoja: estado.hoja,
+    hoja: hojaQueNoVa ? null : estado.hoja,
+    /** ¿Esta vista puede mostrar esa hoja ahora? Lo que la abre se dibuja solo si puede. */
+    puedeAbrir,
     abrir: useCallback((vista: Vista) => mover({ tipo: 'abrir', vista }), [mover]),
     abrirHoja: useCallback((hoja: Hoja) => mover({ tipo: 'abrir-hoja', hoja }), [mover]),
     /** Cierra la hoja abierta o, sin hoja, vuelve a la vista anterior. En el paso 1 no hace nada: de ahí sale un enlace. */

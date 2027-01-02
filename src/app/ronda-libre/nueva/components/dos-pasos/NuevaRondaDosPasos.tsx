@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react'
 import type { NuevaRonda } from '../../hooks/useNuevaRonda'
+import { puedeMostrar } from '../../hooks/hojas-de-la-vista'
 import { useVistaDeNuevaRonda, type Navegacion } from '../../hooks/useVistaDeNuevaRonda'
 import type { Vista } from '../../hooks/navegacion-de-nueva-ronda'
 import { colores } from '../estilos'
@@ -34,7 +35,7 @@ const VISTAS: Record<Vista, (p: PropsDeVista) => React.ReactNode> = {
  * clásica y vive en la página, así que cambiar de vista (o de pantalla) no pierde nada de lo elegido.
  */
 export function NuevaRondaDosPasos({ nueva }: { nueva: NuevaRonda }) {
-  const nav = useVistaDeNuevaRonda()
+  const nav = useVistaDeNuevaRonda({ puedeMostrar: (v, h) => puedeMostrar(nueva, v, h) })
   const { vista } = nav
   const raiz = useRef<HTMLDivElement>(null)
   const anterior = useRef(vista)

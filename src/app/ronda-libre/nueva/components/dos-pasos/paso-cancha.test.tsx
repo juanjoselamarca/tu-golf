@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // El paso 1 con el formulario de verdad (`useNuevaRonda`) y el historial del navegador; solo la red y el buscador son falsos.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { RondaReciente } from '@/lib/data/ronda-libre-nueva'
 import type { CreadorDeRonda } from '../../hooks/useCreadorDeRonda'
 
@@ -220,6 +220,36 @@ describe('formato y score', () => {
 })
 
 describe('navegación y ayudas', () => {
+  // Con «adelante» el historial vuelve a una hoja que lo elegido ya no tiene: nada a la vista y ningún botón respondía.
+  const ABRIR: Record<string, () => unknown> = {
+    salida: () => tocar(/^Hoyo de salida/),
+    'la guía del juego': async () => {
+      tocar('Más'); await enVista('mas')
+      tocar(/^Skins/); await enVista('skins')
+      tocar('Listo'); await enVista('paso1')
+      tocar('Cómo se juega')
+    },
+    'el plan Pro': () => { tocar('Match Play'); tocar(/^Neto/) },
+  }
+  it.each([['salida', '9 hoyos'], ['la guía del juego', 'Stroke Play'], ['el plan Pro', 'Stroke Play']])(
+    'volver con «adelante» a %s cuando ya no corresponde no traba la pantalla', async (hoja, cambio) => {
+      red.neto = hoja !== 'el plan Pro'
+      montar()
+      await ABRIR[hoja]()
+      await waitFor(() => expect(screen.getByRole('dialog')).toBeTruthy())
+      window.history.back()
+      await hojaCerrada()
+      tocar(cambio)
+      await act(async () => { window.history.forward(); await new Promise(r => setTimeout(r, 60)) })
+      expect(screen.queryByRole('dialog')).toBeNull()
+      tocar(/^Fecha/)
+      expect(screen.getByRole('dialog', { name: 'Fecha' })).toBeTruthy()
+      window.history.back()
+      await hojaCerrada()
+      tocar('Elegir jugadores')
+      await enVista('paso2')
+    })
+
   it('lleva al paso 2 y vuelve con el foco en el título', async () => {
     montar()
     tocar('Scramble')
@@ -235,7 +265,7 @@ describe('navegación y ayudas', () => {
     montar()
     expect(screen.queryByText('se gana por hoyos')).toBeNull()
     cleanup()
-    const nav = { vista: 'paso1' as const, hoja: null, abrir: vi.fn(), abrirHoja: vi.fn(), cerrar: vi.fn(), volverA: vi.fn() }
+    const nav = { vista: 'paso1' as const, hoja: null, abrir: vi.fn(), abrirHoja: vi.fn(), puedeAbrir: () => false, cerrar: vi.fn(), volverA: vi.fn() }
     const ConAyuda = () => <PasoCancha nueva={useNuevaRonda()} nav={nav} conAyuda />
     render(<ConAyuda />)
     expect(screen.getByText('se gana por hoyos')).toBeTruthy()
