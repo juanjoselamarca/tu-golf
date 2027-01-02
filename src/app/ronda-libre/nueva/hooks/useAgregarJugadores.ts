@@ -58,9 +58,11 @@ export function useAgregarJugadores({ nueva, puedeSumar }: { nueva: NuevaRonda; 
   const sugerencias = buscando
     ? sugerenciasDeJugador({ texto, recordados: nueva.frecuentes, cuentas: results, ...enLaRonda })
     : nueva.frecuentes.filter(s => estaLibre(s, enLaRonda))
-  const conocidos = sugerencias.filter(s => s.origen === 'reciente')
-  // Sin buscar, los elegidos que no son de «Has jugado con» quedan a la vista en la sección de lo que son.
-  const aparte = buscando ? [] : elegidos.filter(e => !sugerencias.some(s => s.clave === e.clave))
+  // Los elegidos que no están entre lo que se ofrece ahora siguen a la vista, también buscando, en la sección de lo que son
+  // y después de lo encontrado: entra exactamente lo que se ve marcado.
+  const aparte = elegidos.filter(e => !sugerencias.some(s => s.clave === e.clave))
+  const deOrigen = (origen: Elegido['origen']): Elegido[] => [...sugerencias, ...aparte].filter(e => e.origen === origen)
+  const conocidos = deOrigen('reciente')
   const nombreNuevo = texto.trim()
   // Dos personas pueden llamarse igual: solo no se repite a quien ya se está ofreciendo arriba.
   const yaSugerido = conocidos.some(s => normalizarNombre(s.nombre) === normalizarNombre(nombreNuevo))
@@ -111,8 +113,8 @@ export function useAgregarJugadores({ nueva, puedeSumar }: { nueva: NuevaRonda; 
     /** Todavía no llega la respuesta: no se dice «sin resultados». */
     esperando: searching,
     conocidos,
-    cuentas: [...aparte.filter(e => e.origen !== 'invitado'), ...sugerencias.filter(s => s.origen === 'cuenta')],
-    invitados: aparte.filter(e => e.origen === 'invitado'),
+    cuentas: deOrigen('cuenta'),
+    invitados: deOrigen('invitado'),
     nombreNuevo: nombreNuevo && !yaSugerido ? nombreNuevo : null,
     elegidos, estaElegido, alternar, confirmar,
     textoDeAgregar,

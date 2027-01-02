@@ -18,7 +18,7 @@ export function VistaAgregarJugador({ nueva, nav, paso2: { agregar } }: { nueva:
   const campo = useRef<HTMLInputElement>(null)
   const nombreDelTee = nombresDeTees(nueva.tees)
 
-  const filas = (titulo: string, id: string, gente: readonly Elegido[]): ReactNode => gente.length > 0 && (
+  const filas = (titulo: string, id: string, gente: readonly Elegido[], alFinal?: ReactNode): ReactNode => (gente.length > 0 || alFinal) && (
     <Seccion id={id} titulo={titulo}>
       <div role="group" aria-labelledby={id}>
         {gente.map(s => {
@@ -39,6 +39,7 @@ export function VistaAgregarJugador({ nueva, nav, paso2: { agregar } }: { nueva:
             />
           )
         })}
+        {alFinal}
       </div>
     </Seccion>
   )
@@ -64,24 +65,22 @@ export function VistaAgregarJugador({ nueva, nav, paso2: { agregar } }: { nueva:
       {/* Buscando, primero los de siempre. Sin buscar, ellos ya están abajo y arriba queda lo que se acaba de sumar. */}
       {agregar.buscando && filas('Has jugado con', 'agregar-conocidos', agregar.conocidos)}
       {filas('Con cuenta', 'agregar-cuentas', agregar.cuentas)}
-      {filas('Sin cuenta', 'agregar-invitados', agregar.invitados)}
+      {!agregar.buscando && filas('Sin cuenta', 'agregar-invitados', agregar.invitados)}
       {!agregar.buscando && filas('Has jugado con', 'agregar-conocidos', agregar.conocidos)}
       <p role="status" style={{ margin: 0, fontSize: FONT_SIZE.small, color: 'var(--text-2)', ...(agregar.esperando ? null : { display: 'none' }) }}>
         {agregar.esperando ? 'Buscando…' : ''}
       </p>
-      {agregar.nombreNuevo && (
-        <Seccion id="agregar-sin-cuenta" titulo="Sin cuenta">
-          <FilaDeInvitado
-            nombre={agregar.nombreNuevo}
-            apagada={agregar.lleno}
-            onInvitar={() => {
-              const queda = agregar.invitar()
-              if (queda === 'ficha') nav.abrir('ficha')
-              else if (queda === 'agregado') nav.volverA('paso2')
-            }}
-          />
-        </Seccion>
-      )}
+      {agregar.buscando && filas('Sin cuenta', 'agregar-invitados', agregar.invitados, agregar.nombreNuevo && (
+        <FilaDeInvitado
+          nombre={agregar.nombreNuevo}
+          apagada={agregar.lleno}
+          onInvitar={() => {
+            const queda = agregar.invitar()
+            if (queda === 'ficha') nav.abrir('ficha')
+            else if (queda === 'agregado') nav.volverA('paso2')
+          }}
+        />
+      ))}
 
       <PieDeVista
         cta={{ texto: agregar.textoDeAgregar, habilitado: agregar.elegidos.length > 0, problema: null }}

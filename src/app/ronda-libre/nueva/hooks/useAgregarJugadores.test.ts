@@ -5,7 +5,8 @@ import { act, renderHook } from '@testing-library/react'
 
 const toast = vi.hoisted(() => ({ showError: vi.fn() }))
 vi.mock('@/hooks/useToast', () => ({ useToast: () => toast }))
-vi.mock('./usePlayerSearch', () => ({ usePlayerSearch: () => ({ results: [], searching: false }) }))
+const busqueda = vi.hoisted(() => ({ results: [] as { id: string; name: string; indice: number | null; genero: null }[] }))
+vi.mock('./usePlayerSearch', () => ({ usePlayerSearch: () => ({ results: busqueda.results, searching: false }) }))
 
 import type { SugerenciaDeJugador } from './sugerencias-de-jugador'
 import { useAgregarJugadores } from './useAgregarJugadores'
@@ -31,7 +32,7 @@ const invitar = (r: ReturnType<typeof abrir>, nombre: string) => {
 }
 const entraron = () => agregarRivales.mock.calls[0][0].map((b: { nombre: string }) => b.nombre)
 
-beforeEach(() => { toast.showError.mockReset(); agregarRivales.mockReset().mockReturnValue([]) })
+beforeEach(() => { busqueda.results = []; toast.showError.mockReset(); agregarRivales.mockReset().mockReturnValue([]) })
 
 describe('useAgregarJugadores', () => {
   it('cupo 1: el invitado ocupa el único lugar y es el que entra', () => {
@@ -61,6 +62,22 @@ describe('useAgregarJugadores', () => {
     act(() => r.current.alternar(gente[2]))
     expect(r.current.elegidos.map(e => e.nombre)).toEqual(['Nico', 'Lalo', 'Pía'])
     expect(r.current.hayInvitado()).toBe(true)
+  })
+
+  it('buscando, los marcados que no calzan con lo escrito siguen a la vista: entra exactamente lo que se ve marcado', () => {
+    const r = abrir('stroke_play')
+    act(() => r.current.alternar(gente[0]))
+    act(() => r.current.alternar({ ...gente[1], clave: 'cuenta:p9', nombre: 'Hugo', perfilId: 'p9', origen: 'cuenta' }))
+    invitar(r, 'Lalo')
+    busqueda.results = [{ id: 'p7', name: 'Xavier', indice: 5, genero: null }]
+    act(() => r.current.setTexto('Xav'))
+    const aLaVista = [...r.current.conocidos, ...r.current.cuentas, ...r.current.invitados]
+    expect(aLaVista.filter(r.current.estaElegido).map(e => e.nombre)).toEqual(['Nico', 'Hugo', 'Lalo'])
+    // Lo encontrado va primero, y nadie sale dos veces.
+    expect(r.current.cuentas.map(e => e.nombre)).toEqual(['Xavier', 'Hugo'])
+    act(() => r.current.setTexto('Nic'))
+    expect(r.current.conocidos.map(e => e.nombre)).toEqual(['Nico'])
+    expect(r.current.textoDeAgregar).toBe('Agregar 3 jugadores')
   })
 
   it('si el formulario rechaza a alguien, se dice quién quedó fuera', () => {
