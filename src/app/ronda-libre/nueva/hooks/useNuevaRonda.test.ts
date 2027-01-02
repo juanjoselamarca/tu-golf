@@ -355,6 +355,22 @@ describe('useNuevaRonda — otros arrastres', () => {
   })
 })
 
+describe('useNuevaRonda — la precarga no pisa lo elegido', () => {
+  it.each([
+    ['del catálogo', { id: 'c9', nombre: 'Otra cancha' }],
+    ['escrita a mano, sin id', { id: null, nombre: 'Cancha del tío' }],
+  ])('una cancha %s elegida antes de que llegue la última ronda se queda', (_, elegida) => {
+    red.creador = { ...red.creador, cargado: false, rondasLeidas: false }
+    const p = montar()
+    toques(p, n => n.elegirCancha(elegida))
+    red.creador = { ...red.creador, cargado: true, rondasLeidas: true, rondasRecientes: [ronda({ formato_juego: 'stableford' })] }
+    p.rerender()
+    expect(p.v().form.cancha).toBe(elegida.nombre)
+    expect(p.v().form.formato).toBe('stroke_play')
+    expect(m.marcarCanchaPrecargada).not.toHaveBeenCalled()
+  })
+})
+
 describe('useNuevaRonda — la ventaja del Match Play Neto', () => {
   it('lleva los golpes del motor y el HCP que se muestra, sin cruzarlos, y el HCP a mano manda en el que se muestra', () => {
     const p = montar()
