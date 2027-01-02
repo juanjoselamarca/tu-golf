@@ -3,8 +3,8 @@
 import { Shuffle } from '@/components/icons'
 import { hoyosPorTramoParejo, type Pareja } from '@/golf/formats/personalizado'
 import { FONT_SIZE } from '@/lib/font-size'
-import { nombresCortosDelGrupo } from '@/lib/iniciales'
-import { useCabeEnteroEnLinea } from '../../hooks/useCabeEnteroEnLinea'
+import { nombresCortosDelGrupo, nombresSinSegundoApellido } from '@/lib/iniciales'
+import { useVersionQueCabe } from '../../hooks/useVersionQueCabe'
 import { conCompanero, parejasFijas, sortear, sorteoVigente, tramosDelSorteo } from '../../hooks/timba-del-formulario'
 import type { NuevaRonda } from '../../hooks/useNuevaRonda'
 import { secundario } from '../estilos'
@@ -17,26 +17,38 @@ const nombreStyle: React.CSSProperties = { overflow: 'hidden', textOverflow: 'el
 
 const medidaStyle: React.CSSProperties = { position: 'absolute', visibility: 'hidden', whiteSpace: 'pre', width: 'max-content' }
 
+type ParejasDelTramo = readonly [Pareja, Pareja]
+
 /**
- * Dos parejas, una por línea: un nombre largo nunca tapa a su compañero. Si alguna línea no cabe con los nombres enteros, las
- * dos van con los cortos (dos «Maximil…» no dicen quién es quién). El lector de pantalla oye quién va contra quién.
+ * Cómo se escriben los nombres en TODAS las parejas de la lista: enteros si caben en todas las líneas; si no, cortos; y si
+ * tampoco, sin el segundo apellido. Una sola decisión para la lista: nadie sale entero en una fila y corto en la otra.
  */
-function DosParejas({ nombreDe: entero, parejas }: { nombreDe: (i: number) => string; parejas: readonly [Pareja, Pareja] }) {
-  const enteras = parejas.map(p => p.map(entero).join(' · ')).join('\n')
-  const { caja, medida, cabe } = useCabeEnteroEnLinea(enteras)
-  const cortos = nombresCortosDelGrupo([0, 1, 2, 3].map(entero))
-  const nombreDe = (i: number) => (cabe ? entero(i) : cortos[i])
+function useNombresDeLasParejas(enteros: readonly string[], tramos: readonly ParejasDelTramo[]) {
+  const cortos = nombresCortosDelGrupo(enteros)
+  const versiones = [enteros, cortos, nombresSinSegundoApellido(cortos)]
+  const textos = versiones.map(nombres => tramos.flat().map(p => p.map(i => nombres[i]).join(' · ')).join('\n'))
+  const { caja, medida, version } = useVersionQueCabe(textos.join('\n'))
+  return {
+    enteros, aLaVista: versiones[version], caja,
+    regla: <span ref={medida} aria-hidden="true" style={medidaStyle}>{textos.map((t, i) => <span key={i} style={{ display: 'table' }}>{t}</span>)}</span>,
+  }
+}
+type NombresDeLasParejas = ReturnType<typeof useNombresDeLasParejas>
+
+/** Dos parejas, una por línea: un nombre largo nunca tapa a su compañero. El lector de pantalla oye quién va contra quién. */
+function DosParejas({ nombres, parejas, mide }: { nombres: NombresDeLasParejas; parejas: ParejasDelTramo; mide: boolean }) {
+  const { enteros, aLaVista } = nombres
   return (
     <span style={{ position: 'relative', flex: 1, minWidth: 0, overflow: 'hidden', fontSize: FONT_SIZE.small, lineHeight: 1.5, color: 'var(--text)' }}>
-      <span className="sr-only">{parejas.map(p => p.map(entero).join(' y ')).join(' contra ')}</span>
-      <span ref={caja} aria-hidden="true" style={{ display: 'block' }}>
+      <span className="sr-only">{parejas.map(p => p.map(i => enteros[i]).join(' y ')).join(' contra ')}</span>
+      <span ref={mide ? nombres.caja : undefined} aria-hidden="true" style={{ display: 'block' }}>
         {parejas.map(([a, b], i) => (
           <span key={i} style={lineaStyle}>
-            <span style={nombreStyle}>{nombreDe(a)}</span><span>{' · '}</span><span style={nombreStyle}>{nombreDe(b)}</span>
+            <span style={nombreStyle}>{aLaVista[a]}</span><span>{' · '}</span><span style={nombreStyle}>{aLaVista[b]}</span>
           </span>
         ))}
       </span>
-      <span ref={medida} aria-hidden="true" style={medidaStyle}>{enteras}</span>
+      {mide && nombres.regla}
     </span>
   )
 }
@@ -46,14 +58,22 @@ function DosParejas({ nombreDe: entero, parejas }: { nombreDe: (i: number) => st
  * guardadas en la ronda. Con otra cantidad de jugadores lo que falta lo dice el pie.
  */
 export function ParejasDelPaso2({ nueva }: { nueva: NuevaRonda }) {
-  const { timba, setTimba } = nueva.timba
-  const jugadores = nueva.jugadoresDeLaTimba
-  if (!timba || timba.config.unidad === 'individual' || jugadores.length !== 4) return null
-  const ids = jugadores.map(j => j.id)
-  const nombreDe = (i: number) => jugadores[i].nombre || 'Tú'
+  const { timba } = nueva.timba
+  if (!timba || timba.config.unidad === 'individual' || nueva.jugadoresDeLaTimba.length !== 4) return null
+  return <ConLosCuatro nueva={nueva} timba={timba} />
+}
 
-  if (timba.config.unidad === 'parejas_fijas') {
-    const parejas = parejasFijas(timba, ids)
+function ConLosCuatro({ nueva, timba }: { nueva: NuevaRonda; timba: NonNullable<NuevaRonda['timba']['timba']> }) {
+  const { setTimba } = nueva.timba
+  const jugadores = nueva.jugadoresDeLaTimba
+  const ids = jugadores.map(j => j.id)
+  const fijas = timba.config.unidad === 'parejas_fijas'
+  const parejas = fijas ? parejasFijas(timba, ids) : null
+  const orden = fijas ? null : sorteoVigente(timba, ids)
+  const tramos = orden ? tramosDelSorteo(orden) : parejas ? [parejas] : []
+  const nombres = useNombresDeLasParejas(jugadores.map(j => j.nombre || 'Tú'), tramos)
+
+  if (fijas) {
     return (
       <Seccion id="nueva-ronda-parejas" titulo="Tu pareja">
         <OpcionesEnFila<string>
@@ -63,12 +83,11 @@ export function ParejasDelPaso2({ nueva }: { nueva: NuevaRonda }) {
           valor={timba.companeroDelCreador}
           onElegir={id => setTimba(conCompanero(timba, id))}
         />
-        {parejas && <DosParejas nombreDe={nombreDe} parejas={parejas} />}
+        {parejas && <DosParejas nombres={nombres} parejas={parejas} mide />}
       </Seccion>
     )
   }
 
-  const orden = sorteoVigente(timba, ids)
   const porTramo = hoyosPorTramoParejo(nueva.forma.holes)
   const volverASortear = () => setTimba(sortear(timba, ids))
   return (
@@ -79,12 +98,12 @@ export function ParejasDelPaso2({ nueva }: { nueva: NuevaRonda }) {
     >
       {orden ? (
         <ol aria-label="Parejas" style={{ listStyle: 'none', margin: 0, padding: 0, borderTop: '1px solid var(--border)' }}>
-          {tramosDelSorteo(orden).map((parejasDelTramo, i) => (
+          {tramos.map((parejasDelTramo, i) => (
             <li key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 48, padding: '8px 0', borderBottom: '1px solid var(--border)' }}>
               <span style={{ flex: 'none', minWidth: 64, fontSize: FONT_SIZE.small, color: 'var(--text-2)', fontVariantNumeric: 'tabular-nums' }}>
                 {porTramo ? `${i * porTramo + 1} al ${(i + 1) * porTramo}` : `${i + 1}°`}
               </span>
-              <DosParejas nombreDe={nombreDe} parejas={parejasDelTramo} />
+              <DosParejas nombres={nombres} parejas={parejasDelTramo} mide={i === 0} />
             </li>
           ))}
         </ol>

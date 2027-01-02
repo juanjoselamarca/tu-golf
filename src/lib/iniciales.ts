@@ -130,3 +130,12 @@ export function nombresCortosDelGrupo(nombres: readonly string[]): string[] {
   })
   return nombres.map((n, i) => (unicoEn(conInicial, i) ? conInicial[i] : unicoEn(conPila, i) ? conPila[i] : n))
 }
+
+/**
+ * Los mismos nombres sin la segunda parte de un apellido con guion («M. Fernández-Larraín» → «M. Fernández»), para cuando ni
+ * el corto cabe. El que así queda igual a otro sigue como estaba. Mismo orden que `nombres`.
+ */
+export function nombresSinSegundoApellido(nombres: readonly string[]): string[] {
+  const sin = nombres.map(n => n.replace(/(\s[^\s-]+)-\S+$/, '$1'))
+  return nombres.map((n, i) => (sin.some((s, j) => j !== i && s.toLowerCase() === sin[i].toLowerCase()) ? n : sin[i]))
+}

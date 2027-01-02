@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { esColaDelApellido, esColaDelNombre, esNumeroSuelto, inicialesDelNombre, nombreConInicial, nombresConInicialDelPar, nombresCortosDelGrupo, partesDelNombre } from './iniciales'
+import { esColaDelApellido, esColaDelNombre, esNumeroSuelto, inicialesDelNombre, nombreConInicial, nombresConInicialDelPar, nombresCortosDelGrupo, nombresSinSegundoApellido, partesDelNombre } from './iniciales'
 
 describe('inicialesDelNombre', () => {
   it('primer nombre y última palabra', () => {
@@ -154,5 +154,15 @@ describe('nombresCortosDelGrupo', () => {
     [['Pedro Lamarca', 'Pedro Lamarca', 'Ana Soto', 'Eva Ríos'], ['Pedro Lamarca', 'Pedro Lamarca', 'A. Soto', 'E. Ríos']],
   ])('%j → %j', (nombres, cortos) => {
     expect(nombresCortosDelGrupo(nombres)).toEqual(cortos)
+  })
+})
+
+describe('nombresSinSegundoApellido', () => {
+  it.each([
+    [['M. Fernández-Larraín', 'T. Muestra', 'Tú'], ['M. Fernández', 'T. Muestra', 'Tú']],
+    [['M. Fernández-Larraín', 'M. Fernández-Soto'], ['M. Fernández-Larraín', 'M. Fernández-Soto']],
+    [['Jean-Paul', 'Jean-Paul S.'], ['Jean-Paul', 'Jean-Paul S.']],
+  ])('%j → %j', (nombres, sin) => {
+    expect(nombresSinSegundoApellido(nombres)).toEqual(sin)
   })
 })

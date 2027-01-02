@@ -418,6 +418,23 @@ describe('Timba y Skins', () => {
     ancho.mockRestore(); medida.mockRestore()
   })
 
+  it('una sola regla para todas las parejas: si una línea no cabe, se acortan todas, y ninguna queda con «…»', async () => {
+    const [nico, pia, max] = red.creador.rondasRecientes![0].jugadores
+    red.creador.rondasRecientes![0].jugadores = [nico, { ...pia, nombre: 'María José Fernández-Larraín' }, { ...max, nombre: 'Tomás Muestra' }]
+    // 7 px por letra en la línea más larga: «M. Fernández-Larraín · T. Muestra» no cabe en 212, las demás sí.
+    const ancho = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(212)
+    const medida = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) { return 7 * Math.max(...(this.textContent ?? '').split('\n').map(l => l.length)) })
+    await alPaso2('Timba')
+    await agregar(/^Nico/, /^María/, /^Tomás/)
+    tocar('Sortear parejas')
+    const lineas = within(screen.getByRole('list', { name: 'Parejas' })).getAllByRole('listitem')
+      .flatMap(t => [...t.querySelector('.sr-only + [aria-hidden]')!.children].map(l => l.textContent!))
+    expect(lineas).toHaveLength(6)
+    expect([...new Set(lineas.flatMap(l => l.split(' · ')))].sort()).toEqual(['Ana', 'M. Fernández', 'Nico', 'T. Muestra'])
+    ancho.mockRestore(); medida.mockRestore()
+  })
+
   it('parejas fijas: se elige al compañero y quedan las dos parejas, una por línea', async () => {
     await alPaso2('Timba', 'Neto', () => tocar(/^La Subterránea/))
     await agregar(...CUATRO)
