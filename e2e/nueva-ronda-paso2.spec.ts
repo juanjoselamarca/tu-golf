@@ -332,6 +332,26 @@ test('320 px con letra al 130 %: con los tees caídos el pie no tapa la fila que
   expect(poner.y + poner.height).toBeLessThanOrEqual(pie.y)
 })
 
+test('320 px con letra al 150 %: el tee del cuadro del HCP se lee entero', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await abrir(page, 'dos-pasos', 'Stroke Play', 'Neto')
+  const tee = lista(page).first().getByText('Blanco', { exact: true })
+  await expect(tee).toBeVisible()
+  // `text-size-adjust` no mueve la letra en este navegador: se agranda la calculada de cada elemento.
+  await page.evaluate(() => {
+    const todos = [...document.querySelectorAll<HTMLElement>('[data-vista] *')]
+    const letra = todos.map(e => parseFloat(getComputedStyle(e).fontSize))
+    todos.forEach((e, i) => { e.style.fontSize = `${letra[i] * 1.5}px` })
+  })
+  expect(await tee.evaluate(e => {
+    const texto = document.createRange()
+    texto.selectNodeContents(e)
+    const [t, cuadro] = [texto.getBoundingClientRect(), e.parentElement!.parentElement!.getBoundingClientRect()]
+    return { entero: e.scrollWidth <= e.clientWidth || getComputedStyle(e).overflow === 'visible', dentro: t.left >= cuadro.left && t.right <= cuadro.right }
+  })).toEqual({ entero: true, dentro: true })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+})
+
 test('la pantalla de siempre a 320 px con letra al 130 %: un solo «Reintentar», a la vista y que se puede tocar', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
   await page.route(/\/rest\/v1\/course_tees/, r => r.abort())
