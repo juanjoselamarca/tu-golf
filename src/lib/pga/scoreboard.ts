@@ -48,19 +48,6 @@ export interface ParsedScoreboard {
   eventName: string
 }
 
-const PGA_2026 = [
-  { name: 'THE PLAYERS Championship',       start: '2026-03-12', end: '2026-03-15', venue: 'TPC Sawgrass' },
-  { name: 'Valspar Championship',           start: '2026-03-20', end: '2026-03-23', venue: 'Innisbrook Resort (Copperhead)' },
-  { name: "Texas Children's Houston Open",  start: '2026-03-27', end: '2026-03-30', venue: 'Memorial Park GC, TX' },
-  { name: 'The Masters',                    start: '2026-04-09', end: '2026-04-12', venue: 'Augusta National, GA' },
-  { name: 'RBC Heritage',                   start: '2026-04-16', end: '2026-04-19', venue: 'Harbour Town GL, SC' },
-  { name: 'Zurich Classic of New Orleans',  start: '2026-04-23', end: '2026-04-26', venue: 'TPC Louisiana' },
-  { name: 'Wells Fargo Championship',       start: '2026-05-07', end: '2026-05-10', venue: 'Quail Hollow Club, NC' },
-  { name: 'PGA Championship',               start: '2026-05-14', end: '2026-05-17', venue: 'Aronimink GC, PA' },
-  { name: 'the Memorial Tournament',        start: '2026-06-04', end: '2026-06-07', venue: 'Muirfield Village GC' },
-  { name: 'U.S. Open',                      start: '2026-06-18', end: '2026-06-21', venue: 'Shinnecock Hills GC' },
-]
-
 export function traducirRonda(detail: string): string {
   return detail
     .replace(/Round (\d+)/g, 'Ronda $1')
@@ -74,11 +61,6 @@ function nombreCorto(fullName: string): string {
   const parts = fullName.trim().split(' ')
   if (parts.length < 2) return fullName
   return `${parts[0][0]}. ${parts.slice(1).join(' ')}`
-}
-
-export function getNextEvent(today: string): PgaNextEvent {
-  const sorted = [...PGA_2026].sort((a, b) => a.start.localeCompare(b.start))
-  return sorted.find(e => e.end >= today) ?? sorted[sorted.length - 1]
 }
 
 /** Format a tee time from ISO string to local display (e.g. "7:30a"). */
@@ -110,16 +92,15 @@ interface EspnCompetitor {
 
 /**
  * Convierte el JSON del scoreboard de ESPN en nuestro DTO. Función PURA: no hace
- * red ni lee el reloj (recibe `today`). Devuelve también `needsCut`/`eventName`
+ * red ni lee el reloj. Devuelve también `needsCut`/`eventName`
  * para que el route decida si pide el corte proyectado.
  */
-export function parseScoreboard(data: unknown, today: string): ParsedScoreboard {
+export function parseScoreboard(data: unknown): ParsedScoreboard {
   const d = data as { events?: Array<Record<string, unknown>> } | null
   const event = d?.events?.[0] as Record<string, unknown> | undefined
-  const next_event = getNextEvent(today)
 
   if (!event) {
-    return { dto: { active: false, next_event }, needsCut: false, eventName: '' }
+    return { dto: { active: false }, needsCut: false, eventName: '' }
   }
 
   const competition = (event.competitions as Array<Record<string, unknown>> | undefined)?.[0]
@@ -222,9 +203,8 @@ export function parseScoreboard(data: unknown, today: string): ParsedScoreboard 
   const isLive = status?.type?.state === 'in'
   const isComplete = status?.type?.state === 'post'
 
-  const course = (competition?.venue as { fullName?: string } | undefined)?.fullName
-    || PGA_2026.find(e => String(event.name || '').toLowerCase().includes(e.name.toLowerCase().split(' ')[0]))?.venue
-    || ''
+  // La sede sale solo de ESPN. Si no la trae, queda vacía: el widget muestra la fecha sola, nunca una sede supuesta.
+  const course = (competition?.venue as { fullName?: string } | undefined)?.fullName || ''
 
   const eventName = String(event.name || event.shortName || '')
 
@@ -237,16 +217,15 @@ export function parseScoreboard(data: unknown, today: string): ParsedScoreboard 
   // shortDetail de ESPN puede quedar stale ("Round 1 - Suspended") → no se muestra.
   const round = isLive ? traducirRonda(status?.type?.shortDetail || '') : ''
 
-  // Próximo evento: si ESPN ya apunta al torneo que viene ('pre'), ESE es el real y
-  // actual (el calendario hardcodeado se queda corto al cerrar la temporada).
-  const nextEventOut: PgaNextEvent = isPre
+  // Próximo evento: solo el que ESPN publica como 'pre'. Sin él no se inventa uno.
+  const next_event: PgaNextEvent | undefined = isPre
     ? {
         name: eventName,
         start: String(event.date || '').slice(0, 10),
         end: String(event.endDate || event.date || '').slice(0, 10),
         venue: course,
       }
-    : next_event
+    : undefined
 
   return {
     dto: {
@@ -258,7 +237,7 @@ export function parseScoreboard(data: unknown, today: string): ParsedScoreboard 
       course,
       players,
       projectedCut: null,
-      next_event: nextEventOut,
+      next_event,
       isTeamEvent,
     },
     needsCut: isLive,
