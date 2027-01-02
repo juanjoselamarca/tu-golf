@@ -307,19 +307,21 @@ export async function fetchSetupDeCancha(courseId: string): Promise<SetupDeCanch
   const supabase = createClient()
 
   const [
-    { data: course },
-    { count: holeCount },
+    { data: course, error: errorDeLaCancha },
+    { count: holeCount, error: errorDelConteo },
     { data: tees, error: errorDeTees },
-    { data: children },
+    { data: children, error: errorDeHijos },
   ] = await Promise.all([
-    supabase.from('courses').select('par_total, course_rating, slope_rating').eq('id', courseId).single(),
+    supabase.from('courses').select('par_total, course_rating, slope_rating').eq('id', courseId).maybeSingle(),
     supabase.from('course_holes').select('*', { count: 'exact', head: true }).eq('course_id', courseId),
     consultaDeTees(supabase, courseId),
     supabase.from('courses').select('id, loop_nombre, par_total').eq('parent_id', courseId).order('loop_nombre'),
   ])
-  // Sin los tees de la cancha no se puede seguir: el asistente caería a los genéricos, que son para una cancha que de
-  // verdad no publica tees. Quien llama (`useSetupDeCancha`) muestra el error con «Reintentar».
-  if (errorDeTees) throw errorDeTees
+  // Una lectura que falló no es una cancha sin ese dato: sin los tees el asistente caería a los genéricos, y sin los hijos o
+  // los hoyos una cancha de 27 pasaría por simple y su ronda saldría sin `recorridos`. Lanza siempre: quien llama
+  // (`useSetupDeCancha`) muestra el error con «Reintentar». «Sin filas» sí es una respuesta válida.
+  const errorDeLectura = errorDeTees ?? errorDeHijos ?? errorDeLaCancha ?? errorDelConteo
+  if (errorDeLectura) throw errorDeLectura
 
   const details: CourseDetails | null = course
     ? {
@@ -349,10 +351,11 @@ export async function fetchSetupDeCancha(courseId: string): Promise<SetupDeCanch
 /** Modelo actual: cada recorrido es una fila hija de `courses`. */
 async function loopsDesdeHijos(courseId: string, children: HijoDeCancha[]): Promise<CourseLoop[]> {
   const supabase = createClient()
-  const { data: allChildHoles } = await supabase
+  const { data: allChildHoles, error } = await supabase
     .from('course_holes')
     .select('course_id')
     .in('course_id', children.map(c => c.id))
+  if (error) throw error
 
   const holeCountMap = new Map<string, number>()
   for (const h of allChildHoles ?? []) {
@@ -376,10 +379,11 @@ async function loopsDesdeHijos(courseId: string, children: HijoDeCancha[]): Prom
 /** Modelo legacy: los recorridos viven en `course_holes.recorrido` del padre. */
 async function loopsDesdeHoyos(courseId: string): Promise<CourseLoop[]> {
   const supabase = createClient()
-  const { data: holeRows } = await supabase
+  const { data: holeRows, error } = await supabase
     .from('course_holes')
     .select('recorrido, par')
     .eq('course_id', courseId)
+  if (error) throw error
 
   if (!holeRows || holeRows.length === 0) return []
 
