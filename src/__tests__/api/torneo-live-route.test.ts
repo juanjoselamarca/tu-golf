@@ -105,7 +105,7 @@ describe('GET /api/torneo/[slug]/live', () => {
     expect(json.players[0]).toMatchObject({ id: 'p1', gross_total: 12, thru: 3, group_id: 'g1', category_id: 'c1' })
   })
 
-  it('la tarjeta cuadra con su fila: gross menos los palos de los hoyos jugados da el neto (LEGACY y tarjetas de grupo)', async () => {
+  it('la tarjeta cuadra con su fila: gross menos los palos de los hoyos jugados da el neto (LEGACY y tarjetas de grupo; también en gross y al 80 %)', async () => {
     const cuadra = async () => {
       const json = await (await pedir()).json()
       const t = { hoyos: json.hoyosDeLasTarjetas, formato: json.tournament.format, modo: json.tournament.modo, totalRondas: 1 }
@@ -119,9 +119,14 @@ describe('GET /api/torneo/[slug]/live', () => {
         expect(p.gross_total - palos).toBe(p.net_total)
       }
     }
-    await cuadra()
-    tablas = { ...tablas, tournaments: RL, ronda_libre_jugadores: JUGADORES }
-    await cuadra()
+    for (const cambio of [{}, { modo_juego: 'gross' }, { hcp_pct: 80 }]) {
+      tablas = { ...tablas, tournaments: { ...LEGACY, ...cambio } }
+      await cuadra()
+      // La tarjeta del grupo hereda el % del torneo.
+      const ronda = { id: 'rl1', course_id: 'cancha-1', holes: 9, recorridos: null, tees: 'azul', hcp_pct: cambio.hcp_pct ?? null }
+      tablas = { ...tablas, tournaments: { ...RL, ...cambio }, ronda_libre_jugadores: JUGADORES, rondas_libres: [ronda] }
+      await cuadra()
+    }
   })
 
   it('porcentaje de hándicap: viaja el aviso, y al 100 % no', async () => {

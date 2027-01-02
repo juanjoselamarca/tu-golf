@@ -70,6 +70,14 @@ describe('tabla en vivo: la tarjeta del jugador', () => {
     expect(t.getAllByRole('img', { name: '2 palos' }).map((e) => e.textContent)).toEqual(Array(9).fill('2'))
   })
 
+  it('tres palos en una sola vuelta: las dos vueltas van en números', () => {
+    render(tabla([jugador('a', 'Ana Soto', { net_total: 53, tarjeta: { hcp: 37, ronda: 1 } })]))
+    fireEvent.click(boton(/Ana Soto/))
+    const t = within(screen.getByTestId('tarjeta-abierta'))
+    expect(t.getAllByRole('img', { name: '3 palos' }).map((e) => e.textContent)).toEqual(['3'])
+    expect(t.getAllByRole('img', { name: '2 palos' }).map((e) => e.textContent)).toEqual(Array(17).fill('2'))
+  })
+
   it('sigue abierta la del mismo jugador cuando la tabla se reordena con el sondeo', () => {
     const a = jugador('a', 'Ana Soto'), b = jugador('b', 'Luz Rojas')
     const { rerender } = render(tabla([a, b]))

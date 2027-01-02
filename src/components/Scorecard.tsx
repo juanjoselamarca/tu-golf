@@ -146,7 +146,6 @@ function StrokeDots({ count, rotulos = false, enNumero = false }: { count: numbe
   if (count < 0 && rotulos) return <span role="img" aria-label={`Devuelve ${count === -1 ? '1 palo' : `${-count} palos`}`} style={{ fontSize: 13, fontWeight: 600, color: K.ts }}>+{-count}</span>
   if (count <= 0) return null
   const dice = count === 1 ? '1 palo' : `${count} palos`
-  // Con tres palos en un hoyo los puntos se tocan con los del lado a 320 px: toda la fila va en números.
   if (enNumero) return <span role="img" aria-label={dice} style={{ fontSize: 13, fontWeight: 600, color: K.ts }}>{count}</span>
   // Con rótulos es el dato de la fila: más grande.
   const tam = !rotulos ? K.dotSize : count > 1 ? 6 : 8
@@ -204,11 +203,13 @@ function GR({ cols, children, h, bg, bb = true, bt = false, bbColor = K.line, bb
 // MOBILE HALF
 // ═══════════════════════════════════════════════════════════
 
-const MobileHalf = memo(function MobileHalf({ label, st, tot, modo, fmt, ext, leg = false, rotulos = false, salidas }: {
+const MobileHalf = memo(function MobileHalf({ label, st, tot, modo, fmt, ext, leg = false, rotulos = false, palosEnNumero = false, salidas }: {
   label: string; st: HS[]; tot: Tot; modo: string; fmt: string; ext: boolean
   /** Legible (`incrustada`): hoyo, par y vs par a 13 px y el símbolo a 13 px en caja de 24. */
   leg?: boolean
   rotulos?: boolean
+  /** La tarjeta entera en números, no solo esta vuelta: si no, el OUT sale en números y el IN en puntos. */
+  palosEnNumero?: boolean
   salidas?: Readonly<Record<number, string>>
 }) {
   const isN = modo === 'neto'
@@ -284,7 +285,7 @@ const MobileHalf = memo(function MobileHalf({ label, st, tot, modo, fmt, ext, le
       {isN && (!rotulos || st.some(s => s.strokes !== 0)) && (
         <GR cols={cols} h={rotulos ? 24 : 16} bg={K.bgS} bb={false}>
           {rot('Palos')}
-          {st.map(s => <Cell key={s.hole.numero}><StrokeDots count={s.strokes} rotulos={rotulos} enNumero={rotulos && st.some(x => x.strokes > 2)} /></Cell>)}
+          {st.map(s => <Cell key={s.hole.numero}><StrokeDots count={s.strokes} rotulos={rotulos} enNumero={palosEnNumero} /></Cell>)}
           {relleno}
           <TotCell><TX t="" sz={0} c="transparent" /></TotCell>
         </GR>
@@ -478,6 +479,8 @@ export default function Scorecard({
 
   // Golpes que reparte la modalidad: en gross ninguno (`handicapQueJuega`). El header sigue mostrando el HCP real.
   const all = buildStats(holes, scores, handicapQueJuega(modo, courseHandicap), tH, formato, tablaStableford)
+  // Con tres palos en un hoyo los puntos se tocan a 320 px: la tarjeta entera va en números.
+  const palosEnNumero = rotulos && all.some(s => s.strokes > 2)
   // Mitades por NÚMERO de hoyo, no por orden de juego: un 18h que sale del 10 muestra
   // 1-9 en OUT y 10-18 en IN; un 9h que se juega en la vuelta de atrás se rotula IN.
   const porNumero = [...all].sort((a, b) => a.hole.numero - b.hole.numero)
@@ -560,11 +563,11 @@ export default function Scorecard({
           <DesktopTable f={f9} b={b9} ft={ft} bt={bt} gt={gt} modo={modo} fmt={formato} ext={showExtendedInfo} />
         ) : (
           <>
-            <MobileHalf label={etiquetaF9} st={f9} tot={ft} modo={modo} fmt={formato} ext={showExtendedInfo} leg={incrustada} rotulos={rotulos} salidas={salidas} />
+            <MobileHalf label={etiquetaF9} st={f9} tot={ft} modo={modo} fmt={formato} ext={showExtendedInfo} leg={incrustada} rotulos={rotulos} palosEnNumero={palosEnNumero} salidas={salidas} />
             {hasB && bt && <>
               {/* Separador Front/Back — solo espacio, sin líneas extra */}
               <div style={{ height: rotulos ? 16 : 6, background: K.bgH }} />
-              <MobileHalf label="IN" st={b9} tot={bt} modo={modo} fmt={formato} ext={showExtendedInfo} leg={incrustada} rotulos={rotulos} salidas={salidas} />
+              <MobileHalf label="IN" st={b9} tot={bt} modo={modo} fmt={formato} ext={showExtendedInfo} leg={incrustada} rotulos={rotulos} palosEnNumero={palosEnNumero} salidas={salidas} />
             </>}
           </>
         )}
