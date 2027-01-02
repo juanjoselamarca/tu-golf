@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { esTeeRojo } from '@/golf/courses/tee-solo-damas'
+import { esTeeRojo, teeNoExisteParaElGenero } from '@/golf/courses/tee-solo-damas'
 import { teeIgualODelMismoColor, teesDeLosRecorridos } from '@/golf/courses/tees-de-recorridos'
 import { HCP_PCT_DEFAULT } from '@/golf/core/playing-handicap'
 import type { FormatoJuego } from '@/golf/core/rules'
@@ -17,6 +17,7 @@ import { conHcpAMano, hcpManualDeLaRonda, inversaParaElEquipo } from './hcp-a-ma
 import { jugadoresFrecuentes, jugadoresRecordados } from './sugerencias-de-jugador'
 import { textoDelCta, textoDelCtaDelPaso1 } from './texto-del-cta'
 import { configParaEnviar } from './timba-del-formulario'
+import { useCartaDeLaRonda } from './useCartaDeLaRonda'
 import { useCanchaDeLosEquipos } from './useCanchaDeLosEquipos'
 import { recordarUltimaCancha, useCreadorDeRonda } from './useCreadorDeRonda'
 import { jugadoresDeLaRonda, useCrearRonda } from './useCrearRonda'
@@ -28,7 +29,6 @@ import { useEstadoDelPermisoDeJuegosDeLaRonda } from './usePermisoDeJuego'
 import type { VarianteDeNuevaRonda } from './usePantallaDeNuevaRonda'
 import { usePrecargaDeLaRonda } from './usePrecargaDeLaRonda'
 import { useRepetirRonda } from './useRepetirRonda'
-import { useSetupDeCancha } from './useSetupDeCancha'
 import { useSkinsDeLaRonda } from './useSkinsDeLaRonda'
 import { useTeesCoherentes } from './useTeesCoherentes'
 import { irALaPrimeraEntrada } from './useVistaDeNuevaRonda'
@@ -55,7 +55,9 @@ type JuegoParaLaVista<J> = Omit<J, 'elegir' | 'soltar'>
 export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica') {
   const router = useRouter()
   const creador = useCreadorDeRonda()
-  const form = useFormularioDeRonda()
+  const formulario = useFormularioDeRonda()
+  const hayVaron = [creador.genero, ...formulario.rivalesEnJuego.map(r => r.genero)].some(g => teeNoExisteParaElGenero('rojo', g))
+  const { form, setup } = useCartaDeLaRonda(formulario, hayVaron)
   const [seVioElPaso2, setSeVioElPaso2] = useState(false)
   const embudo = useEmbudoDeNuevaRonda({
     userId: creador.userId, variante, lista: creador.cargado, enPaso2: seVioElPaso2, tieneRecientes: creador.rondasLeidas ? creador.rondasRecientes.length > 0 : null,
@@ -65,7 +67,6 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
   const estadoDelPermiso = useEstadoDelPermisoDeJuegosDeLaRonda()
   const permisoDeJuego = estadoDelPermiso === 'si'
   const timba = useTimbaDeLaRonda(permisoDeJuego)
-  const setup = useSetupDeCancha({ courseId: form.courseId, nuevesRepetidos: form.nuevesRepetidos, hoyos: form.hoyosElegidos })
   // Los nueves que se juegan, en orden y cortados al botón 18 / 9: todo lo que sigue lee estos, no lo tocado.
   const recorridos = recorridosDeLaRonda(setup.loops, setup.recorridosElegidos, form.hoyosElegidos)
   const tees = teesDeLosRecorridos(setup.tees, recorridos)

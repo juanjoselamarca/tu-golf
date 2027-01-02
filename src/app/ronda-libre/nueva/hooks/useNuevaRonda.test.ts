@@ -18,6 +18,8 @@ const red = vi.hoisted(() => ({
   recorridosElegidos: [] as string[],
   indiceParaHcp: { estado: 'listo', indice: 10 } as IndiceParaHcp,
   tees: [] as { nombre: string }[],
+  /** Ficha de varones de la cancha elegida, y sus tees. */
+  deVarones: null as { id: string; tees: { nombre: string }[] } | null,
   errorDeTees: false,
   cargandoLaCancha: false,
   conHoyos: true,
@@ -50,9 +52,9 @@ vi.mock('./useEmbudoDeNuevaRonda', () => ({
 }))
 vi.mock('./useSetupDeCancha', () => ({
   useSetupDeCancha: ({ courseId }: { courseId: string | null }) => ({
-    details: { par_total: 72, has_holes: red.conHoyos }, tees: red.tees, loops: red.loops, recorridosElegidos: red.recorridosElegidos,
+    details: { par_total: 72, has_holes: red.conHoyos }, tees: courseId === red.deVarones?.id ? red.deVarones!.tees : red.tees, loops: red.loops, recorridosElegidos: red.recorridosElegidos,
     setRecorridosElegidos: m.setRecorridosElegidos, cargando: courseId !== null && red.cargandoLaCancha, error: red.errorDeTees, reintentar: m.reintentarTees,
-    rojoSinLeer: red.rojoSinLeer, releyendo: red.releyendo,
+    rojoSinLeer: red.rojoSinLeer, releyendo: red.releyendo, ...(red.deVarones && courseId !== red.deVarones.id ? { cartaDeVarones: red.deVarones.id } : {}),
   }),
 }))
 vi.mock('./useHandicapDeCancha', () => ({
@@ -93,6 +95,7 @@ beforeEach(() => {
   }
   red.permiso = 'si'
   red.tees = []
+  red.deVarones = null
   red.loops = []
   red.recorridosElegidos = []
   red.errorDeTees = false
@@ -145,6 +148,42 @@ describe('useNuevaRonda — un varón en una cancha que solo publica el Rojo de 
     toques(p, n => n.repetir.repetir(ronda({ tees: 'blanco' })))
     expect(p.v().cta.problema?.detalle).toContain('para ti.')
     expect(hcps(p)).toEqual([null])
+  })
+
+  describe('con la ficha de varones de la misma cancha', () => {
+    beforeEach(() => { red.deVarones = { id: 'c1-v', tees: [{ nombre: 'azul' }, { nombre: 'blanco' }, { nombre: 'rojo' }] } })
+    const carta = (p: Montado) => [p.v().form.courseId, p.v().jugadores.map(j => j.tees)]
+
+    it('repetir con un varón usa esa ficha: sin freno, él con su tee y la dama con su Rojo', () => {
+      const p = montar()
+      toques(p, n => n.repetir.repetir(conNico({ course_name: 'C.G. Los Leones (DAMAS)' })), n => n.form.actualizarRival(0, 'tees', 'azul'))
+      expect(carta(p)).toEqual(['c1-v', ['rojo', 'azul']])
+      expect(p.v().form.cancha).toBe('C.G. Los Leones')
+      expect(p.v().cta).toMatchObject({ habilitado: true, problema: null })
+      expect(hcps(p)).toEqual([13.4, 11])
+    })
+    it('el tee que el varón traía se respeta: la carta de damas no alcanza a cambiárselo', () => {
+      const p = montar()
+      toques(p, n => n.repetir.repetir(conNico({ jugadores: [{ nombre: 'Nico', handicap: 10, tees: 'azul', esCreador: false, perfilId: 'p1', genero: 'M' }] })))
+      expect(carta(p)).toEqual(['c1-v', ['rojo', 'azul']])
+    })
+    it('el creador varón, al precargar la última ronda o la última cancha', () => {
+      red.creador = { ...red.creador, genero: 'M', rondasRecientes: [ronda({ tees: 'blanco' })] }
+      expect(carta(montar())).toEqual(['c1-v', ['blanco']])
+      red.creador = { ...red.creador, rondasRecientes: [], ultimaCancha: CANCHA }
+      expect(carta(montar())).toEqual(['c1-v', ['blanco']])
+    })
+    it('solo damas o sin género conocido: la carta elegida; con el varón que se suma después cambia, y al quitarlo vuelve', () => {
+      const p = montar()
+      toques(p, n => n.repetir.repetir(ronda({ tees: 'rojo' })), n => n.form.agregarRival({ nombre: 'Pía', handicap: 9, genero: 'F', profileId: 'p2' }), n => n.form.agregarRival({ nombre: 'Max', handicap: 9 }))
+      expect(carta(p)).toEqual(['c1', ['rojo', 'rojo', 'rojo']])
+      toques(p, n => n.form.agregarRival({ nombre: 'Nico', handicap: 10, genero: 'M', profileId: 'p1' }))
+      expect(p.v().form.courseId).toBe('c1-v')
+      expect(p.v().jugadores.slice(0, 3).map(j => j.tees)).toEqual(['rojo', 'rojo', 'rojo'])
+      expect(p.v().cta.problema?.titulo).toBe('Falta un tee')
+      toques(p, n => n.form.quitarRival(2))
+      expect(carta(p)).toEqual(['c1', ['rojo', 'rojo', 'rojo']])
+    })
   })
 })
 
