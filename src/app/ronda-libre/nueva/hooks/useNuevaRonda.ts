@@ -8,7 +8,7 @@ import type { FormatoJuego } from '@/golf/core/rules'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { admiteEquiposDeClub } from '@/golf/ronda-libre/equipos-de-club'
 import { completarNueves, esMultiRecorrido, formaDeLaRonda, nuevesQueFaltan, recorridosDeLaRonda } from '@/golf/ronda-libre/forma-de-la-ronda'
-import { primerBloqueo, primerBloqueoDelPaso1, problemaDeNueves, problemaDelJuegoConLaCancha } from './bloqueo-de-nueva-ronda'
+import { primerBloqueo, primerBloqueoDelPaso1, problemaDeNueves, problemaDelJuegoConLaCancha, TEES_SIN_CARGAR } from './bloqueo-de-nueva-ronda'
 import { destinoAlCrear } from './destino-al-crear'
 import { elegirFormatoDeLaRonda, elegirSkinsDeLaRonda, elegirTimbaDeLaRonda } from './elegir-el-juego'
 import { conHcpAMano, hcpManualDeLaRonda } from './hcp-a-mano'
@@ -187,6 +187,7 @@ export function useNuevaRonda() {
   const problemaQueFrena = primerBloqueo({
     repetir: repetir.bloqueoDeCrear,
     nueves,
+    tees: setup.error ? TEES_SIN_CARGAR : null,
     formulario: problemaDelFormulario,
     hcpAMano: hcpAMano.problema,
     timba: problemaTimbaJugadores,
@@ -194,9 +195,11 @@ export function useNuevaRonda() {
     validador: problema,
   })
   const cta = textoDelCta({ hayCancha: !!form.cancha, creando, problema: problemaQueFrena, hoyoInicio: forma.hoyoInicio })
-  const reintentar = problemaQueFrena != null && problemaQueFrena === hcpAMano.problema && hcpAMano.reintentable
-    ? handicap.reintentarCarga
-    : skins.reintentarSiMuestra(problemaQueFrena)
+  const reintentar = problemaQueFrena === TEES_SIN_CARGAR
+    ? setup.reintentar
+    : problemaQueFrena != null && problemaQueFrena === hcpAMano.problema && hcpAMano.reintentable
+      ? handicap.reintentarCarga
+      : skins.reintentarSiMuestra(problemaQueFrena)
 
   const destino = creada
     ? destinoAlCrear(creada.codigo, {

@@ -8,7 +8,6 @@ import type { Navegacion } from '../../hooks/useVistaDeNuevaRonda'
 import { BotonReintentar } from '../BotonReintentar'
 import { DiferenciaDeHandicap } from '../DiferenciaDeHandicap'
 import { secundario } from '../estilos'
-import { AvisosDeLaCancha } from '../pantalla/AvisosDeLaCancha'
 import { nombreDelJuego } from '../pantalla/juegos'
 import { nombresDeTees } from '../pantalla/nombre-de-tee'
 import { OpcionesEnFila } from '../pantalla/OpcionesEnFila'
@@ -22,7 +21,7 @@ import { JuegoSinPaso2 } from './JuegoSinPaso2'
 
 /** Paso 2: con quién, con qué índice y desde qué tee. Su botón crea la ronda. */
 export function PasoJugadores({ nueva, nav, paso2 }: { nueva: NuevaRonda; nav: Navegacion; paso2: PasoDeJugadores }) {
-  const { form, forma, setup, tees } = nueva
+  const { form, forma, tees } = nueva
   const neto = form.modo === 'neto'
   const nombreDelTee = nombresDeTees(tees)
   const abrirFicha = (id: string) => { paso2.elegirFicha(id); nav.abrirHoja('ficha') }
@@ -48,8 +47,6 @@ export function PasoJugadores({ nueva, nav, paso2 }: { nueva: NuevaRonda; nav: N
   return (
     <>
       {cabecera}
-      {setup.error && <AvisosDeLaCancha setup={{ ...setup, details: null }} />}
-
       <div>
         {/* El rótulo de la columna: queda sobre las cajas del HCP (72 px, más el lápiz y su espacio). */}
         {neto && <div aria-hidden="true" style={{ width: 72, marginLeft: 'auto', marginRight: 32, paddingBottom: 4, textAlign: 'center', fontSize: FONT_SIZE.caption, fontWeight: 600, color: 'var(--text-2)' }}>HCP</div>}

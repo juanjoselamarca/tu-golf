@@ -508,12 +508,15 @@ describe('la tarjeta', () => {
 })
 
 describe('los tees y los otros formatos', () => {
-  it('si los tees no cargaron, se reintenta desde acá', async () => {
+  it.each(['Neto', 'Gross'] as const)('si los tees no cargaron no se crea (%s), y se reintenta desde el botón', async modo => {
     red.error = true
     red.tees = []
-    await alPaso2()
-    expect(screen.getByRole('alert').textContent).toContain('No pudimos cargar los tees.')
-    fireEvent.click(screen.getAllByRole('button', { name: /Reintentar/ })[0])
+    await alPaso2(undefined, modo)
+    expect(cta().disabled).toBe(true)
+    expect(cta().textContent).toBe('No pudimos cargar los tees')
+    fireEvent.click(cta())
+    expect(red.fetch).not.toHaveBeenCalled()
+    tocar('Reintentar')
     expect(red.reintentar).toHaveBeenCalledTimes(1)
   })
 

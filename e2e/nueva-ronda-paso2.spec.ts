@@ -110,7 +110,7 @@ test('Stroke Play Neto con 3: la crea, con el mismo cuerpo que la clásica', asy
   await vista(page, 'ficha')
   await boton(page, 'HCP a mano').click()
   await page.getByLabel('HCP', { exact: true }).fill('14')
-  await boton(page, 'Agregar a Lalo Invitado').click()
+  await boton(page, 'Agregar 2 jugadores').click()
   await vista(page, 'paso2')
   await expect(lista(page)).toHaveCount(3)
   await boton(lista(page), /Andrés Prueba/).click()
@@ -179,19 +179,28 @@ test('una cuenta sin índice se avisa y se le puede poner; a un varón no se le 
   await expect(page.getByRole('note')).toContainText('Juegas gross')
 })
 
-test('si los tees no cargan, el paso 2 lo dice, no crea, y «Reintentar» los trae', async ({ page }) => {
-  let caidos = true
-  await page.route(/\/rest\/v1\/course_tees/, r => (caidos ? r.abort() : r.fallback()))
-  await abrir(page, 'dos-pasos', 'Stroke Play')
-  await expect(page.getByText('No pudimos cargar los tees.')).toBeVisible()
-  await expect(cta(page)).not.toHaveText(/^Ir al hoyo/)
-  caidos = false
-  await boton(page, /Reintentar/).first().click()
-  await expect(page.getByText('No pudimos cargar los tees.')).toHaveCount(0)
-  await boton(page, 'Poner índice').click()
-  await llenar(page, { indice: '12.4' })
-  await expect(cta(page)).toHaveText('Ir al hoyo 1')
-})
+for (const modo of ['Neto', 'Gross'] as const) {
+  test(`si los tees no cargan no se crea, aunque no falte nada más, y «Reintentar» los trae (${modo})`, async ({ page }) => {
+    let caidos = true
+    let intentos = 0
+    await page.route(/\/rest\/v1\/course_tees/, r => (caidos ? r.abort() : r.fallback()))
+    await page.route(CREAR, r => { intentos++; return r.abort() })
+    await abrir(page, 'dos-pasos', 'Stroke Play', modo)
+    await expect(cta(page)).toHaveText('No pudimos cargar los tees') // Antes que el índice: los tees no los puede poner él.
+    if (modo === 'Neto') {
+      await boton(page, 'Poner índice').click()
+      await llenar(page, { indice: '12.4' })
+    }
+    await expect(cta(page)).toHaveText('No pudimos cargar los tees')
+    await expect(cta(page)).toBeDisabled()
+    await cta(page).dispatchEvent('click')
+    caidos = false
+    await boton(page, 'Reintentar').click()
+    await expect(cta(page)).toHaveText('Ir al hoyo 1')
+    await expect(boton(page, 'Reintentar')).toHaveCount(0)
+    expect(intentos).toBe(0)
+  })
+}
 
 test('«atrás» y «adelante» del navegador: nada se agrega dos veces ni queda trabado', async ({ page }) => {
   await abrir(page, 'dos-pasos', 'Match Play')
