@@ -12,7 +12,7 @@ import { primerBloqueo, problemaDeNueves } from './bloqueo-de-nueva-ronda'
 import { destinoAlCrear } from './destino-al-crear'
 import { elegirFormatoDeLaRonda, elegirSkinsDeLaRonda, elegirTimbaDeLaRonda } from './elegir-el-juego'
 import { conHcpAMano, hcpManualDeLaRonda } from './hcp-a-mano'
-import { jugadoresRecordados } from './sugerencias-de-jugador'
+import { jugadoresFrecuentes, jugadoresRecordados } from './sugerencias-de-jugador'
 import { textoDelCta } from './texto-del-cta'
 import { configParaEnviar } from './timba-del-formulario'
 import { recordarUltimaCancha, useCreadorDeRonda } from './useCreadorDeRonda'
@@ -238,6 +238,7 @@ export function useNuevaRonda() {
   const hcpMostrado = (j: (typeof jugadores)[number]) => j.hcpManual ?? (j.tees ? handicap.hcpVisibleDe(j.indice, j.tees) : null)
   const ladoDelMatch = (j: (typeof jugadores)[number]) => ({ nombre: j.nombre, golpes: handicap.golpesDe(j.indice, j.tees), hcp: hcpMostrado(j) })
 
+  const teeDeHoy = (t: string) => teeIgualODelMismoColor(tees.map(x => x.nombre), t)
   const formDeLaVista: FormularioParaLaVista = form
   const clubDeLaVista: EquiposDeClubParaLaVista = club
   const timbaDeLaVista: JuegoParaLaVista<typeof timba> = timba
@@ -255,7 +256,8 @@ export function useNuevaRonda() {
     juego: timba.timba ? 'timba' as const : skins.skins ? 'skins' as const : null,
     jugadoresDeLaTimba,
     /** Los de rondas anteriores, para las sugerencias al escribir, con el tee que esta cancha ofrece. */
-    recordados: jugadoresRecordados(creador.rondasRecientes, t => teeIgualODelMismoColor(tees.map(x => x.nombre), t)),
+    recordados: jugadoresRecordados(creador.rondasRecientes, teeDeHoy),
+    frecuentes: jugadoresFrecuentes(creador.rondasRecientes, teeDeHoy),
     diferenciaDelMatch: esMatchNeto ? { jugadorA: ladoDelMatch(jugadores[0]), jugadorB: ladoDelMatch(jugadores[1]) } : null,
 
     elegirCancha, elegirHoyos, cambiarTeeDelCreador,

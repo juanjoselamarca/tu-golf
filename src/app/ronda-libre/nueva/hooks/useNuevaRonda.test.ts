@@ -394,6 +394,27 @@ describe('useNuevaRonda — la ventaja del Match Play Neto', () => {
   })
 })
 
+describe('useNuevaRonda — «Has jugado con»', () => {
+  const con = (nombre: string, extra = {}) => ({ nombre, handicap: 8, tees: null, esCreador: false, perfilId: null, ...extra })
+
+  it('expone a los frecuentes en su orden, y a los recordados en el suyo', () => {
+    red.creador = { ...red.creador, rondasRecientes: [ronda({ jugadores: [con('Nueva')] }), ronda({ jugadores: [con('Pedro')] }), ronda({ jugadores: [con('Pedro')] })] }
+    const p = montar()
+    expect(p.v().frecuentes.map(x => x.nombre)).toEqual(['Pedro', 'Nueva'])
+    expect(p.v().recordados.map(x => x.nombre)).toEqual(['Nueva', 'Pedro'])
+  })
+
+  it('una dama en Rojo que suma a un varón recordado: a él le falta el tee, no hereda el Rojo', () => {
+    const DIEGO = con('Diego', { perfilId: 'p1', genero: 'M', tees: 'rojo' })
+    red.creador = { ...red.creador, genero: 'F', rondasRecientes: [ronda({ jugadores: [DIEGO] })] }
+    const p = montar()
+    toques(p, n => n.elegirCancha(CANCHA), n => n.cambiarTeeDelCreador('rojo'),
+      n => n.form.agregarRivales(n.frecuentes.map(f => ({ nombre: f.nombre, handicap: f.indice, tees: f.tee, profileId: f.perfilId, genero: f.genero }))))
+    expect(p.v().jugadores).toHaveLength(2)
+    expect(p.v().cta.problema).toMatchObject({ titulo: 'Falta un tee', detalle: 'Elige el tee de Diego.' })
+  })
+})
+
 describe('useNuevaRonda — lo que puede tocar la vista', () => {
   it('las acciones que arrastran otra cosa no están en el tipo: solo sus manejadores', () => {
     // Lo comprueba tsc: si una vuelve al tipo, su `@ts-expect-error` sobra y no compila.

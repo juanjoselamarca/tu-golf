@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import type { RondaReciente } from '@/lib/data/ronda-libre-nueva'
 import {
   cuentaQueCalza,
+  jugadoresFrecuentes,
   jugadoresRecordados,
   normalizarNombre,
   RECORDADOS_SIN_ESCRIBIR,
@@ -45,6 +46,56 @@ describe('jugadoresRecordados', () => {
   it('conserva la cuenta del jugador si la tenía', () => {
     const [r] = jugadoresRecordados([ronda([j('Diego Aguirre', { perfilId: 'p-diego' })])], todos)
     expect(r).toMatchObject({ perfilId: 'p-diego', clave: 'p-diego' })
+  })
+})
+
+describe('jugadoresFrecuentes — «Has jugado con»', () => {
+  const nombres = (rondas: RondaReciente[]) => jugadoresFrecuentes(rondas, todos).map(x => x.nombre)
+
+  it('primero con quien más juega; con las mismas rondas, el más reciente; sin el creador', () => {
+    expect(nombres([
+      ronda([j('Yo', { esCreador: true }), j('Nueva')]),
+      ronda([j('Yo', { esCreador: true }), j('Reciente'), j('Pedro')]),
+      ronda([j('Yo', { esCreador: true }), j('pedro'), j('Nico')]),
+      ronda([j('Yo', { esCreador: true }), j('PEDRO'), j('Nico')]),
+    ])).toEqual(['Pedro', 'Nico', 'Nueva', 'Reciente'])
+  })
+
+  it('cuenta rondas, no apariciones: un nombre repetido en la misma ronda vale una', () => {
+    expect(nombres([ronda([j('Nico')]), ronda([j('Juan'), j('Juan')]), ronda([j('Nico')])])).toEqual(['Nico', 'Juan'])
+  })
+
+  it('lleva el índice y el tee de la última vez, con el tee que tiene la cancha de hoy', () => {
+    const rondas = [
+      ronda([j('Rodrigo', { handicap: 15.2, tees: 'azul_norte_sur' })]),
+      ronda([j('Rodrigo', { handicap: 18, tees: 'blanco' }), j('Ana', { tees: 'dorado' })]),
+    ]
+    const hoy = ['azul_norte_este', 'blanco_norte_este']
+    expect(jugadoresFrecuentes(rondas, t => teeIgualODelMismoColor(hoy, t)).map(x => [x.nombre, x.indice, x.tee]))
+      .toEqual([['Rodrigo', 15.2, 'azul_norte_este'], ['Ana', 16, null]])
+  })
+
+  it('una cuenta es una sola persona aunque haya cambiado de nombre', () => {
+    const r = jugadoresFrecuentes([
+      ronda([j('Diego Aguirre', { perfilId: 'p1' })]), ronda([j('Nico')]), ronda([j('Diego A.', { perfilId: 'p1' })]),
+    ], todos)
+    expect(r.map(x => [x.clave, x.nombre])).toEqual([['p1', 'Diego Aguirre'], ['nico', 'Nico']])
+  })
+
+  it('el Rojo es solo de damas: no se le recuerda a un varón; a una dama y a quien no se le sabe el género, sí', () => {
+    const r = jugadoresFrecuentes([ronda([
+      j('Diego', { perfilId: 'p1', genero: 'M', tees: 'rojo' }), j('Ana', { perfilId: 'p2', genero: 'F', tees: 'rojo' }),
+      j('Cris', { tees: 'rojo' }), j('Max', { perfilId: 'p3', genero: 'M', tees: 'azul' }),
+    ])], todos)
+    expect(r.map(x => [x.nombre, x.tee, x.genero])).toEqual([
+      ['Diego', null, 'M'], ['Ana', 'rojo', 'F'], ['Cris', 'rojo', null], ['Max', 'azul', 'M'],
+    ])
+  })
+
+  it('es la misma gente que se sugiere al escribir, en otro orden', () => {
+    const rondas = [ronda([j('Nueva')]), ronda([j('Pedro')]), ronda([j('Pedro')])]
+    expect(jugadoresRecordados(rondas, todos).map(x => x.nombre)).toEqual(['Nueva', 'Pedro'])
+    expect(nombres(rondas)).toEqual(['Pedro', 'Nueva'])
   })
 })
 

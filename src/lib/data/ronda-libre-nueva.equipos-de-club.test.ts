@@ -10,10 +10,14 @@ vi.mock('@/lib/data/courses', () => ({ canchaCanonica: async () => null }))
 const columnasPedidas = vi.hoisted(() => ({ actual: '', todas: [] as string[] }))
 const generoDelCreador = vi.hoisted(() => ({ actual: null as string | null }))
 vi.mock('@/lib/data/perfil', () => ({ leerGeneroDelPerfil: async () => generoDelCreador.actual }))
+const perfilesPedidos = vi.hoisted(() => ({ ids: null as string[] | null, respuesta: { data: [] as unknown, error: null as unknown } }))
 vi.mock('@/lib/supabase', () => {
   // Cadena de PostgREST: cada paso devuelve la misma consulta; el await entrega la respuesta.
   const consulta: Record<string, unknown> = {}
   for (const m of ['from', 'eq', 'order', 'limit']) consulta[m] = () => consulta
+  // `profiles` (el género de los rivales con cuenta) tiene su propia respuesta: no gasta la de la ronda.
+  const perfiles = { select: () => ({ in: async (_: string, ids: string[]) => { perfilesPedidos.ids = ids; return perfilesPedidos.respuesta } }) }
+  consulta.from = (tabla: string) => (tabla === 'profiles' ? perfiles : consulta)
   consulta.select = (columnas: string) => { columnasPedidas.actual = columnas; columnasPedidas.todas.push(columnas); return consulta }
   // `cola`: respuestas en orden (una por consulta); vacía = siempre `actual`.
   consulta.then = (ok: (r: unknown) => unknown) => Promise.resolve(respuesta.cola.shift() ?? respuesta.actual).then(ok)
@@ -55,6 +59,38 @@ describe('fetchRondasRecientes — un error no se calla', () => {
     respuesta.actual = { data: [], error: null }
     expect(await fetchRondasRecientes('u1')).toEqual([])
     expect(captureError).not.toHaveBeenCalled()
+  })
+})
+
+describe('fetchRondasRecientes — el género de los rivales con cuenta', () => {
+  const conJugadores = (ids: Array<string | null>) => ({ data: [{
+    course_name: 'Los Leones', course_id: 'c1', tees: 'blanco', holes: 18, formato_juego: 'stroke_play', modo_juego: 'gross', fecha: '2026-11-20',
+    ronda_equipos: [], ronda_libre_jugadores: ids.map((user_id, i) => ({ nombre: `J${i}`, user_id, handicap: 10, tees: null })),
+  }], error: null })
+
+  it('se lee una vez por cuenta, sin el creador; un invitado queda sin género', async () => {
+    respuesta.actual = conJugadores(['u1', 'u2', null, 'u2'])
+    perfilesPedidos.respuesta = { data: [{ id: 'u2', genero: 'M' }], error: null }
+    const [r] = await fetchRondasRecientes('u1')
+    expect(perfilesPedidos.ids).toEqual(['u2'])
+    expect(r.jugadores.map(x => x.genero)).toEqual([null, 'M', null, 'M'])
+  })
+
+  it('sin rivales con cuenta no se consulta', async () => {
+    perfilesPedidos.ids = null
+    respuesta.actual = conJugadores(['u1', null])
+    await fetchRondasRecientes('u1')
+    expect(perfilesPedidos.ids).toBeNull()
+  })
+
+  it('si falla se reporta y las rondas llegan igual, sin adivinar el género', async () => {
+    captureError.mockClear()
+    respuesta.actual = conJugadores(['u1', 'u2'])
+    perfilesPedidos.respuesta = { data: null, error: { code: '42501', message: 'permission denied' } }
+    const [r] = await fetchRondasRecientes('u1')
+    expect(r.jugadores.map(x => x.genero)).toEqual([null, null])
+    expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'ronda-libre-nueva.genero-de-rivales' }))
+    perfilesPedidos.respuesta = { data: [], error: null }
   })
 })
 

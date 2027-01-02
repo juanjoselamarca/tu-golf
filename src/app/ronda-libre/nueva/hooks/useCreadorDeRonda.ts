@@ -15,10 +15,10 @@ import { loginUrl } from '@/lib/auth/login-url'
 const CLAVE_ULTIMA_CANCHA = 'gp_last_course'
 
 /**
- * Rondas que se leen para recordar a los invitados de siempre (`sugerenciasDeJugador`): con 3, la mitad de los que
- * vuelven a jugar quedaba fuera. «Repetir» muestra solo las primeras (`RONDAS_PARA_REPETIR`).
+ * Rondas que se leen para recordar a los invitados de siempre (`sugerenciasDeJugador`) y ordenarlos por frecuencia
+ * («Has jugado con», `jugadoresFrecuentes`). «Repetir» muestra solo las primeras (`RONDAS_PARA_REPETIR`).
  */
-const RONDAS_PARA_RECORDAR = 10
+const RONDAS_PARA_RECORDAR = 30
 /** Lo máximo que la pantalla espera la sesión, el perfil y las rondas recientes antes de quedar usable. */
 export const PLAZO_PARA_CARGAR_MS = 5000
 
