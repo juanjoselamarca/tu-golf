@@ -16,6 +16,7 @@ import { MENSAJE_NETO_PRO, MENSAJE_PLAN_NO_VERIFICADO } from '@/golf/billing/mod
 import type { FormaDeLaRonda } from '@/golf/ronda-libre/forma-de-la-ronda'
 import { nombreVisibleDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
 import { ID_DEL_CREADOR, teeDelRival, type EquipoDeLaRonda, type RivalDelCreador } from './useFormularioDeRonda'
+import { esFalloTransitorioDeAuth } from '@/lib/auth/fallo-transitorio-auth'
 import { loginUrl } from '@/lib/auth/login-url'
 import { rutaDeNuevaRonda } from './ruta-de-nueva-ronda'
 import { EVENTOS_DEL_EMBUDO, type DatosDelEmbudo } from './embudo-de-nueva-ronda'
@@ -272,6 +273,8 @@ export function useCrearRonda(args: Args) {
     }, 2000)
   }
 
+  const avisarSinConexion = () => showError('Error al crear la ronda', 'No pudimos contactar el servidor. Revisa tu conexión.')
+
   const crear = async () => {
     if (enVuelo.current) return
 
@@ -280,8 +283,9 @@ export function useCrearRonda(args: Args) {
     // falso". Ahora re-verificamos la sesión y damos feedback claro.
     if (!args.userId) {
       const supabase = createClient()
-      const { data: { user } } = await supabase.auth.getUser()
+      const { data: { user }, error } = await supabase.auth.getUser()
       if (!user) {
+        if (esFalloTransitorioDeAuth(error)) { avisarSinConexion(); return }
         avisarSesionExpirada()
         return
       }
@@ -313,7 +317,9 @@ export function useCrearRonda(args: Args) {
       let res = await enviar()
       // La sesión venció con el formulario abierto: con 401 el servidor no creó nada, así que se renueva y se envía una vez más.
       if (res.status === 401) {
-        const { data } = await createClient().auth.refreshSession()
+        const { data, error } = await createClient().auth.refreshSession()
+        // Sin señal para renovarla no se sabe si se cerró: sacarlo al login perdería el formulario. Que reintente.
+        if (!data.session && esFalloTransitorioDeAuth(error)) { avisarSinConexion(); return }
         if (data.session) res = await enviar()
       }
       if (res.status === 401) {
@@ -359,7 +365,7 @@ export function useCrearRonda(args: Args) {
         userId: args.userId,
         meta: { cancha: args.cancha, formato: formatoAEnviar },
       })
-      showError('Error al crear la ronda', 'No pudimos contactar el servidor. Revisa tu conexión.')
+      avisarSinConexion()
     } finally {
       // En el `finally`: antes el flag quedaba en true si el fetch tiraba, y el
       // botón se quedaba en "Creando ronda..." para siempre. En cancha, con
