@@ -36,17 +36,10 @@ describe('pantallaHabilitada — «todos» espera a que la pantalla esté comple
     expect(pantallaHabilitada('todos')).toBe(DOS_PASOS_COMPLETA)
   })
 
-  // Centinela: habilitar «todos» es una decisión, no un cambio de paso. Quien ponga la constante en `true` (etapa 7 de
-  // docs/plans/2027-01-01-nueva-ronda-dos-pasos.md) borra este test DESPUÉS de cerrar sus pendientes
-  // (.claude/estado/nueva-ronda-etapa3.md): que el paso 2 cree la ronda con cualquier formato, el cambio tardío de
-  // variante (desmonta la clásica y se pierde lo escrito), los «atrás» muertos tras recargar y la variante decidida con
-  // un token vencido. Y los de la revisión de la etapa 4: (a) `loginUrl` pierde `?pantalla=dos-pasos`; (b) la
-  // medianoche: «Hoy» se fija al abrir (`hoy = new Date()` en `BaldosasFechaYSalida`); (c) la tarjeta de la cancha muestra el nombre oficial del club también en
-  // clubes con varios recorridos y en «Recientes» (hoy `CourseSelector` entrega solo el recorrido, o «Los Leones» recortado).
-  // De la revisión de la etapa 5, el Rojo solo de damas: (a) la clásica no filtra el Rojo elegido a mano para un varón (la
-  // de dos pasos sí); (b) con género desconocido se ofrece «Rojo · Damas», y un recordado sin género hereda el Rojo de la
-  // ronda: falta la decisión de producto.
-  it('la pantalla de dos pasos todavía no está completa', () => {
+  // Centinela: habilitar «todos» es una decisión, no un cambio de paso. Queda UN pendiente, y es del dueño: a quien no se le
+  // conoce el género hoy se le ofrece «Rojo · Damas», y un recordado sin género hereda el Rojo de la ronda. Decidido eso, la
+  // constante pasa a `true` y este test se borra. Los demás los cerró la etapa 7 de docs/plans/2027-01-01-nueva-ronda-dos-pasos.md.
+  it('la pantalla de dos pasos espera la decisión del género desconocido', () => {
     expect(DOS_PASOS_COMPLETA).toBe(false)
   })
 })
