@@ -130,7 +130,7 @@ html:not([data-sesion]) .home-mkt .solo-con-sesion{display:none}
 .home-mkt .toque{position:absolute;left:4.1%;right:4.1%;border-radius:12px;background:rgba(11,20,36,.16)}
 .home-mkt .toque.match-play{top:41.8%;height:7.8%}
 .home-mkt .toque.crear{top:86.7%;height:6.2%}
-.home-mkt .copa-tel{--copa-velo:rgba(250,250,247,.97);width:390px;position:relative;contain:layout paint}
+.home-mkt .copa-tel{--copa-velo:color-mix(in srgb,var(--bg) 97%,transparent);width:390px;position:relative;contain:layout paint}
 /* Los juegos del grupo, bajo los pasos y separados por una línea (sin tarjeta ni sombra). */
 .home-mkt .extras{margin-top:16px;border-top:1px solid var(--paper-line);padding-top:36px}
 .home-mkt .extra h3{font-size:24px;line-height:1.25;font-family:var(--font-clash),sans-serif;font-weight:600}

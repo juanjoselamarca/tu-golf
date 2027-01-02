@@ -49,7 +49,7 @@ describe('la partida de la portada', () => {
     const dichos = [3, 4, 5, 6, 7, 8, 9].flatMap((g) => [
       diceAl({ 18: g }), ...(['tabla', 'imagen'] as const).map((pantalla) => diceAl({ 18: g }, { pantalla, cerrada: true })),
     ]).concat(diceAl({}), diceAl({ 17: 9 }), ...[true, false].map((tigerTermino) => diceAl({}, { pantalla: 'tabla', tigerTermino })))
-    expect(dichos.filter((d) => d.length > 42)).toEqual([])
+    expect(dichos.filter((d) => d.length > 40)).toEqual([])
   })
 
   it('la imagen lleva los números de la tabla, y el hándicap siempre entero', () => {
