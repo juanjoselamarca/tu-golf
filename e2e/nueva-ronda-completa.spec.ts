@@ -80,11 +80,11 @@ test('Stroke Play Neto de 4: crear, anotar 2 hoyos y el leaderboard calza', asyn
   await anotar(page, [1, 1, 1, 2])
   await page.goto(`/ronda-libre/${codigo}`)
   const filas = page.getByRole('button', { name: /^(Expandir|Colapsar) scorecard de / })
-  // SI 13 y 7: HCP 13 recibe en los dos (+2 → E), HCP 1 en ninguno (E), HCP 19 y 22 uno por hoyo (+3 → +1).
+  // SI 13 y 7: HCP 13 recibe en los dos (+2 → E), HCP 1 en ninguno (E: neto y gross iguales), HCP 19 y 22 uno por hoyo (+3 → +1).
   await expect.poll(async () => {
     const leidas = await filas.evaluateAll(fs => fs.map(f => [...f.children].map(c => (c as HTMLElement).innerText.trim().replace(/\s*\n\s*/g, ' '))))
     return leidas.map(([, , hcp, score, thru]) => `${hcp}: ${score} (${thru})`).sort()
-  }, { timeout: 20_000 }).toEqual(['1: E Gross E (2)', '13: E Gross +2 (2)', '19: +1 Gross +3 (2)', '22: +1 Gross +3 (2)'])
+  }, { timeout: 20_000 }).toEqual(['13: E Gross +2 (2)', '19: +1 Gross +3 (2)', '1: E (2)', '22: +1 Gross +3 (2)'].sort())
 })
 
 test('Scramble de 2 parejas, Neto: crear, anotar 2 hoyos y el leaderboard calza', async ({ page }) => {
@@ -93,5 +93,10 @@ test('Scramble de 2 parejas, Neto: crear, anotar 2 hoyos y el leaderboard calza'
   await anotar(page, [1, 1])
   await page.goto(`/ronda-libre/${codigo}`)
   const tabla = page.locator('div').filter({ has: page.getByText('Scramble', { exact: true }) }).filter({ has: page.getByText('Thru', { exact: true }) }).last()
-  await expect.poll(() => tabla.innerText(), { timeout: 20_000 }).toBe('x')
+  // 35 % del menor + 15 % del mayor: 0,35×1 + 0,15×13 = 2 y 0,35×19 + 0,15×22 = 10. Con SI 13 y 7, solo el de 10 recibe, en el hoyo 2.
+  await expect.poll(async () => (await tabla.innerText()).split('\n').map(x => x.trim()).filter(Boolean), { timeout: 20_000 }).toEqual([
+    'Scramble', 'Neto', 'POS', 'EQUIPO', 'NETO', 'GROSS', 'THRU',
+    '1', 'Equipo 2', 'Benjamín Ensayo · Carlos MuestraHCP 10', '-1', 'E', '2',
+    '2', 'Equipo 1', expect.stringMatching(/ · Andrés PruebaHCP 2$/), '+2', '+2', '2',
+  ])
 })
