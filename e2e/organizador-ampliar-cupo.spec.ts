@@ -170,12 +170,12 @@ test.describe('Organizador: ampliar el cupo de un torneo lleno', () => {
     await abrirBases()
     await expect(page.getByText(/2 inscritos\s*\/\s*cupo 2/)).toBeVisible({ timeout: 20_000 })
     await expect(page.getByText('Cupo lleno — amplíalo para inscribir más jugadores.')).toBeVisible()
-    await expect(page.getByRole('progressbar', { name: 'Cupo' }), 'la barra del cupo está al tope').toHaveAttribute('aria-valuenow', '2')
+    await expect(page.getByTestId('panel-v4'), 'la tarjeta de inscripción también lo dice').toContainText(/Inscripción cerrada\s*2 de 2/)
 
     const r = await guestJoin('E2E Cupo Tres')
     expect(r.status, 'lleno: el invitado rebota').toBe(409)
     expect(r.body.error).toBe('tournament_full')
-    expect(await nombresEnBase()).toEqual(INSCRITOS)
+    expect(await nombresEnBase()).toEqual([...INSCRITOS].sort())
   })
 
   test('bajar el cupo por debajo de los inscritos se rechaza con el motivo y no se guarda', async () => {
