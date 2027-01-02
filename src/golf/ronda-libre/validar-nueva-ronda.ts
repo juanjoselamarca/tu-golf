@@ -358,7 +358,7 @@ export interface SinIndice<J> {
  * tiene índice juega solo en gross (Juanjo, 28-dic-2026), pero alguien tiene que tenerlo: sin nadie no hay clasificación
  * neta. `formato` es el que viaja (`formatoQueViaja`): con Timba o Skins el individual de base diría «juega en gross».
  */
-export function jugadoresSinIndice<J extends Pick<JugadorAValidar, 'indice'>>(
+export function sinIndiceEnLaRonda<J extends Pick<JugadorAValidar, 'indice'>>(
   { formato, modo, jugadores, equiposDeClub }: Pick<RondaAValidar, 'formato' | 'modo' | 'equiposDeClub'> & { jugadores: readonly J[] },
 ): SinIndice<J> | null {
   if (modo !== 'neto' || equiposDeClub) return null
@@ -369,7 +369,7 @@ export function jugadoresSinIndice<J extends Pick<JugadorAValidar, 'indice'>>(
 }
 
 function problemaDeIndices(ronda: RondaAValidar): ProblemaDeLaRonda | null {
-  const sinIndice = jugadoresSinIndice(ronda)
+  const sinIndice = sinIndiceEnLaRonda(ronda)
   if (!sinIndice || sinIndice.consecuencia === 'juegan-gross') return null
   return {
     titulo: 'Índice requerido',

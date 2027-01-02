@@ -19,17 +19,20 @@ import { SeccionHandicap } from './components/pantalla/SeccionHandicap'
 import { SeccionHoyos } from './components/pantalla/SeccionHoyos'
 import { SeccionJuego } from './components/pantalla/SeccionJuego'
 import { SoloEquiposDeClub } from './components/pantalla/SoloEquiposDeClub'
+import { NuevaRondaDosPasos } from './components/dos-pasos/NuevaRondaDosPasos'
 import { ParejasDeLaTimba } from './components/timba/ParejasDeLaTimba'
 import { useNuevaRonda } from './hooks/useNuevaRonda'
+import { usePantallaDeNuevaRonda } from './hooks/usePantallaDeNuevaRonda'
 import { FONT_SIZE } from '@/lib/font-size'
 
 /**
  * Nueva ronda, en una pantalla: cancha → hoyos → juego → hándicap → jugadores → «Ir al hoyo N». Todo viene elegido
  * (la última ronda, o lo de casi todos) y se cambia solo lo distinto: la ronda de siempre son dos toques. Las reglas
- * viven en `useNuevaRonda`; acá solo se dibuja.
+ * viven en `useNuevaRonda`; acá solo se dibuja. Con el interruptor abierto, la dibuja `NuevaRondaDosPasos`.
  */
 export default function NuevaRondaLibrePage() {
   const nueva = useNuevaRonda()
+  const pantalla = usePantallaDeNuevaRonda()
   const { creador, form, setup, club, timba, skins, repetir, handicap, forma, creada, destino, conClub, diferenciaDelMatch } = nueva
 
   // Mientras navega al anotador: «Ronda creada», a qué hoyo va y un botón de respaldo (no el formulario ya enviado).
@@ -47,6 +50,8 @@ export default function NuevaRondaLibrePage() {
       />
     )
   }
+
+  if (pantalla === 'dos-pasos') return <NuevaRondaDosPasos nueva={nueva} />
 
   return (
     <div style={{ background: colores.fondo, flex: '1 0 auto', padding: '20px 16px 0' }}>

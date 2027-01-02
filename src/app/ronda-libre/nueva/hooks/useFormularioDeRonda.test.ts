@@ -459,6 +459,41 @@ describe('useFormularioDeRonda — agregar varios a la vez', () => {
     expect(f.current.equipos.map(e => e.miembros.length)).toEqual([2])
   })
 
+  // Varias acciones del mismo toque: cada una parte de lo que dejó la anterior, no del último render.
+  describe('combinadas con otra acción en el mismo manejador', () => {
+    it('agregar después de editar conserva lo editado', () => {
+      const f = montar(n => n.agregarRival({ nombre: 'Ana' }))
+      act(() => { f.current.actualizarRival(0, 'handicap', 15); f.current.agregarRivales([{ nombre: 'Nico' }]) })
+      expect(f.current.rivales).toMatchObject([{ nombre: 'Ana', handicap: 15 }, { nombre: 'Nico' }])
+    })
+
+    it('agregar después de quitar no revive al quitado, y su cupo queda libre', () => {
+      const f = montar(n => { n.agregarRivales(TRES) })
+      let afuera: unknown
+      act(() => { f.current.quitarRival(0); afuera = f.current.agregarRivales([{ nombre: 'Ana' }]) })
+      expect(afuera).toEqual([])
+      expect(nombres(f.current)).toEqual(['Pedro', 'Tomás', 'Ana'])
+    })
+
+    it('agregar después de mover a alguien de equipo respeta el movimiento', () => {
+      const f = montar(n => n.elegirFormato('scramble'), n => { n.agregarRivales(TRES.slice(0, 1)) }, n => n.agregarEquipoRival())
+      const antes = f.current.equipos.map(e => [...e.miembros])
+      const mueve = antes[0][antes[0].length - 1]
+      act(() => { f.current.moverAlEquipo(mueve); f.current.agregarRivales([{ nombre: 'Ana' }]) })
+      expect(f.current.equipos[1].miembros).toContain(mueve)
+      expect(f.current.equipos[0].miembros).not.toContain(mueve)
+    })
+
+    it('dos agregar, o quitar dos veces al primero: ninguno se pierde ni queda en un equipo sin estar en la ronda', () => {
+      const f = montar(n => n.elegirFormato('scramble'))
+      act(() => { f.current.agregarRival({ nombre: 'Ana' }); f.current.agregarRival({ nombre: 'Nico' }); f.current.agregarRival({ nombre: 'Pedro' }) })
+      expect(nombres(f.current)).toEqual(['Ana', 'Nico', 'Pedro'])
+      act(() => { f.current.quitarRival(0); f.current.quitarRival(0) })
+      expect(nombres(f.current)).toEqual(['Pedro'])
+      expect(f.current.equipos.flatMap(e => e.miembros).sort()).toEqual([ID_DEL_CREADOR, f.current.rivales[0].id].sort())
+    })
+  })
+
   it('un nombre vacío no es un jugador y sin nadie que agregar no cambia nada', () => {
     const f = montar()
     expect(agregar(f, [{ nombre: '  ' }, {}])).toEqual([])
