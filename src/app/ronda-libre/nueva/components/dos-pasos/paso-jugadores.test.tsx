@@ -37,6 +37,7 @@ vi.mock('../../hooks/usePlayerSearch', () => ({
 vi.mock('../../hooks/useSetupDeCancha', async () => {
   const { useState } = await import('react')
   return {
+    PLAZO_DE_LA_CANCHA_MS: 12_000,
     useSetupDeCancha: () => {
       const [recorridosElegidos, setRecorridosElegidos] = useState<string[]>([])
       return {

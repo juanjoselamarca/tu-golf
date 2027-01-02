@@ -1,24 +1,80 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { stripGenderMarker } from '@/golf/courses/course-name'
+import { sinTeesParaElGenero } from '@/golf/courses/tee-solo-damas'
+import { fetchCartaDeVarones } from '@/lib/data/ronda-libre-nueva'
+import { captureError } from '@/lib/error-tracking'
 import type { FormularioDeRonda } from './useFormularioDeRonda'
-import { useSetupDeCancha, type EstadoDeCancha } from './useSetupDeCancha'
+import { PLAZO_DE_LA_CANCHA_MS, useSetupDeCancha, type EstadoDeCancha } from './useSetupDeCancha'
+
+/** La búsqueda de la ficha de varones de la carta `de`. */
+interface Busqueda {
+  de: string
+  /** Cada intento tiene su plazo. */
+  intento: number
+  estado: 'buscando' | 'no-hay' | 'fallo' | 'hallada'
+  id: string | null
+  /** Pasó el plazo sin la ficha completa: se juega con la elegida. Si llega tarde, sirve igual. */
+  vencida: boolean
+}
 
 /**
  * La ficha con que se juega la cancha elegida, y su setup. Es la elegida, salvo una carta de damas que solo publica el
  * Rojo con un varón en la ronda: ahí es la de varones (`laCartaDeVaronesSirve`), donde él tiene tee y la dama su mismo
  * Rojo. Se DERIVA de quiénes juegan: sirve igual si el varón se suma después, y si se va vuelve la carta elegida. Todo
  * lo que sigue lee el `form` que sale de acá: lo que se muestra es lo que se guarda.
+ *
+ * La de varones se lee apenas se sabe que la carta es de esas, aunque todavía no haya un varón, y las dos quedan en memoria:
+ * sumar o quitar a un jugador en la cancha no depende de la señal. Si no se pudo leer queda la elegida con su freno
+ * (`problemaDelNetoSinTee`), nunca un error de cancha. Una cancha normal no lee nada de más.
  */
 export function useCartaDeLaRonda(form: FormularioDeRonda, hayVaron: boolean): { form: FormularioDeRonda; setup: EstadoDeCancha } {
-  const [hermana, setHermana] = useState<{ de: string; id: string } | null>(null)
-  const deVarones = hayVaron && hermana?.de === form.courseId ? hermana.id : null
-  const setup = useSetupDeCancha({ courseId: deVarones ?? form.courseId, nuevesRepetidos: form.nuevesRepetidos, hoyos: form.hoyosElegidos })
-  // Durante el render y no en un efecto: ningún efecto alcanza a ver al varón con los tees de la carta de damas, que le
-  // cambiarían el suyo (`useTeesCoherentes`).
-  if (!deVarones && form.courseId && setup.cartaDeVarones && hermana?.de !== form.courseId) {
-    setHermana({ de: form.courseId, id: setup.cartaDeVarones })
+  const elegida = useSetupDeCancha({ courseId: form.courseId, nuevesRepetidos: form.nuevesRepetidos, hoyos: form.hoyosElegidos })
+  const soloRojo = sinTeesParaElGenero(elegida.tees, 'M')
+  const [busqueda, setBusqueda] = useState<Busqueda | null>(null)
+  const vigente = soloRojo && busqueda?.de === form.courseId ? busqueda : null
+  const deVarones = useSetupDeCancha({ courseId: vigente?.id ?? null, nuevesRepetidos: form.nuevesRepetidos, hoyos: form.hoyosElegidos })
+
+  const { courseId } = form
+  const { tees } = elegida
+  const ultimo = useRef({ vigente, deVarones })
+  useEffect(() => { ultimo.current = { vigente, deVarones } })
+  // Una vez por carta; y de nuevo cuando se suma un varón, si lo anterior falló o no llegó a tiempo.
+  useEffect(() => {
+    if (!soloRojo || !courseId) return
+    const { vigente: previa, deVarones: suya } = ultimo.current
+    const faltoLaFicha = previa?.id != null && (suya.error || (suya.cargando && previa.vencida))
+    const faltoEncontrarla = previa?.estado === 'fallo' || (previa?.estado === 'buscando' && previa.vencida)
+    if (previa && !(hayVaron && (faltoLaFicha || faltoEncontrarla))) return
+    const intento = (previa?.intento ?? 0) + 1
+    if (previa && faltoLaFicha) {
+      setBusqueda({ ...previa, intento, vencida: false })
+      suya.reintentar()
+      return
+    }
+    setBusqueda({ de: courseId, intento, estado: 'buscando', id: null, vencida: false })
+    fetchCartaDeVarones(courseId, tees)
+      // La de cualquier intento sirve; un «no» o un fallo, solo si es del último.
+      .then(id => setBusqueda(b => (b?.de !== courseId || b.id || (!id && b.intento !== intento) ? b : { ...b, estado: id ? 'hallada' : 'no-hay', id })))
+      .catch(err => {
+        captureError(err, { context: 'ronda-libre.nueva.carta-de-varones', level: 'warning', meta: { courseId } })
+        setBusqueda(b => (b?.de !== courseId || b.id || b.intento !== intento ? b : { ...b, estado: 'fallo' }))
+      })
+  }, [courseId, soloRojo, tees, hayVaron])
+
+  const intentoVigente = vigente?.intento
+  useEffect(() => {
+    if (!intentoVigente) return
+    const plazo = setTimeout(() => setBusqueda(b => (b?.intento === intentoVigente ? { ...b, vencida: true } : b)), PLAZO_DE_LA_CANCHA_MS)
+    return () => clearTimeout(plazo)
+  }, [courseId, intentoVigente])
+
+  if (!soloRojo || !hayVaron) return { form, setup: elegida }
+  if (vigente?.id && !deVarones.cargando && !deVarones.error) {
+    return { form: { ...form, courseId: vigente.id, cancha: stripGenderMarker(form.cancha) }, setup: deVarones }
   }
-  return { form: deVarones ? { ...form, courseId: deVarones, cancha: stripGenderMarker(form.cancha) } : form, setup }
+  const noVino = !!vigente && (vigente.vencida || vigente.estado === 'no-hay' || vigente.estado === 'fallo' || deVarones.error)
+  // Mientras llega no se crea ni se corrige el tee de nadie, pero lo cargado sigue a la vista.
+  return { form, setup: noVino ? elegida : { ...elegida, cargando: true } }
 }

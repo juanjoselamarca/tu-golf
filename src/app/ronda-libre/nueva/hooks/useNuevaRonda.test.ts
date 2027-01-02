@@ -50,11 +50,15 @@ vi.mock('./useEmbudoDeNuevaRonda', () => ({
     return { marcarCanchaPrecargada: m.marcarCanchaPrecargada, datosDelEmbudo: () => ({}) }
   },
 }))
+vi.mock('@/lib/data/ronda-libre-nueva', async original => ({
+  ...(await original<typeof import('@/lib/data/ronda-libre-nueva')>()), fetchCartaDeVarones: async () => red.deVarones?.id ?? null,
+}))
 vi.mock('./useSetupDeCancha', () => ({
+  PLAZO_DE_LA_CANCHA_MS: 12_000,
   useSetupDeCancha: ({ courseId }: { courseId: string | null }) => ({
     details: { par_total: 72, has_holes: red.conHoyos }, tees: courseId === red.deVarones?.id ? red.deVarones!.tees : red.tees, loops: red.loops, recorridosElegidos: red.recorridosElegidos,
     setRecorridosElegidos: m.setRecorridosElegidos, cargando: courseId !== null && red.cargandoLaCancha, error: red.errorDeTees, reintentar: m.reintentarTees,
-    rojoSinLeer: red.rojoSinLeer, releyendo: red.releyendo, ...(red.deVarones && courseId !== red.deVarones.id ? { cartaDeVarones: red.deVarones.id } : {}),
+    rojoSinLeer: red.rojoSinLeer, releyendo: red.releyendo,
   }),
 }))
 vi.mock('./useHandicapDeCancha', () => ({
@@ -114,50 +118,53 @@ describe('useNuevaRonda — un varón en una cancha que solo publica el Rojo de 
   const conNico = (over: Partial<RondaReciente> = {}) => ronda({ tees: 'rojo', jugadores: [
     { nombre: 'Nico', handicap: 10, tees: null, esCreador: false, perfilId: 'p1', genero: 'M' },
   ], ...over })
+  /** La ficha de varones se busca al saber qué carta es: los toques, y lo que llega con ellos. */
+  const conLaCarta = async (...args: Parameters<typeof toques>) => { toques(...args); await act(async () => {}) }
+  const asentada = async () => { const p = montar(); await act(async () => {}); return p }
   const hcps = (p: Montado) => p.v().jugadores.map(j => p.v().hcpMostrado(j))
   const SIN_TEE = { titulo: 'Carta de damas', detalle: 'Nico no tiene tee en esta carta. Vuelve a elegir la cancha o juega Gross.' }
   beforeEach(() => { red.tees = [{ nombre: 'rojo' }]; red.creador = { ...red.creador, genero: 'F' } })
 
-  it('en neto frena antes de crear y no le muestra un HCP que no es suyo; la dama sigue con el suyo', () => {
+  it('en neto frena antes de crear y no le muestra un HCP que no es suyo; la dama sigue con el suyo', async () => {
     const p = montar()
-    toques(p, n => n.repetir.repetir(conNico()))
+    await conLaCarta(p, n => n.repetir.repetir(conNico()))
     expect(p.v().jugadores.map(j => j.tees)).toEqual(['rojo', 'blanco'])
     expect(p.v().cta.problema).toEqual(SIN_TEE)
     expect(hcps(p)).toEqual([13.4, null])
   })
-  it('gross lo destraba, y cambiar a una cancha con su tee también', () => {
+  it('gross lo destraba, y cambiar a una cancha con su tee también', async () => {
     const p = montar()
-    toques(p, n => n.repetir.repetir(conNico()), n => n.club.elegirModo('gross'))
+    await conLaCarta(p, n => n.repetir.repetir(conNico()), n => n.club.elegirModo('gross'))
     expect(p.v().cta).toMatchObject({ habilitado: true, problema: null })
-    toques(p, n => n.club.elegirModo('neto'))
+    await conLaCarta(p, n => n.club.elegirModo('neto'))
     expect(p.v().cta.problema).toEqual(SIN_TEE)
     red.tees = [{ nombre: 'blanco' }, { nombre: 'rojo' }]
     p.rerender()
     expect(p.v().cta.problema).toBeNull()
     expect(hcps(p)).toEqual([13.4, 11])
   })
-  it('con HCP a mano también frena, y le gana a «no cargó la cancha»: el HCP escrito tampoco tiene tee', () => {
+  it('con HCP a mano también frena, y le gana a «no cargó la cancha»: el HCP escrito tampoco tiene tee', async () => {
     red.indiceParaHcp = { estado: 'sin-dato' }
     const p = montar()
-    toques(p, n => n.repetir.repetir(conNico()), n => n.form.ponerHcpManual(n.jugadores[1].id, 14))
+    await conLaCarta(p, n => n.repetir.repetir(conNico()), n => n.form.ponerHcpManual(n.jugadores[1].id, 14))
     expect(p.v().cta.problema).toEqual(SIN_TEE)
   })
-  it('el creador varón: se le habla de tú; sin índice juega gross y su aviso es otro', () => {
+  it('el creador varón: se le habla de tú; sin índice juega gross y su aviso es otro', async () => {
     red.creador = { ...red.creador, genero: 'M' }
     const p = montar()
-    toques(p, n => n.repetir.repetir(ronda({ tees: 'blanco' })))
+    await conLaCarta(p, n => n.repetir.repetir(ronda({ tees: 'blanco' })))
     expect(p.v().cta.problema?.detalle).toBe('Vuelve a elegir la cancha o juega Gross.')
     expect(hcps(p)).toEqual([null])
   })
-  it('sin índice y en un juego que lo exige, el freno sale antes que «Falta el índice»: escribirlo no lo destraba', () => {
+  it('sin índice y en un juego que lo exige, el freno sale antes que «Falta el índice»: escribirlo no lo destraba', async () => {
     const p = montar()
-    toques(p, n => n.repetir.repetir(conNico({ jugadores: [{ nombre: 'Nico', handicap: null, tees: null, esCreador: false, perfilId: 'p1', genero: 'M' }] })))
+    await conLaCarta(p, n => n.repetir.repetir(conNico({ jugadores: [{ nombre: 'Nico', handicap: null, tees: null, esCreador: false, perfilId: 'p1', genero: 'M' }] })))
     expect(p.v().cta.problema).toBeNull()
-    toques(p, n => n.elegirFormato('match_play'))
+    await conLaCarta(p, n => n.elegirFormato('match_play'))
     expect(p.v().cta.problema).toEqual(SIN_TEE)
-    toques(p, n => n.elegirSkins())
+    await conLaCarta(p, n => n.elegirSkins())
     expect(p.v().cta.problema).toEqual(SIN_TEE)
-    toques(p, n => n.elegirFormato('stroke_play'))
+    await conLaCarta(p, n => n.elegirFormato('stroke_play'))
     expect(p.v().cta.problema).toBeNull()
   })
 
@@ -165,34 +172,34 @@ describe('useNuevaRonda — un varón en una cancha que solo publica el Rojo de 
     beforeEach(() => { red.deVarones = { id: 'c1-v', tees: [{ nombre: 'azul' }, { nombre: 'blanco' }, { nombre: 'rojo' }] } })
     const carta = (p: Montado) => [p.v().form.courseId, p.v().jugadores.map(j => j.tees)]
 
-    it('repetir con un varón usa esa ficha: sin freno, él con su tee y la dama con su Rojo', () => {
+    it('repetir con un varón usa esa ficha: sin freno, él con su tee y la dama con su Rojo', async () => {
       const p = montar()
-      toques(p, n => n.repetir.repetir(conNico({ course_name: 'C.G. Los Leones (DAMAS)' })), n => n.form.actualizarRival(0, 'tees', 'azul'))
+      await conLaCarta(p, n => n.repetir.repetir(conNico({ course_name: 'C.G. Los Leones (DAMAS)' })), n => n.form.actualizarRival(0, 'tees', 'azul'))
       expect(carta(p)).toEqual(['c1-v', ['rojo', 'azul']])
       expect(p.v().form.cancha).toBe('C.G. Los Leones')
       expect(p.v().cta).toMatchObject({ habilitado: true, problema: null })
       expect(hcps(p)).toEqual([13.4, 11])
     })
-    it('el tee que el varón traía se respeta: la carta de damas no alcanza a cambiárselo', () => {
+    it('el tee que el varón traía se respeta: la carta de damas no alcanza a cambiárselo', async () => {
       const p = montar()
-      toques(p, n => n.repetir.repetir(conNico({ jugadores: [{ nombre: 'Nico', handicap: 10, tees: 'azul', esCreador: false, perfilId: 'p1', genero: 'M' }] })))
+      await conLaCarta(p, n => n.repetir.repetir(conNico({ jugadores: [{ nombre: 'Nico', handicap: 10, tees: 'azul', esCreador: false, perfilId: 'p1', genero: 'M' }] })))
       expect(carta(p)).toEqual(['c1-v', ['rojo', 'azul']])
     })
-    it('el creador varón, al precargar la última ronda o la última cancha', () => {
+    it('el creador varón, al precargar la última ronda o la última cancha', async () => {
       red.creador = { ...red.creador, genero: 'M', rondasRecientes: [ronda({ tees: 'blanco' })] }
-      expect(carta(montar())).toEqual(['c1-v', ['blanco']])
+      expect(carta(await asentada())).toEqual(['c1-v', ['blanco']])
       red.creador = { ...red.creador, rondasRecientes: [], ultimaCancha: CANCHA }
-      expect(carta(montar())).toEqual(['c1-v', ['blanco']])
+      expect(carta(await asentada())).toEqual(['c1-v', ['blanco']])
     })
-    it('solo damas o sin género conocido: la carta elegida; con el varón que se suma después cambia, y al quitarlo vuelve', () => {
+    it('solo damas o sin género conocido: la carta elegida; con el varón que se suma después cambia, y al quitarlo vuelve', async () => {
       const p = montar()
-      toques(p, n => n.repetir.repetir(ronda({ tees: 'rojo' })), n => n.form.agregarRival({ nombre: 'Pía', handicap: 9, genero: 'F', profileId: 'p2' }), n => n.form.agregarRival({ nombre: 'Max', handicap: 9 }))
+      await conLaCarta(p, n => n.repetir.repetir(ronda({ tees: 'rojo' })), n => n.form.agregarRival({ nombre: 'Pía', handicap: 9, genero: 'F', profileId: 'p2' }), n => n.form.agregarRival({ nombre: 'Max', handicap: 9 }))
       expect(carta(p)).toEqual(['c1', ['rojo', 'rojo', 'rojo']])
-      toques(p, n => n.form.agregarRival({ nombre: 'Nico', handicap: 10, genero: 'M', profileId: 'p1' }))
+      await conLaCarta(p, n => n.form.agregarRival({ nombre: 'Nico', handicap: 10, genero: 'M', profileId: 'p1' }))
       expect(p.v().form.courseId).toBe('c1-v')
       expect(p.v().jugadores.slice(0, 3).map(j => j.tees)).toEqual(['rojo', 'rojo', 'rojo'])
       expect(p.v().cta.problema?.titulo).toBe('Falta un tee')
-      toques(p, n => n.form.quitarRival(2))
+      await conLaCarta(p, n => n.form.quitarRival(2))
       expect(carta(p)).toEqual(['c1', ['rojo', 'rojo', 'rojo']])
     })
   })

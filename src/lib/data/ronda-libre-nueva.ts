@@ -116,8 +116,6 @@ export interface SetupDeCancha {
    * Rojo no se le cambia el tee, y su ronda espera la lectura (`useNuevaRonda`). A los demás no los afecta.
    */
   rojoSinLeer?: true
-  /** Carta de damas que solo publica el Rojo: la ficha con que la juega un varón (`useCartaDeLaRonda`). Sin ella no hay, o no se pudo leer. */
-  cartaDeVarones?: string
 }
 
 export const SETUP_DE_CANCHA_VACIO: SetupDeCancha = { details: null, tees: [], loops: [] }
@@ -321,6 +319,11 @@ export async function fetchTeesDeCancha(courseId: string): Promise<CourseTee[]> 
   return ordenarPorColor(await teesQueOfreceLaRondaLibre(supabase, courseId, (data as CourseTee[] | null) ?? []))
 }
 
+/** La ficha de varones con que se juega una carta de damas que solo publica el Rojo (`leerCartaDeVarones`), o null. Lanza si no se pudo leer. */
+export function fetchCartaDeVarones(courseId: string, tees: readonly CourseTee[]): Promise<string | null> {
+  return leerCartaDeVarones(createClient(), courseId, tees)
+}
+
 export async function fetchSetupDeCancha(courseId: string): Promise<SetupDeCancha> {
   const supabase = createClient()
 
@@ -352,12 +355,6 @@ export async function fetchSetupDeCancha(courseId: string): Promise<SetupDeCanch
     : null
 
   const propios = (tees as CourseTee[] | null) ?? []
-  const cartaDeVarones = leerCartaDeVarones(supabase, courseId, propios).catch(async (err): Promise<null> => {
-    // Sin ella se juega igual: al varón en neto se le pide volver a elegir la cancha (`problemaDelNetoSinTee`).
-    await captureError(err, { context: 'ronda-libre.nueva.carta-de-varones', level: 'warning', meta: { courseId } })
-    return null
-  })
-
   const loops = children && children.length >= 2
     ? await loopsDesdeHijos(courseId, children as HijoDeCancha[])
     : await loopsDesdeHoyos(courseId)
@@ -372,9 +369,8 @@ export async function fetchSetupDeCancha(courseId: string): Promise<SetupDeCanch
     await captureError(err, { context: 'ronda-libre.nueva.rojo-de-damas', level: 'warning', meta: { courseId } })
     elegibles = sinRojoDeVarones(propios)
   }
-  const hermana = await cartaDeVarones
   return {
-    details, tees: ordenarPorColor(elegibles), loops, ...(rojoSinLeer ? { rojoSinLeer: true as const } : {}), ...(hermana ? { cartaDeVarones: hermana } : {}),
+    details, tees: ordenarPorColor(elegibles), loops, ...(rojoSinLeer ? { rojoSinLeer: true as const } : {}),
   }
 }
 

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { esTeeRojo, teeNoExisteParaElGenero } from '@/golf/courses/tee-solo-damas'
 import { teeIgualODelMismoColor, teesDeLosRecorridos } from '@/golf/courses/tees-de-recorridos'
+import { SETUP_DE_CANCHA_VACIO } from '@/lib/data/ronda-libre-nueva'
 import { HCP_PCT_DEFAULT } from '@/golf/core/playing-handicap'
 import type { FormatoJuego } from '@/golf/core/rules'
 import { isMatchPlayFormat, isSharedBallFormat } from '@/golf/formats'
@@ -74,7 +75,8 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
   // Sólo los rivales que van a la ronda: en "cada uno en su celular" los que el usuario haya escrito quedan guardados
   // pero no viajan ni se validan.
   useTeesCoherentes({
-    tees: setup.tees,
+    // Cargando puede tener los tees de la carta de damas a la vista (`useCartaDeLaRonda`): no son los del varón.
+    tees: setup.cargando ? SETUP_DE_CANCHA_VACIO.tees : setup.tees,
     recorridos,
     rojoSinLeer: setup.rojoSinLeer,
     teeGlobal: form.tees,

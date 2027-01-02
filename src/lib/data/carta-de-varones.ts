@@ -17,7 +17,10 @@ export async function leerCartaDeVarones(
   tees: CartaParaComparar['tees'],
 ): Promise<string | null> {
   if (!sinTeesParaElGenero(tees, 'M')) return null
-  const fichas = (await canchaCanonica(supabase, [courseId]))?.get(courseId)
+  const leidas = await canchaCanonica(supabase, [courseId])
+  // Null = la base falló: no es «no hay», y quien llama puede volver a leer.
+  if (!leidas) throw new Error('No se pudo leer la cancha')
+  const fichas = leidas.get(courseId)
   if (!fichas || fichas.redirigida || fichas.hermanaAmbigua) return null
   const varones = fichaDelGenero(fichas.canonica, fichas.hermana, 'M')
   if (varones.id === courseId) return null
