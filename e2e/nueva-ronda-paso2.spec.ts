@@ -365,14 +365,3 @@ test('«adelante» hacia la hoja de salida que ya no corresponde no traba el pas
   await boton(page, 'Elegir jugadores').click()
   await vista(page, 'paso2')
 })
-
-test('Scramble todavía no se crea desde acá: se dice y se vuelve', async ({ page }) => {
-  await abrir(page, 'dos-pasos', 'Stroke Play')
-  await page.goBack()
-  await boton(page, 'Scramble').click()
-  await boton(page, 'Elegir equipos').click()
-  await vista(page, 'paso2')
-  await expect(cta(page)).toHaveCount(0)
-  await boton(page, 'Cambiar formato').click()
-  await vista(page, 'paso1')
-})
