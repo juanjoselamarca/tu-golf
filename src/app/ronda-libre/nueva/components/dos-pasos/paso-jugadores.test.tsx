@@ -1,0 +1,393 @@
+// @vitest-environment jsdom
+// El paso 2 con el formulario de verdad (`useNuevaRonda`) y el historial del navegador; solo la red es falsa.
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { CourseTee, RondaReciente } from '@/lib/data/ronda-libre-nueva'
+import type { CreadorDeRonda } from '../../hooks/useCreadorDeRonda'
+import type { SearchResult } from '../../hooks/usePlayerSearch'
+
+const red = vi.hoisted(() => ({
+  creador: {} as CreadorDeRonda, tees: [] as CourseTee[], error: false, reintentar: vi.fn(), teesPedidos: [] as string[],
+  cuentas: [] as SearchResult[], fetch: vi.fn(),
+}))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
+vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
+vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }))
+vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
+vi.mock('@/hooks/useToast', () => ({ useToast: () => ({ showError: vi.fn() }) }))
+vi.mock('@/hooks/useAccesoNeto', () => ({ useAccesoNeto: () => ({ loading: false, puedeUsar: () => true }) }))
+vi.mock('@/components/CourseSelector', () => ({ default: () => null }))
+vi.mock('../../hooks/useCreadorDeRonda', async () => {
+  const { useState } = await import('react')
+  return {
+    recordarUltimaCancha: vi.fn(),
+    useCreadorDeRonda: () => {
+      const [indice, setIndice] = useState(red.creador.indice)
+      return { ...red.creador, indice, setIndice }
+    },
+  }
+})
+vi.mock('../../hooks/usePermisoDeJuego', () => ({ useEstadoDelPermisoDeJuegosDeLaRonda: () => 'si' }))
+vi.mock('../../hooks/useEmbudoDeNuevaRonda', () => ({
+  useEmbudoDeNuevaRonda: () => ({ marcarCanchaPrecargada: vi.fn(), datosDelEmbudo: () => ({}) }),
+}))
+vi.mock('../../hooks/usePlayerSearch', () => ({
+  usePlayerSearch: (t: string) => ({ results: t.trim().length < 2 ? [] : red.cuentas, searching: false }),
+}))
+vi.mock('../../hooks/useSetupDeCancha', async () => {
+  const { useState } = await import('react')
+  return {
+    useSetupDeCancha: () => {
+      const [recorridosElegidos, setRecorridosElegidos] = useState<string[]>([])
+      return {
+        details: { par_total: 72, has_holes: true }, tees: red.tees, loops: [], recorridosElegidos, setRecorridosElegidos,
+        cargando: false, error: red.error, reintentar: red.reintentar,
+      }
+    },
+  }
+})
+vi.mock('../../hooks/useHandicapDeCancha', () => ({
+  useHandicapDeCancha: ({ teesEnJuego }: { teesEnJuego: string[] }) => {
+    red.teesPedidos = teesEnJuego
+    return {
+      golpesDe: (i: number | null) => i, hcpVisibleDe: (i: number | null) => (i == null ? null : Math.round(i) + 1),
+      indiceParaHcp: (h: number) => (h > 50 ? { estado: 'fuera-de-rango' } : { estado: 'listo', indice: h - 0.6 }),
+      datosParaMostrar: () => ({ slope: 128, courseRating: 71.2, par: 72 }), reintentarCarga: vi.fn(),
+    }
+  },
+}))
+
+import { useNuevaRonda } from '../../hooks/useNuevaRonda'
+import { NuevaRondaDosPasos } from './NuevaRondaDosPasos'
+
+const tee = (nombre: string) => ({ nombre }) as CourseTee
+const jugador = (nombre: string, over: Partial<RondaReciente['jugadores'][number]> = {}) =>
+  ({ nombre, handicap: 8, tees: 'azul', esCreador: false, perfilId: null, ...over })
+const ronda = (jugadores: RondaReciente['jugadores'], over: Partial<RondaReciente> = {}): RondaReciente => ({
+  course_name: 'C.G. Los Leones', cancha: { club: 'C.G. Los Leones', recorrido: null }, course_id: 'c1', tees: 'azul', holes: 18,
+  hoyo_inicio: 1, recorridos: [], formato_juego: 'stroke_play', modo_juego: 'neto', fecha: '2026-12-20', equiposDeClub: null, skins: null,
+  jugadores, ...over,
+})
+const creador = (over: Partial<CreadorDeRonda> = {}): CreadorDeRonda => ({
+  userId: 'u1', nombre: 'Ana', indice: 12.4, genero: 'F', setIndice: vi.fn(), rondasLeidas: true,
+  rondasRecientes: [ronda([jugador('Nico'), jugador('Pía', { handicap: null, perfilId: 'p-pia', genero: 'F' }), jugador('Max', { genero: 'M' }), jugador('Tomás')])],
+  ultimaCancha: { id: 'c1', nombre: 'C.G. Los Leones' }, yaCreoUnaRonda: true, cargado: true, ...over,
+})
+
+function Pantalla() { return <NuevaRondaDosPasos nueva={useNuevaRonda()} /> }
+const boton = (name: string | RegExp, en: HTMLElement = document.body) => within(en).getByRole('button', { name })
+const tocar = (name: string | RegExp, en?: HTMLElement) => fireEvent.click(boton(name, en))
+const hay = (name: string | RegExp) => screen.queryByRole('button', { name }) != null
+const escribir = (etiqueta: string, value: string) => fireEvent.change(screen.getByLabelText(etiqueta), { target: { value } })
+const enVista = (v: string) => waitFor(() => expect(document.querySelector('[data-vista]')?.getAttribute('data-vista')).toBe(v))
+const hojaCerrada = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+const ficha = () => screen.getByRole('dialog')
+const nombres = () => within(screen.getByRole('list', { name: 'Jugadores' })).getAllByRole('listitem').map(f => f.textContent ?? '')
+const cta = () => document.getElementById('nueva-ronda-cta') as HTMLButtonElement
+const abrirDe = (nombre: string) => fireEvent.click(within(screen.getByRole('list', { name: 'Jugadores' })).getByText(nombre))
+
+async function alPaso2(formato?: string, modo: 'Neto' | 'Gross' = 'Neto') {
+  render(<Pantalla />)
+  if (formato) tocar(formato)
+  tocar(new RegExp(`^${modo}`))
+  tocar('Elegir jugadores')
+  await enVista('paso2')
+}
+async function agregar(...quienes: RegExp[]) {
+  tocar('Agregar jugador')
+  await enVista('agregar')
+  for (const q of quienes) tocar(q)
+  tocar(/^Agregar \d jugador/)
+  await enVista('paso2')
+}
+const cuerpo = () => JSON.parse(red.fetch.mock.calls.find(([u]) => String(u).includes('/create'))?.[1].body)
+
+beforeEach(() => {
+  Object.assign(red, { creador: creador(), tees: [tee('Azul'), tee('Blanco'), tee('Rojo')], error: false, cuentas: [], teesPedidos: [] })
+  red.reintentar.mockReset()
+  red.fetch.mockReset().mockResolvedValue({ ok: true, status: 200, json: async () => ({ codigo: 'ABC123' }) })
+  vi.stubGlobal('fetch', red.fetch)
+  vi.stubGlobal('scrollTo', vi.fn())
+  window.history.replaceState(null, '', '/ronda-libre/nueva')
+})
+afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+describe('la lista', () => {
+  it('parte con el creador: su índice, su HCP a 18, su tee y el logo de su cuenta', async () => {
+    await alPaso2()
+    expect(nombres()).toEqual(['Ana(tú)Índice 12.413Azul'])
+    expect(screen.getByRole('img', { name: 'Con cuenta en Golfers+' })).toBeTruthy()
+    expect(cta().textContent).toContain('Ir al hoyo 1')
+  })
+
+  it('agrega a varios de una vez y cada uno trae su índice; los agregados no se vuelven a ofrecer', async () => {
+    await alPaso2()
+    await agregar(/^Nico/, /^Tomás/)
+    expect(nombres().map(t => t.slice(0, 4))).toEqual(['Ana(', 'Nico', 'Tomá'])
+    tocar('Agregar jugador')
+    await enVista('agregar')
+    expect(hay(/^Nico/)).toBe(false)
+    expect(hay(/^Max/)).toBe(true)
+  })
+
+  it('no deja elegir más de los que caben, y con la ronda llena no hay cómo agregar', async () => {
+    await alPaso2()
+    await agregar(/^Nico/, /^Pía/)
+    tocar('Agregar jugador')
+    await enVista('agregar')
+    // Queda un cupo: elegir a otro lo cambia.
+    tocar(/^Max/); tocar(/^Tomás/)
+    expect(boton(/^Max/).getAttribute('aria-pressed')).toBe('false')
+    tocar('Agregar 1 jugador')
+    await enVista('paso2')
+    expect(nombres()).toHaveLength(4)
+    expect(hay('Agregar jugador')).toBe(false)
+  })
+
+  it('un doble toque en «Agregar» no los duplica', async () => {
+    await alPaso2()
+    tocar('Agregar jugador')
+    await enVista('agregar')
+    tocar(/^Nico/)
+    const b = boton('Agregar 1 jugador')
+    act(() => { b.click(); b.click() })
+    await enVista('paso2')
+    expect(nombres()).toHaveLength(2)
+  })
+
+  it('quitar saca al jugador, cierra la ficha y se queda en el paso 2', async () => {
+    await alPaso2()
+    await agregar(/^Nico/, /^Tomás/)
+    abrirDe('Nico')
+    tocar('Quitar', ficha())
+    await hojaCerrada()
+    await act(() => new Promise(r => setTimeout(r, 50)))
+    await enVista('paso2')
+    expect(nombres().map(t => t.slice(0, 4))).toEqual(['Ana(', 'Tomá'])
+  })
+})
+
+describe('agregar: cuentas e invitados', () => {
+  it('una cuenta buscada entra vinculada, con su índice; un varón no se lleva el Rojo', async () => {
+    red.creador = creador({ rondasRecientes: [ronda([jugador('Nico')], { tees: 'rojo' })] })
+    red.cuentas = [{ id: 'p-cris', name: 'Cristián', indice: 4.5, genero: 'M' }]
+    await alPaso2()
+    abrirDe('Ana')
+    tocar('Rojo', ficha()); tocar('Listo', ficha())
+    await hojaCerrada()
+    tocar('Agregar jugador')
+    await enVista('agregar')
+    escribir('Nombre', 'cris')
+    tocar(/^Cristián/)
+    // Elegido, el buscador se limpia y queda a la vista entre los elegidos.
+    expect((screen.getByLabelText('Nombre') as HTMLInputElement).value).toBe('')
+    expect(boton(/^Cristián/).getAttribute('aria-pressed')).toBe('true')
+    tocar('Agregar 1 jugador')
+    await enVista('paso2')
+    expect(nombres()[1]).toContain('Elige tee')
+    expect(cta().disabled || cta().getAttribute('aria-disabled') === 'true' || cta().textContent?.includes('Falta un tee')).toBe(true)
+    abrirDe('Cristián')
+    expect(within(ficha()).queryByRole('button', { name: /Rojo/ })).toBeNull()
+    tocar('Blanco', ficha()); tocar('Listo', ficha())
+    await hojaCerrada()
+    fireEvent.click(cta())
+    await waitFor(() => expect(red.fetch).toHaveBeenCalled())
+    expect(cuerpo().jugadores[1]).toMatchObject({ nombre: 'Cristián', perfil_sugerido_id: 'p-cris', handicap: 4.5, tees: 'blanco', is_guest: false })
+  })
+
+  it('un invitado en neto pasa por su ficha y entra junto a los ya elegidos', async () => {
+    await alPaso2()
+    tocar('Agregar jugador')
+    await enVista('agregar')
+    tocar(/^Nico/)
+    escribir('Nombre', 'Lalo')
+    tocar('Agregar a Lalo sin cuenta')
+    await enVista('ficha')
+    escribir('Índice', '18.5')
+    tocar('Blanco')
+    expect(red.teesPedidos).toContain('blanco')
+    expect(screen.getByText('18.5 × 128 ÷ 113 + (71.2 − 72)')).toBeTruthy()
+    escribir('Teléfono (opcional)', '912345678')
+    tocar('Agregar a Lalo')
+    await enVista('paso2')
+    expect(nombres().map(t => t.slice(0, 4))).toEqual(['Ana(', 'Nico', 'Lalo'])
+    fireEvent.click(cta())
+    await waitFor(() => expect(red.fetch).toHaveBeenCalled())
+    expect(cuerpo().jugadores[2]).toMatchObject({ nombre: 'Lalo', handicap: 18.5, tees: 'blanco', is_guest: true, telefono_invitado: '912345678' })
+  })
+
+  it('en gross el invitado entra directo, sin pedirle índice', async () => {
+    await alPaso2(undefined, 'Gross')
+    tocar('Agregar jugador')
+    await enVista('agregar')
+    escribir('Nombre', 'Lalo')
+    tocar('Agregar a Lalo sin cuenta')
+    await enVista('paso2')
+    expect(nombres()).toEqual(['Ana(tú)', 'Lalo'])
+  })
+
+  it('volver desde la ficha del invitado no pierde a los elegidos ni agrega a nadie', async () => {
+    await alPaso2()
+    tocar('Agregar jugador')
+    await enVista('agregar')
+    tocar(/^Nico/)
+    escribir('Nombre', 'Lalo')
+    tocar('Agregar a Lalo sin cuenta')
+    await enVista('ficha')
+    act(() => window.history.back())
+    await enVista('agregar')
+    expect(boton(/^Nico/).getAttribute('aria-pressed')).toBe('true')
+    act(() => window.history.back())
+    await enVista('paso2')
+    expect(nombres()).toHaveLength(1)
+  })
+})
+
+describe('el índice', () => {
+  it('a un jugador con cuenta sin índice se le puede poner: el aviso abre su ficha y se va al ponerlo', async () => {
+    await alPaso2()
+    await agregar(/^Pía/)
+    expect(screen.getByRole('note').textContent).toContain('Pía juega gross: no tiene índice.')
+    tocar('Poner índice')
+    escribir('Índice', '20.1')
+    tocar('Listo', ficha())
+    await hojaCerrada()
+    expect(screen.queryByRole('note')).toBeNull()
+    fireEvent.click(cta())
+    await waitFor(() => expect(red.fetch).toHaveBeenCalled())
+    expect(cuerpo().jugadores[1]).toMatchObject({ nombre: 'Pía', perfil_sugerido_id: 'p-pia', handicap: 20.1 })
+  })
+
+  it('el creador sin índice en neto: no crea hasta ponerlo', async () => {
+    red.creador = creador({ indice: null })
+    await alPaso2()
+    fireEvent.click(cta())
+    expect(red.fetch).not.toHaveBeenCalled()
+    tocar('Poner índice')
+    escribir('Índice', '9')
+    tocar('Listo', ficha())
+    await hojaCerrada()
+    fireEvent.click(cta())
+    await waitFor(() => expect(red.fetch).toHaveBeenCalled())
+    expect(cuerpo().jugadores[0]).toMatchObject({ user_id: 'u1', handicap: 9 })
+  })
+
+  it('«Plus» pone el signo que el teclado numérico no trae', async () => {
+    await alPaso2()
+    abrirDe('Ana')
+    expect(screen.getByLabelText('Índice').getAttribute('inputmode')).toBe('decimal')
+    escribir('Índice', '2.1')
+    tocar('Índice plus', ficha())
+    expect(boton('Índice plus', ficha()).getAttribute('aria-pressed')).toBe('true')
+    tocar('Listo', ficha())
+    await hojaCerrada()
+    expect(nombres()[0]).toContain('Índice +2.1')
+  })
+
+  it.each(['12.35', '+', 'abc', '99'])('«%s» no cierra la ficha', async malo => {
+    await alPaso2()
+    abrirDe('Ana')
+    escribir('Índice', malo)
+    expect(within(ficha()).getByRole('alert')).toBeTruthy()
+    expect((boton('Listo', ficha()) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('HCP a mano: manda en la fila, viaja con el índice propio, y volver al índice lo borra', async () => {
+    await alPaso2()
+    await agregar(/^Nico/)
+    abrirDe('Nico')
+    tocar('HCP a mano', ficha())
+    expect(screen.getByLabelText('HCP').getAttribute('inputmode')).toBe('numeric')
+    escribir('HCP', '14')
+    expect(within(ficha()).queryByText(/÷ 113/)).toBeNull()
+    tocar('Listo', ficha())
+    await hojaCerrada()
+    expect(nombres()[1]).toBe('NicoHCP a mano14Azul')
+    fireEvent.click(cta())
+    await waitFor(() => expect(red.fetch).toHaveBeenCalled())
+    expect(cuerpo().jugadores[1]).toMatchObject({ hcp_a_mano: 14, indice_propio: 8 })
+  })
+
+  it('volver de «HCP a mano» a «Índice» lo borra', async () => {
+    await alPaso2()
+    abrirDe('Ana')
+    tocar('HCP a mano', ficha()); escribir('HCP', '14'); tocar('Índice', ficha())
+    tocar('Listo', ficha())
+    await hojaCerrada()
+    expect(nombres()).toEqual(['Ana(tú)Índice 12.413Azul'])
+  })
+
+  it('un HCP con decimales no vale', async () => {
+    await alPaso2()
+    abrirDe('Ana')
+    tocar('HCP a mano', ficha()); escribir('HCP', '12.5')
+    expect(within(ficha()).getByRole('alert').textContent).toContain('número entero')
+    expect((boton('Listo', ficha()) as HTMLButtonElement).disabled).toBe(true)
+  })
+})
+
+describe('Match Play', () => {
+  it('cabe un rival: muestra la ventaja y la tarjeta la lleva uno', async () => {
+    await alPaso2('Match Play')
+    expect(cta().textContent).not.toContain('Ir al hoyo')
+    await agregar(/^Nico/)
+    expect(hay('Agregar jugador')).toBe(false)
+    expect(document.body.textContent).toMatch(/Nico recibe|Ana recibe|recibe/)
+    expect(screen.queryByRole('group', { name: 'Tarjeta' })).toBeNull()
+    expect(cta().textContent).toContain('Ir al hoyo 1')
+  })
+
+  it('el rival sin índice frena y se nombra', async () => {
+    await alPaso2('Match Play')
+    await agregar(/^Pía/)
+    expect(screen.getByRole('note').textContent).toContain('Falta el índice de Pía.')
+    fireEvent.click(cta())
+    expect(red.fetch).not.toHaveBeenCalled()
+  })
+})
+
+describe('la tarjeta', () => {
+  it('«Cada uno la suya»: viaja solo el creador, no se agrega a nadie, y volver los recupera', async () => {
+    await alPaso2()
+    expect(screen.queryByRole('group', { name: 'Tarjeta' })).toBeNull()
+    await agregar(/^Nico/)
+    tocar('Cada uno la suya')
+    expect(nombres()).toHaveLength(1)
+    expect(hay('Agregar jugador')).toBe(false)
+    expect(screen.getByText(/se unen con el enlace/)).toBeTruthy()
+    tocar('La llevo yo')
+    expect(nombres()).toHaveLength(2)
+    tocar('Cada uno la suya')
+    fireEvent.click(cta())
+    await waitFor(() => expect(red.fetch).toHaveBeenCalled())
+    expect(cuerpo().jugadores).toHaveLength(1)
+  })
+})
+
+describe('los tees y los otros formatos', () => {
+  it('si los tees no cargaron, se reintenta desde acá', async () => {
+    red.error = true
+    red.tees = []
+    await alPaso2()
+    expect(screen.getByRole('alert').textContent).toContain('No pudimos cargar los tees.')
+    fireEvent.click(screen.getAllByRole('button', { name: /Reintentar/ })[0])
+    expect(red.reintentar).toHaveBeenCalledTimes(1)
+  })
+
+  it('un formato de equipo no se puede crear todavía: se dice y se vuelve', async () => {
+    render(<Pantalla />)
+    tocar('Scramble')
+    tocar('Elegir equipos')
+    await enVista('paso2')
+    expect(cta()).toBeNull()
+    expect(screen.getByRole('note').textContent).toContain('todavía no se puede crear')
+    tocar('Cambiar formato')
+    await enVista('paso1')
+  })
+
+  it('el resumen de arriba vuelve al paso 1', async () => {
+    await alPaso2()
+    tocar('18 hoyos, Stroke Play, Neto')
+    await enVista('paso1')
+  })
+})

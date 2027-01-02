@@ -23,6 +23,7 @@ import {
   mensajeHandicapFueraDeRango,
   parsearHandicap,
   rangoDeHandicapDeInscripcion,
+  alternarPlus, esTextoPlus,
 } from './handicap-index-range'
 import { resolverCourseHandicap } from './core/course-handicap'
 
@@ -307,5 +308,19 @@ describe('el rango del índice en SQL es el mismo que en TypeScript (#777)', () 
     const sql = readFileSync('supabase/migrations/20261222150000_indice_del_registro.sql', 'utf8')
     const m = sql.match(/BETWEEN\s+(-?\d+)\s+AND\s+(-?\d+)/)
     expect(m && [Number(m[1]), Number(m[2])]).toEqual([HANDICAP_INDEX_MIN, HANDICAP_INDEX_MAX])
+  })
+})
+
+describe('alternarPlus', () => {
+  it('pone el «+» y lo quita, también si el plus se escribió con «-»', () => {
+    expect(alternarPlus('2.1')).toBe('+2.1')
+    expect(alternarPlus('+2.1')).toBe('2.1')
+    expect(alternarPlus('-2')).toBe('2')
+    expect(alternarPlus('')).toBe('+')
+    expect(alternarPlus('+')).toBe('')
+  })
+  it('lo que arma se lee como plus', () => {
+    expect(leerCampoHandicap(alternarPlus('2.1')).valor).toBe(-2.1)
+    expect([esTextoPlus('+2'), esTextoPlus('-2'), esTextoPlus('2'), esTextoPlus('')]).toEqual([true, true, false, false])
   })
 })
