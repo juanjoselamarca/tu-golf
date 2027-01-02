@@ -61,5 +61,12 @@ DO $$ BEGIN
   RAISE EXCEPTION 'FALLA: acepta un valor desconocido';
 EXCEPTION WHEN check_violation THEN RAISE NOTICE 'OK valor desconocido: rechazado';
 END $$;
+DO $$ BEGIN
+  DELETE FROM public.interruptores WHERE clave = 'pantalla_nueva_ronda';
+  IF EXISTS (SELECT 1 FROM public.interruptores WHERE clave = 'pantalla_nueva_ronda') THEN
+    RAISE EXCEPTION 'FALLA: el servidor no pudo borrar el interruptor';
+  END IF;
+  RAISE NOTICE 'OK servidor: borra el interruptor';
+END $$;
 
 ROLLBACK;

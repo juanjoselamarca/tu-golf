@@ -25,7 +25,7 @@ CREATE TABLE IF NOT EXISTS public.interruptores (
 
 ALTER TABLE public.interruptores ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE public.interruptores FROM PUBLIC, anon, authenticated;
-GRANT SELECT, INSERT, UPDATE ON TABLE public.interruptores TO service_role;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.interruptores TO service_role;
 
 COMMENT ON TABLE public.interruptores IS
   'Interruptores de runtime de la app. Privada: solo el servidor (service role). Claves y valores: src/lib/interruptores.ts.';

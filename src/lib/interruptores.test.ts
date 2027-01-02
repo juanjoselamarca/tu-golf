@@ -54,6 +54,6 @@ describe('interruptores — la migración dice lo mismo que la lista', () => {
     expect(sql).toMatch(/ALTER TABLE public\.interruptores ENABLE ROW LEVEL SECURITY;/)
     expect(sql).toMatch(/REVOKE ALL ON TABLE public\.interruptores FROM PUBLIC, anon, authenticated;/)
     expect(sql).not.toMatch(/CREATE POLICY/i)
-    expect([...sql.matchAll(/GRANT .* TO (.*);/g)].map(g => g[1])).toEqual(['service_role'])
+    expect([...sql.matchAll(/GRANT (.*) ON TABLE .* TO (.*);/g)].map(g => g.slice(1))).toEqual([['SELECT, INSERT, UPDATE, DELETE', 'service_role']])
   })
 })
