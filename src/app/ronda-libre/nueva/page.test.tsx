@@ -157,7 +157,7 @@ describe('Nueva ronda con el interruptor abierto', () => {
     red.pantalla.mockReturnValue(contesta('todos'))
     render(<NuevaRondaLibrePage />)
     await waitFor(() => expect(vista()?.getAttribute('data-vista')).toBe('paso2'))
-    expect(screen.getByRole('button', { name: /^C\.G\. Los Leones 18 hoyos, Stroke Play, Neto, Hoy$/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^C\.G\. Los Leones 18 hoyos, Stroke Play, Neto$/ })).toBeTruthy()
     act(() => screen.getByRole('button', { name: 'Volver' }).click())
     await waitFor(() => expect(vista()?.getAttribute('data-vista')).toBe('paso1'))
     expect(window.location.pathname).toBe('/ronda-libre/nueva')

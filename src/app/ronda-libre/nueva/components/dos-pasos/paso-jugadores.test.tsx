@@ -636,7 +636,15 @@ describe('los tees y los otros formatos', () => {
 
   it('el resumen de arriba vuelve al paso 1', async () => {
     await alPaso2()
-    tocar(/18 hoyos, Stroke Play, Neto/)
+    tocar(/18 hoyos, Stroke Play, Neto$/)
     await enVista('paso1')
+    // La fecha se dice solo cuando no es hoy.
+    tocar(/^Fecha/)
+    await screen.findByRole('dialog')
+    tocar(/^Ayer/)
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    tocar('Elegir jugadores')
+    await enVista('paso2')
+    expect(boton(/18 hoyos, Stroke Play, Neto, Ayer$/)).toBeTruthy()
   })
 })

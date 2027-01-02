@@ -3,7 +3,7 @@
 import { Pencil } from '@/components/icons'
 import { nombreDeLaCanchaDeLaRonda } from '@/golf/courses/club-oficial'
 import { FONT_SIZE } from '@/lib/font-size'
-import { nombreDelDia } from '../../hooks/fecha-de-la-ronda'
+import { fechaLocal, nombreDelDia } from '../../hooks/fecha-de-la-ronda'
 import type { NuevaRonda } from '../../hooks/useNuevaRonda'
 import type { PasoDeJugadores } from '../../hooks/usePasoDeJugadores'
 import type { Navegacion } from '../../hooks/useVistaDeNuevaRonda'
@@ -27,6 +27,9 @@ export function PasoJugadores({ nueva, nav, paso2 }: { nueva: NuevaRonda; nav: N
   const { form, forma, tees, club } = nueva
   const neto = form.modo === 'neto'
   const nombreDelTee = nombresDeTees(tees)
+  // Solo si no es hoy, que es lo de siempre: una fecha distinta tiene que verse sin volver al paso 1.
+  const ahora = new Date()
+  const dia = form.fecha === fechaLocal(ahora) ? '' : nombreDelDia(form.fecha, ahora)
   const abrirFicha = (id: string) => { paso2.elegirFicha(id); nav.abrirHoja('ficha') }
   const agregar = () => { paso2.agregar.empezar(); nav.abrir('agregar') }
 
@@ -44,7 +47,10 @@ export function PasoJugadores({ nueva, nav, paso2 }: { nueva: NuevaRonda; nav: N
         >
           <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
             <span style={{ display: 'block', color: 'var(--text)', fontWeight: 600 }}>{nombreDeLaCanchaDeLaRonda(form.cancha, nueva.setup.details?.ficha ?? null)}</span>
-            {' '}{forma.holes} hoyos, {nombreDelJuego(nueva.juego ?? form.formato)}, {neto ? 'Neto' : 'Gross'}, {nombreDelDia(form.fecha, new Date())}
+            {' '}
+            <span style={{ display: 'block', fontSize: FONT_SIZE.small }}>
+              {forma.holes} hoyos, {nombreDelJuego(nueva.juego ?? form.formato)}, {neto ? 'Neto' : 'Gross'}{dia && `, ${dia}`}
+            </span>
           </span>
           <span style={{ flex: 'none', width: 20, display: 'grid', placeItems: 'center' }}><Pencil size={18} strokeWidth={1.75} aria-hidden="true" /></span>
         </button>
