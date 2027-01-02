@@ -22,7 +22,8 @@ export function entradaConLaPrecarga(precarga: Precarga): Entrada {
  */
 export function queSePrecarga(ultimaRonda: RondaReciente | null, ultimaCancha: UltimaCancha | null): Precarga {
   const rondaConCancha = ultimaRonda?.course_id ? ultimaRonda : null
-  if (rondaConCancha && (!ultimaCancha || ultimaCancha.id === rondaConCancha.course_id)) return { ronda: rondaConCancha }
+  const esLaMisma = (c: UltimaCancha) => c.id === rondaConCancha?.course_id || c.id === rondaConCancha?.course_id_guardado
+  if (rondaConCancha && (!ultimaCancha || esLaMisma(ultimaCancha))) return { ronda: rondaConCancha }
   if (ultimaCancha) return { cancha: ultimaCancha }
   return null
 }

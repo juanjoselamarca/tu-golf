@@ -10,10 +10,11 @@ import { captureError } from '@/lib/error-tracking'
 import { leerCartaDeVarones } from '@/lib/data/carta-de-varones'
 import { canchaCanonica, type CanchaCanonica } from '@/lib/data/courses'
 import { teesQueOfreceLaRondaLibre, type TeeDeLaRondaLibre } from '@/lib/data/course-tees'
-import { sinRojoDeVarones, teeNoExisteParaElGenero } from '@/golf/courses/tee-solo-damas'
+import { sinRojoDeVarones, sinTeesParaElGenero, teeNoExisteParaElGenero } from '@/golf/courses/tee-solo-damas'
 import { TEE_SUGERIDO_POR_DEFECTO } from '@/golf/courses/tees-de-recorridos'
 import { leerGeneroDelPerfil } from '@/lib/data/perfil'
 import { leerGenerosDePerfilesCon } from '@/lib/data/generos-de-perfil-lectura'
+import { stripGenderMarker } from '@/golf/courses/course-name'
 import { fichaDelGenero, normalizeGender, type CourseGender } from '@/golf/courses/gender-variant'
 import { ordenarPorColor } from '@/golf/courses/opciones-de-tee'
 import { esEquipoDeClub, type HandicapOrigen } from '@/golf/ronda-libre/equipos-de-club'
@@ -39,6 +40,8 @@ export interface RondaReciente {
    */
   cancha: CanchaDeLaRonda
   course_id: string | null
+  /** El id con que quedó guardada, si `course_id` es otra ficha de la misma cancha: con ese la recuerda el navegador. */
+  course_id_guardado?: string
   tees: string
   holes: number
   /** Hoyo de salida: en una ronda de 9 dice qué vuelta se jugó (1 = la primera, 10 = la segunda). */
@@ -201,6 +204,34 @@ export function courseIdParaRepetir(
 }
 
 /**
+ * La ficha de varones de cada carta de damas que solo publica el Rojo, para repetirla con un varón: la misma que da el buscador
+ * (`fichaDelGenero`). Nueva ronda reemplaza sola las que puede comparar (`leerCartaDeVarones`); en las demás, repetir la ronda
+ * volvía a traer la carta frenada. Opcional: si los tees no se pueden leer, la ronda se repite con su carta.
+ */
+async function cartasDeVarones(
+  supabase: ReturnType<typeof createClient>,
+  courseIds: readonly (string | null)[],
+  vigentes: ReadonlyMap<string, CanchaCanonica> | null,
+): Promise<ReadonlyMap<string, string>> {
+  const deVarones = new Map<string, string>()
+  for (const r of vigentes?.values() ?? []) {
+    if (r.hermanaAmbigua || !r.hermana) continue
+    for (const [ficha, otra] of [[r.canonica, r.hermana], [r.hermana, r.canonica]]) {
+      const suya = fichaDelGenero(ficha, otra, 'M')
+      if (suya.id !== ficha.id && courseIds.includes(ficha.id)) deVarones.set(ficha.id, suya.id)
+    }
+  }
+  if (deVarones.size === 0) return deVarones
+  const { data, error } = await supabase.from('course_tees').select('course_id, nombre').in('course_id', [...deVarones.keys()])
+  if (error) {
+    void captureError(error, { context: 'ronda-libre-nueva.cartas-de-varones', level: 'warning' })
+    return new Map()
+  }
+  const tees = (data ?? []) as { course_id: string; nombre: string }[]
+  return new Map([...deVarones].filter(([id]) => sinTeesParaElGenero(tees.filter(t => t.course_id === id), 'M')))
+}
+
+/**
  * ¿Ya creó alguna ronda libre, en cualquier estado? Distinto de «no tiene rondas recientes»: esas son solo las
  * finalizadas. LANZA si la lectura falla: no saberlo no es «nunca creó una».
  */
@@ -265,10 +296,25 @@ export async function fetchRondasRecientes(
   // Repetir es un tee HEREDADO: el rojo no se le vuelve a poner a un creador varón (el rojo es solo de damas,
   // `tee-solo-damas.ts`); si lo quiere, lo elige de nuevo («Rojo · Damas»).
   const sinRojoHeredado = (tee: string | null) => (teeNoExisteParaElGenero(tee, genero) ? null : tee)
-  return data.map(r => ({
-    course_name: r.course_name,
+  const jugadoresDe = (r: FilaDeRondaReciente) => (r.ronda_libre_jugadores as FilaDeJugadorReciente[] | null) ?? []
+  const generoDe = (j: FilaDeJugadorReciente) => (j.user_id && j.user_id !== userId && generosDeRivales.get(j.user_id)) || null
+  const canchas = data.map(r => ({
+    id: courseIdParaRepetir(r.course_id, vigentes, normalizeGender(genero)),
+    hayVaron: jugadoresDe(r).some(j => normalizeGender(j.user_id === userId ? genero : generoDe(j)) === 'M'),
+  }))
+  const deVarones = await cartasDeVarones(supabase, canchas.map(c => (c.hayVaron ? c.id : null)), vigentes)
+  const canchaDe = (r: FilaDeRondaReciente, { id, hayVaron }: (typeof canchas)[number]) => {
+    const suya = hayVaron && id ? deVarones.get(id) : undefined
+    const course_id = suya ?? id
+    return {
+      course_name: suya ? stripGenderMarker(r.course_name) : r.course_name,
+      course_id,
+      ...(course_id && r.course_id && course_id !== r.course_id ? { course_id_guardado: r.course_id } : {}),
+    }
+  }
+  return data.map((r, i) => ({
+    ...canchaDe(r, canchas[i]),
     cancha: canchaDeLaRonda(r.course_name, unoODeLista(r.ficha as FichaDeLaRonda | FichaDeLaRonda[] | null)),
-    course_id: courseIdParaRepetir(r.course_id, vigentes, normalizeGender(genero)),
     tees: sinRojoHeredado(r.tees) ?? TEE_SUGERIDO_POR_DEFECTO,
     holes: r.holes,
     hoyo_inicio: r.hoyo_inicio ?? 1,
@@ -276,14 +322,14 @@ export async function fetchRondasRecientes(
     formato_juego: r.formato_juego,
     modo_juego: r.modo_juego,
     fecha: r.fecha,
-    jugadores: (r.ronda_libre_jugadores as FilaDeJugadorReciente[] | null ?? []).map(j => ({
+    jugadores: jugadoresDe(r).map(j => ({
       nombre: j.nombre,
       // El HCP a mano fue solo para esa ronda: se repite (y se sugiere) con el índice propio del jugador.
       handicap: indiceFueraDeLaRonda(j),
       tees: j.user_id === userId ? sinRojoHeredado(j.tees || null) : j.tees || null,
       esCreador: j.user_id === userId,
       perfilId: j.user_id ?? null,
-      genero: (j.user_id && generosDeRivales.get(j.user_id)) || null,
+      genero: generoDe(j),
     })),
     equiposDeClub: equiposDeClubDeLaRonda(r.ronda_equipos as FilaDeEquipoReciente[] | null),
     skins: esFormatoSkins(r.formato_juego) ? (leerReglasSkins(r.reglas_juego)?.config ?? null) : null,

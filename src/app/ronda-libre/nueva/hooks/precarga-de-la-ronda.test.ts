@@ -31,6 +31,12 @@ describe('queSePrecarga', () => {
     expect(queSePrecarga(ronda('leones'), LEONES)).toEqual({ ronda: ronda('leones') })
   })
 
+  it('también cuando la ronda se repite con otra ficha de la misma cancha: el navegador recuerda la guardada', () => {
+    const repetida = { ...ronda('varones'), course_id_guardado: 'damas' }
+    expect(queSePrecarga(repetida, { id: 'damas', nombre: 'C.G. El Alba' })).toEqual({ ronda: repetida })
+    expect(queSePrecarga(repetida, PRINCE)).toEqual({ cancha: PRINCE })
+  })
+
   it('la última ronda entera cuando el navegador no recuerda cancha (teléfono nuevo)', () => {
     expect(queSePrecarga(ronda('leones'), null)).toEqual({ ronda: ronda('leones') })
   })
