@@ -57,6 +57,7 @@ vi.mock('../../hooks/useHandicapDeCancha', () => ({
   },
 }))
 
+import { conElHistorial } from '../../hooks/historial-de-prueba'
 import { useNuevaRonda } from '../../hooks/useNuevaRonda'
 import { NuevaRondaDosPasos } from './NuevaRondaDosPasos'
 
@@ -182,9 +183,8 @@ describe('la lista', () => {
     await alPaso2()
     await agregar(/^Nico/, /^Tomás/)
     abrirDe('Nico')
-    tocar('Quitar', ficha())
+    await conElHistorial(() => tocar('Quitar', ficha()))
     await hojaCerrada()
-    await act(() => new Promise(r => setTimeout(r, 50)))
     await enVista('paso2')
     expect(nombres().map(t => t.slice(0, 4))).toEqual(['Ana(', 'Tomá'])
   })
@@ -374,8 +374,7 @@ describe('agregar: nadie se pierde sin que se vea', () => {
     expect(marcado(/^Lalo/)).toBe(true)
     tocar(/^Nico/)
     expect(hay(/^Lalo/)).toBe(false)
-    act(() => window.history.forward())
-    await act(() => new Promise(r => setTimeout(r, 50)))
+    await conElHistorial(() => window.history.forward())
     await enVista('agregar')
     tocar('Agregar 1 jugador')
     await enVista('paso2')

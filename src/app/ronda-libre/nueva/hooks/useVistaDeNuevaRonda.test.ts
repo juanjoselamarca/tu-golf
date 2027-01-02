@@ -3,6 +3,7 @@
 import { StrictMode } from 'react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
+import { conElHistorial } from './historial-de-prueba'
 import { irALaPrimeraEntrada, useVistaDeNuevaRonda } from './useVistaDeNuevaRonda'
 
 const RUTA = '/ronda-libre/nueva'
@@ -16,7 +17,8 @@ type Montado = ReturnType<typeof montar>
 const abrir = (p: Montado, ...vistas: Parameters<ReturnType<Montado['v']>['abrir']>[0][]) => {
   for (const vista of vistas) act(() => p.v().abrir(vista))
 }
-const telefono = async (mover: () => void) => { act(mover); await asentar() }
+/** Espera el `popstate` y deja pasar un momento más, por si la pantalla se mueve de nuevo sin que corresponda. */
+const telefono = async (mover: () => void, avisos = 1) => { await conElHistorial(mover, avisos); await asentar() }
 
 beforeEach(() => { window.history.pushState(null, '', RUTA) })
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
@@ -35,9 +37,9 @@ describe('useVistaDeNuevaRonda — atrás', () => {
   it('el de la pantalla hace lo mismo, y la vista cambia recién cuando el historial se movió', async () => {
     const p = montar()
     abrir(p, 'paso2')
-    act(() => p.v().cerrar())
+    const cerrando = telefono(() => p.v().cerrar())
     expect(p.v().vista).toBe('paso2')
-    await asentar()
+    await cerrando
     expect([p.v().vista, url()]).toEqual(['paso1', RUTA])
   })
 
@@ -69,7 +71,8 @@ describe('useVistaDeNuevaRonda — atrás', () => {
   it('en el paso 1 «cerrar» no saca de la pantalla', async () => {
     const ir = vi.spyOn(window.history, 'go')
     const p = montar()
-    await telefono(() => p.v().cerrar())
+    act(() => p.v().cerrar())
+    await asentar()
     expect(ir).not.toHaveBeenCalled()
   })
 
@@ -94,8 +97,7 @@ describe('useVistaDeNuevaRonda — una hoja que la vista ya no puede mostrar', (
     act(() => p.v().abrirHoja('salida'))
     await telefono(() => window.history.back())
     p.poner(false)
-    await telefono(() => window.history.forward())
-    await asentar() // y el «atrás» que da sola
+    await telefono(() => window.history.forward(), 2) // y el «atrás» que da sola
     expect(p.donde()).toEqual(['paso1', null])
     act(() => p.v().abrirHoja('fecha'))
     expect(p.donde()).toEqual(['paso1', 'fecha'])
@@ -111,10 +113,8 @@ describe('useVistaDeNuevaRonda — una hoja que la vista ya no puede mostrar', (
     act(() => p.v().abrirHoja('salida'))
     await telefono(() => window.history.back())
     p.poner(false)
-    await telefono(() => window.history.forward())
-    await asentar() // y el «atrás» que da sola
-    await telefono(() => window.history.forward())
-    await asentar() // y el «atrás» que da sola
+    await telefono(() => window.history.forward(), 2) // y el «atrás» que da sola
+    await telefono(() => window.history.forward(), 2) // y el «atrás» que da sola
     await telefono(() => window.history.back())
     expect(url()).toBe('/dashboard')
   })
@@ -247,9 +247,8 @@ describe('useVistaDeNuevaRonda — lo que no corresponde', () => {
     await telefono(() => window.history.back())
     cerrada.vista = 'agregar'
     p.rerender()
-    await telefono(() => window.history.forward())
+    await telefono(() => window.history.forward(), 2) // y el «atrás» que da sola
     expect(p.donde()).toEqual(['paso2', null])
-    await asentar() // y el «atrás» que da sola
     cerrada.vista = undefined
     p.rerender()
     act(() => p.v().abrir('agregar'))
