@@ -7,7 +7,7 @@ import type { CreadorDeRonda } from '../../hooks/useCreadorDeRonda'
 import type { SearchResult } from '../../hooks/usePlayerSearch'
 
 const red = vi.hoisted(() => ({
-  creador: {} as CreadorDeRonda, tees: [] as CourseTee[], error: false, rojoSinLeer: undefined as true | undefined, releyendo: false, reintentar: vi.fn(), teesPedidos: [] as string[],
+  creador: {} as CreadorDeRonda, tees: [] as CourseTee[], error: false, hoyosCargados: true, rojoSinLeer: undefined as true | undefined, releyendo: false, reintentar: vi.fn(), teesPedidos: [] as string[],
   cuentas: [] as SearchResult[], fetch: vi.fn(), replace: vi.fn(),
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: red.replace }) }))
@@ -40,7 +40,7 @@ vi.mock('../../hooks/useSetupDeCancha', async () => {
     useSetupDeCancha: () => {
       const [recorridosElegidos, setRecorridosElegidos] = useState<string[]>([])
       return {
-        details: { par_total: 72, has_holes: true }, tees: red.tees, loops: [], recorridosElegidos, setRecorridosElegidos,
+        details: { par_total: 72, has_holes: red.hoyosCargados }, tees: red.tees, loops: [], recorridosElegidos, setRecorridosElegidos,
         cargando: false, error: red.error, rojoSinLeer: red.rojoSinLeer, releyendo: red.releyendo, reintentar: red.reintentar,
       }
     },
@@ -111,7 +111,7 @@ async function agregar(...quienes: RegExp[]) {
 const cuerpo = () => JSON.parse(red.fetch.mock.calls.find(([u]) => String(u).includes('/create'))?.[1].body)
 
 beforeEach(() => {
-  Object.assign(red, { creador: creador(), tees: [tee('Azul'), tee('Blanco'), tee('Rojo')], error: false, rojoSinLeer: undefined, releyendo: false, cuentas: [], teesPedidos: [] })
+  Object.assign(red, { creador: creador(), tees: [tee('Azul'), tee('Blanco'), tee('Rojo')], error: false, hoyosCargados: true, rojoSinLeer: undefined, releyendo: false, cuentas: [], teesPedidos: [] })
   red.reintentar.mockReset()
   red.replace.mockReset()
   red.fetch.mockReset().mockResolvedValue({ ok: true, status: 200, json: async () => ({ codigo: 'ABC123' }) })
@@ -120,6 +120,20 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/ronda-libre/nueva')
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+
+describe('los datos parciales de la cancha', () => {
+  it('quien repite llega directo al paso 2 y los ve ahí', async () => {
+    red.hoyosCargados = false
+    render(<Pantalla />)
+    await enVista('paso2')
+    expect(screen.getByRole('note').textContent).toContain('Datos parciales')
+  })
+  it('con la cancha completa no hay aviso', async () => {
+    render(<Pantalla />)
+    await enVista('paso2')
+    expect(screen.queryByRole('note')).toBeNull()
+  })
+})
 
 describe('la lista', () => {
   it('parte con el creador: su índice, su HCP a 18, su tee y el logo de su cuenta', async () => {
