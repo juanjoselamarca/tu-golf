@@ -14,7 +14,7 @@ vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 vi.mock('@/hooks/useToast', () => ({ useToast: () => ({ showError: vi.fn() }) }))
-vi.mock('@/hooks/useAccesoNeto', () => ({ useAccesoNeto: () => ({ loading: false, puedeUsar: () => red.neto }) }))
+vi.mock('@/hooks/useAccesoNeto', () => ({ useAccesoNeto: () => ({ loading: false, puedeUsar: (f: string) => red.neto || f !== 'match-play-neto' }) }))
 vi.mock('@/components/CourseSelector', () => ({
   default: ({ onSelect, bajoElBuscador }: { onSelect: (c: { id: string; nombre: string }) => void; bajoElBuscador: React.ReactNode }) => (
     <div>
@@ -210,6 +210,18 @@ describe('formato y score', () => {
     tocar('Seguir en Gross', hoja)
     await hojaCerrada()
     expect(marcada('Gross')).toBe(true)
+  })
+
+  it('el plan frena el Neto de ese formato y no el de los demás: Stroke Play, con el mismo usuario, no pide nada', () => {
+    red.neto = false
+    montar()
+    tocar('Match Play')
+    expect(grupo('Score').textContent).toBe('NetoPlan ProGross')
+    tocar('Stroke Play')
+    expect(grupo('Score').textContent).toBe('NetoGross')
+    tocar('Neto')
+    expect(marcada('Neto')).toBe(true)
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('con acceso a Neto no aparece «Plan Pro»', () => {
