@@ -331,7 +331,7 @@ export function useFormularioDeRonda() {
     if (!porEquipo || !puedeSumarEquipo(formato, leerEquipos().length, 1 + leerRivales().length)) return
     const nuevos = rivalesEnBlanco(porEquipo.min)
     setRivales(prev => [...prev, ...nuevos])
-    setEquipos(prev => [...prev, { nombre: nombreDeEquipo(prev.length), miembros: nuevos.map(r => r.id) }])
+    setEquipos(prev => [...prev.map(({ nombre, miembros }) => ({ nombre, miembros })), { nombre: nombreDeEquipo(prev.length), miembros: nuevos.map(r => r.id) }])
   }
 
   /**
@@ -373,7 +373,7 @@ export function useFormularioDeRonda() {
 
   /** Todos en un equipo, contra el par. */
   const juntarEquipos = () => {
-    setEquipos(prev => (sePuedenJuntar(formato, prev) ? [{ ...prev[0], miembros: prev.flatMap(e => e.miembros) }] : prev))
+    setEquipos(prev => (sePuedenJuntar(formato, prev) ? [{ ...prev[0], miembros: prev.flatMap(e => e.miembros), juntos: true }] : prev))
   }
   /** El equipo único, en dos. */
   const repartirEquipos = () => {

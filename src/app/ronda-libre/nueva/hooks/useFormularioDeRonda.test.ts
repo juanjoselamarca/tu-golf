@@ -512,6 +512,33 @@ describe('useFormularioDeRonda — agregar varios a la vez', () => {
       expect(porNombre(f.current)).toEqual([['yo', 'Nico'], ['Pedro', 'Tomás']])
     })
 
+    it('juntos se quedan juntos: quitar a uno y sumar a otro no los vuelve a partir; separarlos u otro equipo lo olvida', () => {
+      const f = montar(n => n.elegirFormato('scramble'))
+      agregar(f, TRES)
+      act(() => f.current.juntarEquipos())
+      act(() => f.current.quitarRival(2))
+      agregar(f, [{ nombre: 'Ana' }])
+      expect(porNombre(f.current)).toEqual([['yo', 'Nico', 'Pedro', 'Ana']])
+      act(() => f.current.elegirFormato('best_ball'))
+      act(() => f.current.quitarRival(0))
+      agregar(f, [{ nombre: 'Max' }])
+      expect(porNombre(f.current)).toEqual([['yo', 'Pedro', 'Ana', 'Max']])
+
+      act(() => f.current.repartirEquipos())
+      act(() => f.current.quitarEquipo(1))
+      agregar(f, TRES.slice(0, 2))
+      expect(f.current.equipos.map(e => e.miembros.length)).toEqual([2, 2])
+
+      act(() => f.current.juntarEquipos())
+      act(() => f.current.quitarRival(2))
+      act(() => f.current.quitarRival(1))
+      act(() => f.current.agregarEquipoRival())
+      expect(f.current.equipos).toHaveLength(2)
+      act(() => f.current.quitarEquipo(1))
+      agregar(f, [{ nombre: 'Leo' }, { nombre: 'Gus' }])
+      expect(f.current.equipos.map(e => e.miembros.length)).toEqual([2, 2])
+    })
+
     it('en Foursome no se juntan: un equipo es de dos', () => {
       const f = montar(n => n.elegirFormato('foursome'))
       agregar(f, TRES)

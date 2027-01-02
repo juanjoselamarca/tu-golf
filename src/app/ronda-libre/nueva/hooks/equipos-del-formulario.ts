@@ -10,6 +10,8 @@ export interface EquipoDeLaRonda {
   nombre: string
   /** Ids de los integrantes (`ID_DEL_CREADOR` o el id de un rival). */
   miembros: string[]
+  /** Los juntaron a mano («Juntar en un equipo»): mientras quepan, el que llega entra acá y no los vuelve a partir. */
+  juntos?: true
 }
 
 /**
@@ -86,14 +88,15 @@ export function equiposSirvenPara(
 }
 
 /**
- * Los equipos con uno más, sin preguntar a cuál va: al que está cojo; si no, mientras haya un solo equipo se vuelve a repartir
+ * Los equipos con uno más, sin preguntar a cuál va: al que está cojo; si no, mientras haya un solo equipo (que no juntaron a mano) se vuelve a repartir
  * (con cuatro quedan dos parejas) y con dos, al que tenga cupo. `null` = no cabe en ninguno.
  */
 export function equiposConUnoMas(formato: FormatoJuego, equipos: readonly EquipoDeLaRonda[], id: string): EquipoDeLaRonda[] | null {
   const porEquipo = jugadoresPorEquipo(formato)
   if (!porEquipo) return null
   const ids = equipos.flatMap(e => e.miembros)
-  if (equipos.length < EQUIPOS_PARA_COMPETIR) return repartirEnEquipos(formato, [...ids, id], equipos)
+  const siguenJuntos = equipos[0]?.juntos && ids.length < porEquipo.max
+  if (equipos.length < EQUIPOS_PARA_COMPETIR && !siguenJuntos) return repartirEnEquipos(formato, [...ids, id], equipos)
   const cojo = equipos.findIndex(e => e.miembros.length < porEquipo.min)
   const destino = cojo >= 0 ? cojo : equipos.findIndex(e => e.miembros.length < porEquipo.max)
   return destino < 0 ? null : equipos.map((e, i) => (i === destino ? { ...e, miembros: [...e.miembros, id] } : e))
