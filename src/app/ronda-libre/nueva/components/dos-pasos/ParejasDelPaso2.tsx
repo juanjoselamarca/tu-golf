@@ -33,6 +33,18 @@ function useNombresDeLasParejas(enteros: readonly string[], tramos: readonly Par
     regla: <span ref={medida} aria-hidden="true" style={medidaStyle}>{textos.map((t, i) => <span key={i} style={{ display: 'table' }}>{t}</span>)}</span>,
   }
 }
+/**
+ * «1 al 6». Ocupa lo que la más larga de la lista («13 al 18»), con cualquier tamaño de letra: los nombres tienen el mismo lugar en
+ * todas las filas y se miden en una sola.
+ */
+function EtiquetaDelTramo({ texto, laMasLarga }: { texto: string; laMasLarga: string }) {
+  return (
+    <span style={{ flex: 'none', minWidth: 64, display: 'grid', whiteSpace: 'nowrap', fontSize: FONT_SIZE.small, color: 'var(--text-2)', fontVariantNumeric: 'tabular-nums' }}>
+      <span style={{ gridArea: '1 / 1' }}>{texto}</span>
+      <span aria-hidden="true" style={{ gridArea: '1 / 1', visibility: 'hidden' }}>{laMasLarga}</span>
+    </span>
+  )
+}
 type NombresDeLasParejas = ReturnType<typeof useNombresDeLasParejas>
 
 /** Dos parejas, una por línea: un nombre largo nunca tapa a su compañero. El lector de pantalla oye quién va contra quién. */
@@ -89,6 +101,7 @@ function ConLosCuatro({ nueva, timba }: { nueva: NuevaRonda; timba: NonNullable<
   }
 
   const porTramo = hoyosPorTramoParejo(nueva.forma.holes)
+  const etiquetaDe = (i: number) => (porTramo ? `${i * porTramo + 1} al ${(i + 1) * porTramo}` : `${i + 1}°`)
   const volverASortear = () => setTimba(sortear(timba, ids))
   return (
     <Seccion
@@ -100,9 +113,7 @@ function ConLosCuatro({ nueva, timba }: { nueva: NuevaRonda; timba: NonNullable<
         <ol aria-label="Parejas" style={{ listStyle: 'none', margin: 0, padding: 0, borderTop: '1px solid var(--border)' }}>
           {tramos.map((parejasDelTramo, i) => (
             <li key={i} style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 48, padding: '8px 0', borderBottom: '1px solid var(--border)' }}>
-              <span style={{ flex: 'none', minWidth: 64, fontSize: FONT_SIZE.small, color: 'var(--text-2)', fontVariantNumeric: 'tabular-nums' }}>
-                {porTramo ? `${i * porTramo + 1} al ${(i + 1) * porTramo}` : `${i + 1}°`}
-              </span>
+              <EtiquetaDelTramo texto={etiquetaDe(i)} laMasLarga={etiquetaDe(tramos.length - 1)} />
               <DosParejas nombres={nombres} parejas={parejasDelTramo} mide={i === 0} />
             </li>
           ))}
