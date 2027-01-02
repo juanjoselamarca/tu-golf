@@ -1,5 +1,6 @@
 'use client'
 
+import { AlertTriangle } from '@/components/icons'
 import type { EstadoDeCancha } from '../../hooks/useSetupDeCancha'
 import { BotonReintentar } from '../BotonReintentar'
 import { avisoQueFalta, avisoQueFrena } from '../estilos'
@@ -16,7 +17,10 @@ export function AvisosDeLaCancha({ setup }: { setup: Pick<EstadoDeCancha, 'error
         </div>
       )}
       {setup.details && !setup.details.has_holes && (
-        <div role="note" style={avisoQueFalta}>Datos parciales: el scoring puede no ser exacto.</div>
+        <div role="note" style={{ ...avisoQueFalta, display: 'flex', alignItems: 'center', gap: 8, textAlign: 'left' }}>
+          <AlertTriangle size={20} strokeWidth={1.75} aria-hidden="true" style={{ flex: 'none', color: 'var(--status-warn-fg)' }} />
+          Datos parciales: el scoring puede no ser exacto.
+        </div>
       )}
     </>
   )

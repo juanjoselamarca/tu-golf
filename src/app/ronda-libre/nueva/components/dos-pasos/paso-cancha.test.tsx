@@ -107,10 +107,11 @@ describe('la cancha', () => {
     expect(red.reintentar).toHaveBeenCalledTimes(1)
   })
 
-  it('avisa los datos parciales', () => {
+  it('avisa los datos parciales, con su ícono', () => {
     red.hoyosCargados = false
     montar()
     expect(screen.getByRole('note').textContent).toContain('Datos parciales')
+    expect(screen.getByRole('note').querySelector('svg[aria-hidden="true"]')).toBeTruthy()
   })
 })
 
