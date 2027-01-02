@@ -1,0 +1,255 @@
+'use client'
+
+import { useEffect } from 'react'
+import { useRouter } from 'next/navigation'
+import { teeIgualODelMismoColor, teesDeLosRecorridos } from '@/golf/courses/tees-de-recorridos'
+import { HCP_PCT_DEFAULT } from '@/golf/core/playing-handicap'
+import type { FormatoJuego } from '@/golf/core/rules'
+import { isMatchPlayFormat } from '@/golf/formats'
+import { admiteEquiposDeClub } from '@/golf/ronda-libre/equipos-de-club'
+import { completarNueves, esMultiRecorrido, formaDeLaRonda, nuevesQueFaltan, recorridosDeLaRonda } from '@/golf/ronda-libre/forma-de-la-ronda'
+import { primerBloqueo, problemaDeNueves } from './bloqueo-de-nueva-ronda'
+import { destinoAlCrear } from './destino-al-crear'
+import { elegirFormatoDeLaRonda, elegirSkinsDeLaRonda, elegirTimbaDeLaRonda } from './elegir-el-juego'
+import { conHcpAMano, hcpManualDeLaRonda } from './hcp-a-mano'
+import { jugadoresRecordados } from './sugerencias-de-jugador'
+import { textoDelCta } from './texto-del-cta'
+import { configParaEnviar } from './timba-del-formulario'
+import { recordarUltimaCancha, useCreadorDeRonda } from './useCreadorDeRonda'
+import { jugadoresDeLaRonda, useCrearRonda } from './useCrearRonda'
+import { useEmbudoDeNuevaRonda } from './useEmbudoDeNuevaRonda'
+import { useEquiposDeClub } from './useEquiposDeClub'
+import { teeDelRival, useFormularioDeRonda } from './useFormularioDeRonda'
+import { useHandicapDeCancha } from './useHandicapDeCancha'
+import { useEstadoDelPermisoDeJuegosDeLaRonda } from './usePermisoDeJuego'
+import { usePrecargaDeLaRonda } from './usePrecargaDeLaRonda'
+import { useRepetirRonda } from './useRepetirRonda'
+import { useSetupDeCancha } from './useSetupDeCancha'
+import { useSkinsDeLaRonda } from './useSkinsDeLaRonda'
+import { useTeesCoherentes } from './useTeesCoherentes'
+import { problemaDeLaTimbaEnJugadores, problemaParaCrearLaTimba, useTimbaDeLaRonda } from './useTimbaDeLaRonda'
+
+/**
+ * Todo el cableado de «Nueva ronda»: junta los hooks de la pantalla en su orden, la precarga, el aviso que frena, los
+ * manejadores que tocan más de una cosa y lo que pasa al crear. La vista solo dibuja lo que esto devuelve, así dos
+ * vistas de la misma pantalla no pueden tener reglas distintas.
+ */
+export function useNuevaRonda() {
+  const router = useRouter()
+  const creador = useCreadorDeRonda()
+  const form = useFormularioDeRonda()
+  const embudo = useEmbudoDeNuevaRonda({
+    userId: creador.userId, lista: creador.cargado, tieneRecientes: creador.rondasLeidas ? creador.rondasRecientes.length > 0 : null,
+    hayCancha: !!form.cancha, hayOtroJugador: form.hayGente,
+  })
+  // Timba libre y Skins: una sola pregunta del permiso (`puedeCrearJuegoPersonalizado`); cada juego, su interruptor.
+  const estadoDelPermiso = useEstadoDelPermisoDeJuegosDeLaRonda()
+  const permisoDeJuego = estadoDelPermiso === 'si'
+  const timba = useTimbaDeLaRonda(permisoDeJuego)
+  const setup = useSetupDeCancha({ courseId: form.courseId, nuevesRepetidos: form.nuevesRepetidos, hoyos: form.hoyosElegidos })
+  // Los nueves que se juegan, en orden y cortados al botón 18 / 9: todo lo que sigue lee estos, no lo tocado.
+  const recorridos = recorridosDeLaRonda(setup.loops, setup.recorridosElegidos, form.hoyosElegidos)
+  const tees = teesDeLosRecorridos(setup.tees, recorridos)
+
+  // Sólo los rivales que van a la ronda: en "cada uno en su celular" los que el usuario haya escrito quedan guardados
+  // pero no viajan ni se validan.
+  useTeesCoherentes({
+    tees: setup.tees,
+    recorridos,
+    teeGlobal: form.tees,
+    generoDelCreador: creador.genero,
+    onTeeGlobal: form.setTees,
+    rivales: form.rivalesEnJuego,
+    onTeeDeRival: (idx, tee) => form.actualizarRival(idx, 'tees', tee),
+  })
+
+  usePrecargaDeLaRonda({ creador, form, marcarCanchaPrecargada: embudo.marcarCanchaPrecargada })
+
+  // Forma de la ronda: una sola respuesta a "cuántos hoyos y desde cuál", para el HCP, el botón y el payload.
+  const forma = formaDeLaRonda({
+    loops: setup.loops,
+    loopsElegidos: recorridos,
+    hoyosElegidos: form.hoyosElegidos,
+    mitad: form.mitad,
+    shotgun: form.shotgun,
+    hoyoShotgun: form.hoyoShotgun,
+  })
+
+  // Scramble rápido: «Solo equipos», con el hándicap del club y sin jugadores.
+  const club = useEquiposDeClub({
+    formato: form.formato,
+    modo: form.modo,
+    holes: forma.holes,
+    netoBloqueado: form.netoBloqueado,
+    onModo: form.setModo,
+  })
+
+  const jugadoresBase = jugadoresDeLaRonda({
+    creador: { nombre: creador.nombre, indice: creador.indice },
+    teeGlobal: form.tees,
+    // «Solo equipos»: el creador es la única tarjeta (los rivales escritos quedan guardados por si vuelve).
+    rivales: club.soloEquipos ? [] : form.rivalesEnJuego,
+  })
+  const handicap = useHandicapDeCancha({
+    courseId: form.courseId,
+    parTotal: setup.details?.par_total ?? null,
+    holes: forma.holes,
+    hoyoInicio: forma.hoyoInicio,
+    recorridos,
+    teesEnJuego: jugadoresBase.flatMap(j => (j.tees ? [j.tees] : [])),
+  })
+  // «HCP a mano»: la única puerta del índice con que se juega. Todo lo que sigue lee estos jugadores. Solo en neto:
+  // en gross no hay hándicap, y un HCP escrito antes de pasar a gross no puede cambiar el índice que se guarda.
+  const hcpAMano = conHcpAMano(jugadoresBase, hcpManualDeLaRonda(form.modo, form.hcpManualDe), handicap.indiceParaHcp)
+  const jugadores = hcpAMano.jugadores
+
+  // Skins: valida con el MISMO validador y el mismo contexto (CH y SI de la cancha) que la API.
+  const skins = useSkinsDeLaRonda(permisoDeJuego, {
+    courseId: form.courseId,
+    holes: forma.holes,
+    hoyoInicio: forma.hoyoInicio,
+    recorridos,
+    tees: form.tees,
+    jugadores: jugadores.map(j => ({ nombre: j.nombre, indice: j.indice, tees: j.tees })),
+    modo: form.modo,
+    adminMode: form.llevaElScoreDelGrupo,
+    filasSinNombre: form.filasSinNombre,
+  })
+  // Repetir: un Skins se repite con sus reglas, armado igual que al elegirlo (ronda individual, un solo celular), y
+  // espera el permiso si todavía no llegó; sin permiso queda la ronda individual y se avisa. El % de hándicap es 100
+  // siempre: un Skins viejo al 85 % se repite al 100.
+  const repetir = useRepetirRonda({
+    permiso: estadoDelPermiso,
+    repetirBase: (r: Parameters<typeof form.repetirRonda>[0]) => { form.repetirRonda(r); club.restaurar(r.equiposDeClub) },
+    ponerSkins: s => {
+      timba.soltar(); form.elegirQuienAnota(true); club.elegirModo(s.modo); skins.setSkins({ ...s, hcpPct: HCP_PCT_DEFAULT })
+    },
+    soltarSkins: skins.soltar,
+  })
+  // Las filas de jugador sin nombre no frenan una ronda que no las lleva.
+  const problemaDelFormulario = club.soloEquipos ? null : form.problemaDelFormulario
+
+  // Timba libre: el juego se valida con la MISMA función que la API. Sus jugadores quedan fijos al crearla (sus puntos
+  // van por identidad): no pueden sumarse después por el link, así que se anota en un solo celular.
+  const jugadoresDeLaTimba = jugadores.map(j => ({ id: j.id, nombre: j.nombre, indice: j.indice }))
+  const problemaTimbaJugadores = timba.timba
+    ? problemaDeLaTimbaEnJugadores(timba.timba, jugadoresDeLaTimba, forma.holes, form.modo, form.courseId, form.llevaElScoreDelGrupo,
+        form.filasSinNombre)
+    : null
+  const juegoTimba = timba.timba
+    ? {
+        reglasJuego: configParaEnviar(timba.timba, jugadoresDeLaTimba.map(j => j.id), form.modo),
+        problema: problemaParaCrearLaTimba(timba.timba, jugadoresDeLaTimba, forma.holes, form.modo, form.courseId, form.llevaElScoreDelGrupo),
+      }
+    : null
+
+  const { crear, creando, creada, problema } = useCrearRonda({
+    userId: creador.userId,
+    courseId: form.courseId,
+    cancha: form.cancha,
+    teeGlobal: form.tees,
+    jugadores,
+    equipos: form.equipos,
+    formato: form.formato,
+    modo: form.modo,
+    fecha: form.fecha,
+    forma,
+    recorridos,
+    llevaElScoreDelGrupo: form.llevaElScoreDelGrupo,
+    timba: juegoTimba,
+    skins: skins.paraEnviar,
+    equiposDeClub: club.paraEnviar,
+    quienAnotaEquiposDeClub: club.quienAnotaParaEnviar,
+    anotarDrivesEquiposDeClub: club.anotarDrivesParaEnviar,
+    drivesMinimoEquiposDeClub: club.drivesMinimoParaEnviar,
+    datosDelEmbudo: embudo.datosDelEmbudo,
+  })
+  const problemaQueFrena = primerBloqueo({
+    repetir: repetir.bloqueoDeCrear,
+    nueves: problemaDeNueves(nuevesQueFaltan(setup.loops, setup.recorridosElegidos, form.hoyosElegidos)),
+    formulario: problemaDelFormulario,
+    hcpAMano: hcpAMano.problema,
+    timba: problemaTimbaJugadores,
+    skins: skins.problemaEnJugadores,
+    validador: problema,
+  })
+  const cta = textoDelCta({ hayCancha: !!form.cancha, creando, problema: problemaQueFrena, hoyoInicio: forma.hoyoInicio })
+  const reintentar = problemaQueFrena != null && problemaQueFrena === hcpAMano.problema && hcpAMano.reintentable
+    ? handicap.reintentarCarga
+    : skins.reintentarSiMuestra(problemaQueFrena)
+
+  const destino = creada
+    ? destinoAlCrear(creada.codigo, {
+        llevaElScoreDelGrupo: form.llevaElScoreDelGrupo, unCelularPorEquipo: club.unCelularPorEquipo, hayGente: form.hayGente,
+      })
+    : null
+  useEffect(() => {
+    if (!creada) return
+    // La cancha de la ronda creada es la que se recuerda: si no, una elegida a mano hace semanas le ganaría a la última
+    // ronda al abrir (`queSePrecarga`).
+    if (form.courseId) recordarUltimaCancha({ id: form.courseId, nombre: form.cancha })
+    // «Ir al hoyo N» lleva al hoyo; `replace`: «atrás» desde el scorer no vuelve a un formulario ya enviado.
+    if (destino) router.replace(destino)
+    // «Ronda creada» abre desde arriba: sin esto heredaba el scroll de la pantalla y su título quedaba fuera de la vista.
+    else window.scrollTo({ top: 0 })
+    // Una sola vez, al crear: `creada` no vuelve a cambiar.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [creada])
+
+  // Desde «Ronda creada». Un formato de equipos (los equipos de club incluidos) siempre lleva el score del grupo:
+  // `exigeLlevarElScoreDelGrupo` lo fuerza, así que va al scorer de grupo por esta misma condición.
+  const empezar = () => {
+    if (!creada) return
+    router.push(form.llevaElScoreDelGrupo ? `/ronda-libre/${creada.codigo}/score-grupo` : `/ronda-libre/${creada.codigo}/score`)
+  }
+
+  const elegirCancha = (c: { id: string | null; nombre: string }) => { form.elegirCancha(c); recordarUltimaCancha(c) }
+  const elegirHoyos = (n: 9 | 18) => {
+    // De 9 a 18 en una cancha de recorridos se suma el siguiente nueve: la ronda sigue lista sin otro toque.
+    if (n === 18 && esMultiRecorrido(setup.loops)) setup.setRecorridosElegidos(completarNueves(setup.loops, setup.recorridosElegidos))
+    form.elegirHoyos(n)
+  }
+  // El tee del creador es el de la ronda: los que lo heredaban quedan con el que tenían (cada fila muestra el suyo y no
+  // cambia porque se tocó otra).
+  const cambiarTeeDelCreador = (tee: string) => {
+    if (form.tees) {
+      form.rivales.forEach((r, i) => {
+        if (r.tees == null && teeDelRival(r, form.tees)) form.actualizarRival(i, 'tees', form.tees)
+      })
+    }
+    form.setTees(tee)
+  }
+  const piezas = { repetir, form, club, timba, skins }
+
+  // La diferencia de hándicap del match: solo Match Play neto, con los dos jugadores en la ronda.
+  const esMatchNeto = isMatchPlayFormat(form.formato) && form.modo === 'neto' && form.llevaElScoreDelGrupo && jugadores.length === 2
+  const hcpMostrado = (j: (typeof jugadores)[number]) => j.hcpManual ?? (j.tees ? handicap.hcpVisibleDe(j.indice, j.tees) : null)
+  const ladoDelMatch = (j: (typeof jugadores)[number]) => ({ nombre: j.nombre, golpes: handicap.golpesDe(j.indice, j.tees), hcp: hcpMostrado(j) })
+
+  return {
+    creador, form, setup, club, timba, skins, repetir, handicap,
+    forma, tees,
+    /** «Solo equipos» existe en este formato. */
+    conClub: admiteEquiposDeClub(form.formato),
+    juego: timba.timba ? 'timba' as const : skins.skins ? 'skins' as const : null,
+    jugadoresDeLaTimba,
+    /** Los de rondas anteriores, para las sugerencias al escribir, con el tee que esta cancha ofrece. */
+    recordados: jugadoresRecordados(creador.rondasRecientes, t => teeIgualODelMismoColor(tees.map(x => x.nombre), t)),
+    diferenciaDelMatch: esMatchNeto ? { jugadorA: ladoDelMatch(jugadores[0]), jugadorB: ladoDelMatch(jugadores[1]) } : null,
+
+    elegirCancha, elegirHoyos, cambiarTeeDelCreador,
+    elegirFormato: (f: FormatoJuego) => elegirFormatoDeLaRonda(piezas, f),
+    elegirTimba: () => elegirTimbaDeLaRonda(piezas),
+    elegirSkins: () => elegirSkinsDeLaRonda(piezas),
+    // Tocar los equipos es tomar otro camino: se olvida el Skins repetido que esperaba el permiso.
+    agregarEquipo: () => { repetir.descartar(); form.agregarEquipoRival() },
+    quitarEquipo: (i: number) => { repetir.descartar(); form.quitarEquipo(i) },
+    moverAlEquipo: (id: string) => { repetir.descartar(); form.moverAlEquipo(id) },
+
+    cta, creando, reintentar,
+    crear: () => { if (!repetir.esperandoPermiso) void crear() },
+    creada, destino, empezar,
+  }
+}
+
+export type NuevaRonda = ReturnType<typeof useNuevaRonda>
