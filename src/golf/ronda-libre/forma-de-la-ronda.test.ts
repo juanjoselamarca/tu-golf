@@ -8,6 +8,8 @@ import {
   nuevesQueFaltan,
   tocarNueve,
   completarNueves,
+  tramosDeLaRonda,
+  rotuloDelTramo,
   type EleccionDeRonda,
 } from './forma-de-la-ronda'
 import type { CourseLoop } from '@/lib/data/ronda-libre-nueva'
@@ -186,5 +188,23 @@ describe('nueves de una cancha de recorridos', () => {
   it('la forma suma los hoyos de los nueves que se juegan', () => {
     const r = formaDeLaRonda(eleccion({ loops, loopsElegidos: recorridosDeLaRonda(loops, ['Sur', 'Norte'], 9), hoyosElegidos: 9 }))
     expect(r.holes).toBe(9)
+  })
+})
+
+describe('tramosDeLaRonda', () => {
+  const rotulos = (...args: Parameters<typeof tramosDeLaRonda>) => tramosDeLaRonda(...args).map(t => [t.recorrido, rotuloDelTramo(t)])
+
+  it('cancha simple: los hoyos de a nueve, sin nombre', () => {
+    expect(rotulos([], [], 18)).toEqual([[null, '1 al 9'], [null, '10 al 18']])
+    expect(rotulos([], [], 9)).toEqual([[null, '1 al 9']])
+  })
+
+  it('cancha de recorridos: en el orden en que se juegan, no el del catálogo', () => {
+    expect(rotulos([NORTE, SUR, ESTE], ['Este', 'Norte'], 18)).toEqual([['Este', '1 al 9'], ['Norte', '10 al 18']])
+    expect(rotulos([NORTE, SUR, ESTE], ['Sur'], 9)).toEqual([['Sur', '1 al 9']])
+  })
+
+  it('sin nueves elegidos todavía, los hoyos de la ronda', () => {
+    expect(rotulos([NORTE, SUR, ESTE], [], 18)).toEqual([[null, '1 al 9'], [null, '10 al 18']])
   })
 })

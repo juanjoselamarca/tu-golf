@@ -179,6 +179,60 @@ describe('useNuevaRonda — qué aviso gana', () => {
   })
 })
 
+describe('useNuevaRonda — el botón del paso 1', () => {
+  const ELEGIR: [string, (n: NuevaRonda) => void, string][] = [
+    ['Stroke Play', n => n.elegirFormato('stroke_play'), 'Elegir jugadores'],
+    ['Match Play', n => n.elegirFormato('match_play'), 'Elegir jugadores'],
+    ['Stableford', n => n.elegirFormato('stableford'), 'Elegir jugadores'],
+    ['Scramble', n => n.elegirFormato('scramble'), 'Elegir equipos'],
+    ['Best Ball', n => n.elegirFormato('best_ball'), 'Elegir equipos'],
+    ['Foursome', n => n.elegirFormato('foursome'), 'Elegir equipos'],
+    ['Timba', n => n.elegirTimba(), 'Elegir jugadores'],
+    ['Skins', n => n.elegirSkins(), 'Elegir jugadores'],
+  ]
+  it.each(ELEGIR)('%s: con la cancha puesta deja avanzar, aunque falten jugadores, tees e índices', (_, elegir, texto) => {
+    red.creador = { ...red.creador, indice: null }
+    const p = montar()
+    expect(p.v().ctaDelPaso1).toEqual({ texto: 'Elige la cancha', habilitado: false, problema: null })
+    toques(p, n => n.elegirCancha(CANCHA), elegir, n => n.cambiarTeeDelCreador(''))
+    expect(p.v().cta.habilitado).toBe(false)
+    expect(p.v().ctaDelPaso1).toEqual({ texto, habilitado: true, problema: null })
+  })
+
+  it('un nueve sin elegir frena en los dos pasos; un Skins que espera el permiso, solo al crear', () => {
+    red.loops = TRES_NUEVES
+    red.recorridosElegidos = ['Norte']
+    red.permiso = 'cargando'
+    const p = montar()
+    toques(p, n => n.repetir.repetir(ronda({ formato_juego: 'skins', skins: SKINS })))
+    expect(p.v().ctaDelPaso1.texto).toBe('Falta un nueve')
+    red.recorridosElegidos = ['Norte', 'Sur']
+    p.rerender()
+    expect(p.v().cta.texto).toBe('Confirmando el Skins')
+    expect(p.v().ctaDelPaso1.habilitado).toBe(true)
+  })
+
+  it.each([
+    ['Timba', (n: NuevaRonda) => n.elegirTimba(), 'Revisa el juego', /Timba libre necesita una cancha del catálogo/],
+    ['Skins', (n: NuevaRonda) => n.elegirSkins(), 'Revisa el skins', /Skins necesita una cancha del catálogo/],
+  ])('%s en una cancha escrita a mano frena acá: la cancha se cambia en este paso', (_, elegir, titulo, detalle) => {
+    const p = montar()
+    toques(p, n => n.elegirCancha({ id: null, nombre: 'Mi cancha' }), elegir)
+    expect(p.v().ctaDelPaso1.texto).toBe(titulo)
+    expect(p.v().ctaDelPaso1.problema?.detalle).toMatch(detalle)
+    toques(p, n => n.elegirFormato('stroke_play'))
+    expect(p.v().ctaDelPaso1.habilitado).toBe(true)
+  })
+
+  it('Skins en una cancha de 27 con nueves que no suman 18 ni 9 lo dice acá', () => {
+    red.loops = ['A', 'B'].map(recorrido => ({ recorrido, holes: 6 })) as CourseLoop[]
+    red.recorridosElegidos = ['A', 'B']
+    const p = montar()
+    toques(p, n => n.elegirCancha(CANCHA), n => n.elegirSkins())
+    expect(p.v().ctaDelPaso1.problema?.detalle).toBe('Skins se juega en 18 o 9 hoyos.')
+  })
+})
+
 describe('useNuevaRonda — elegir el juego', () => {
   const conNico = () => {
     const p = montar()

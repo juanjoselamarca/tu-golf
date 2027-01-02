@@ -148,6 +148,32 @@ export function completarNueves(loops: CourseLoop[], elegidos: readonly string[]
   return [...actuales, ...otros].slice(0, 2)
 }
 
+/** Un nueve de la ronda: qué hoyos son y, en una cancha de recorridos, cuál. */
+export interface TramoDeLaRonda {
+  recorrido: string | null
+  desde: number
+  hasta: number
+}
+
+/**
+ * La ronda por nueves, en el orden en que se juegan: «Sur, 1 al 9» y «Norte, 10 al 18». En una cancha simple (o
+ * mientras no hay nueves elegidos), los `holes` de la ronda de a nueve, sin nombre.
+ */
+export function tramosDeLaRonda(loops: CourseLoop[], elegidos: readonly string[], holes: number): TramoDeLaRonda[] {
+  const largos = elegidos.length > 0
+    ? elegidos.map(r => ({ recorrido: r, hoyos: loops.find(l => l.recorrido === r)?.holes ?? HOYOS_POR_RECORRIDO_FALLBACK }))
+    : Array.from({ length: Math.ceil(holes / 9) }, (_, i) => ({ recorrido: null, hoyos: Math.min(9, holes - i * 9) }))
+  let hasta = 0
+  return largos.map(({ recorrido, hoyos }) => {
+    const desde = hasta + 1
+    hasta += hoyos
+    return { recorrido, desde, hasta }
+  })
+}
+
+/** «1 al 9», «10 al 18». */
+export const rotuloDelTramo = ({ desde, hasta }: Pick<TramoDeLaRonda, 'desde' | 'hasta'>): string => `${desde} al ${hasta}`
+
 function hoyoDeShotgun(eleccion: EleccionDeRonda): number {
   return eleccion.shotgun ? eleccion.hoyoShotgun : 1
 }

@@ -20,6 +20,16 @@ export const TITULO_REVISA_EL_JUEGO = 'Revisa el juego'
 export const MENSAJE_TIMBA_UN_CELULAR =
   'Timba libre se anota en un solo celular: suma a los jugadores y anota tú por todos («Yo, por todos»).'
 
+export const MENSAJE_TIMBA_SIN_CANCHA = 'Timba libre necesita una cancha del catálogo. Elige la cancha de la lista.'
+
+/** Lo que no depende de las reglas ni de quién juega: un celular y cancha del catálogo (`problemasDeLaRondaDelSkins` en el Skins). */
+export function problemaDeLaRondaDeLaTimba(input: { adminMode: boolean; courseId: string | null }): string | null {
+  if (!input.adminMode) return MENSAJE_TIMBA_UN_CELULAR
+  // Sin cancha no hay par por hoyo: ni birdie ni greenie (par 3) tendrían referencia.
+  if (!input.courseId) return MENSAJE_TIMBA_SIN_CANCHA
+  return null
+}
+
 export interface JugadorDeTimbaNueva {
   nombre: string
   /** Índice declarado en la tarjeta (`null` = sin índice). */
@@ -40,9 +50,8 @@ export function prepararJuegoDeRondaNueva(input: {
   adminMode: boolean
   nuevoId: () => string
 }): JuegoDeRondaNueva {
-  if (!input.adminMode) return { ok: false, error: MENSAJE_TIMBA_UN_CELULAR }
-  // Sin cancha no hay par por hoyo: ni birdie ni greenie (par 3) tendrían referencia.
-  if (!input.courseId) return { ok: false, error: 'Timba libre necesita una cancha del catálogo. Elige la cancha de la lista.' }
+  const previo = problemaDeLaRondaDeLaTimba(input)
+  if (previo) return { ok: false, error: previo }
 
   const validado = validarJuegoPersonalizado(input.reglasJuego, {
     // En la creación el validador solo pregunta SI cada uno tiene hándicap (`esHandicapUsable`): todavía no hay
