@@ -16,7 +16,7 @@ export async function GET() {
     const data = await res.json()
     const today = new Date().toISOString().split('T')[0]
 
-    const { dto, needsCut, eventName } = parseScoreboard(data, today)
+    const { dto, needsCut, eventName } = parseScoreboard(data)
 
     // Corte proyectado OFICIAL del PGA Tour (solo en vivo). Si la API del PGA falla
     // o el evento no tiene corte → null y el widget no muestra la línea.
