@@ -5,6 +5,7 @@ import type { HoyoDeLaTarjeta, LivePlayer } from '@/app/torneo/[slug]/en-vivo/ty
 import type { TarjetasDelEnVivo } from '@/app/torneo/[slug]/en-vivo/formats/tarjeta-en-vivo'
 import { esPrimerLugar, etiquetasDePosicion, lugarConOrdinal, lugarDeEtiqueta } from '@/golf/core/posiciones'
 import { TITULO_FINAL, type ImagenDelResultado } from '@/golf/share/imagen-del-resultado'
+import { formatearHandicap } from '@/golf/handicap-index-range'
 import { getChipLabel } from '@/lib/ronda/helpers'
 import { HOME } from '@/content/home'
 
@@ -74,6 +75,9 @@ function miFinal(golpes: Golpes) {
   return { puesto, empata: puesto.startsWith('T'), gana: esPrimerLugar(puesto), lugar: lugarDeEtiqueta(puesto) }
 }
 
+/** «Birdie», «Doble», «+3»: el rótulo del anotador sin repetir la cuenta. */
+const nombreDelScore = (golpes: number) => getChipLabel(golpes, PAR_POR_HOYO[ULTIMO]).replace(/\s+[+−]\d+$/, '')
+
 export type Pantalla = 'tabla' | 'anotar' | 'imagen'
 
 /** El renglón sobre el teléfono: qué está pasando y qué se juega. */
@@ -91,12 +95,13 @@ export function voz({ pantalla, hoyo, anotados, tigerTermino, cerrada }: {
     if (mios[ULTIMO] == null) return v.faltaEl18
     const f = miFinal(mios)
     const remate = f.gana ? (f.empata ? v.empatasPrimero : v.ganas) : `${f.empata ? v.empatasEl : v.quedasEn} ${f.lugar}° lugar.`
-    return `${getChipLabel(mios[ULTIMO], PAR_POR_HOYO[ULTIMO]).split('  ')[0]} ${v.enEl18}: ${remate}`
+    return `${nombreDelScore(mios[ULTIMO])} ${v.enEl18}: ${remate}`
   }
   const f = miFinal(mios)
   if (pantalla === 'imagen') return f.gana ? (f.empata ? v.imagenEmpate : v.imagenGana) : v.imagenPierde
   if (!cerrada) return mios[ULTIMO] != null ? v.anotado : tigerTermino ? v.teAlcanzo : v.vasPrimero
-  return `${f.gana ? (f.empata ? v.empataste : v.ganaste) : `${v.quedaste} ${lugarConOrdinal(f.puesto)}.`} ${v.abreTarjetas}`
+  if (f.gana && f.empata) return v.empataste // una línea en el celular: dos empujan el teléfono
+  return `${f.gana ? v.ganaste : `${v.quedaste} ${lugarConOrdinal(f.puesto)}.`} ${v.abreTarjetas}`
 }
 
 export const COLUMNAS = ['HCP', 'Gross', 'Neto']
@@ -109,7 +114,7 @@ export function imagenDelResultado(mios: Golpes): ImagenDelResultado {
     club: D.club, fecha: D.fecha, titulo: TITULO_FINAL, subtitulo: null, columnas: COLUMNAS, tarjeta: null,
     filas: filas.map((p, i) => ({
       id: p.id, posicion: puestos[i], nombres: [p.name], detalle: null, corto: p.name,
-      valores: [String(p.tarjeta!.hcp), String(p.gross_total), String(p.net_total)], gana: esPrimerLugar(puestos[i]),
+      valores: [formatearHandicap(p.tarjeta!.hcp), String(p.gross_total), String(p.net_total)], gana: esPrimerLugar(puestos[i]),
     })),
   }
 }

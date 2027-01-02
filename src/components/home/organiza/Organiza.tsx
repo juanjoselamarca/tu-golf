@@ -18,7 +18,7 @@ const CopaEnElTelefono = dynamic(() => import('./CopaEnElTelefono'), { ssr: fals
 
 const T = HOME.torneos
 const INSCRITOS = [4, 5, 6, 7, 8]
-const SIN_JS = `.home-mkt .relato{height:auto}.home-mkt .fijo{position:static;height:auto}.home-mkt .pasos{display:grid;height:auto}.home-mkt .pasos li{position:static;opacity:1;color:var(--paper-mute)}`
+const SIN_JS = `.home-mkt .relato{height:auto}.home-mkt .fijo{position:static;height:auto}.home-mkt .fijo .telefono{height:calc(var(--w)*844/390)}.home-mkt .pasos{display:grid;height:auto}.home-mkt .pasos li{position:static;opacity:1;color:var(--paper-mute)}`
 
 /** Una captura de 390 × 844; las de una misma pantalla van encimadas y se ve una. */
 function Captura({ archivo, alt, ver }: { archivo: string; alt: string; ver: boolean }) {
@@ -52,12 +52,12 @@ export default function Organiza() {
               ))}
             </ol>
             <div className="telefono" data-theme="light">
-              {marco(0, <>
+              {marco(0, <div className={en(0) >= 2 ? 'lamina al-final' : 'lamina'}>
                 <Captura archivo="formato-0" alt={T.formatoAlt} ver={en(0) < 2} />
                 <Captura archivo="formato-1" alt={T.formatoAlt} ver={en(0) >= 2} />
                 {toque && <span className={toque} aria-hidden="true" />}
-              </>)}
-              {marco(1, INSCRITOS.map((n, i) => <Captura key={n} archivo={`panel-${n}`} alt={T.panelAlt} ver={en(1) === i} />))}
+              </div>)}
+              {marco(1, <div className="lamina">{INSCRITOS.map((n, i) => <Captura key={n} archivo={`panel-${n}`} alt={T.panelAlt} ver={en(1) === i} />)}</div>)}
               {marco(2, cerca && <CopaEnElTelefono fase={en(2) as FaseDeLaCopa} vez={vez} />)}
             </div>
           </div>

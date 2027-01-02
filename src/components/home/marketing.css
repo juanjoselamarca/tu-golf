@@ -85,7 +85,7 @@ html:not([data-sesion]) .home-mkt .solo-con-sesion{display:none}
 .home-mkt .tel-boton{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;border:0;border-radius:12px;background:var(--brand);color:var(--brand-dark);font-size:16px;font-weight:600;text-decoration:none;cursor:pointer}
 .home-mkt .tel-boton.suave{background:transparent;border:1px solid var(--border);color:var(--text-2);font-size:14px;font-weight:500}
 .home-mkt .telefono :is(a,button):focus-visible{outline:2px solid var(--text);outline-offset:-2px}
-.home-mkt .demo{grid-area:demo;justify-self:center;scroll-margin-top:68px}
+.home-mkt .demo{grid-area:demo;justify-self:center;scroll-margin-top:12px}
 .home-mkt .demo-voz{min-height:24px;margin:0 0 14px;text-align:center;font-size:16px;font-weight:600;line-height:24px;color:var(--ivory)}
 .home-mkt .demo .telefono{--w:374px;height:564px}
 
@@ -110,7 +110,7 @@ html:not([data-sesion]) .home-mkt .solo-con-sesion{display:none}
 .home-mkt .sec-title{font-size:28px;line-height:1.2}
 .home-mkt .sec-sub{font-size:18px;line-height:1.55;margin-top:10px;color:var(--paper-mute);max-width:52ch}
 /* El relato mide más que la pantalla y su bloque queda fijo bajo la barra: el scroll avanza los pasos. */
-.home-mkt .relato{height:180svh;margin-top:8px}
+.home-mkt .relato{height:260svh;margin-top:8px}
 .home-mkt .fijo{position:sticky;top:56px;height:calc(100svh - 56px);display:grid;grid-template-columns:minmax(0,1fr) 360px;column-gap:64px;align-items:center}
 .home-mkt .fijo .telefono{--w:min(340px,calc((100svh - 120px)*.462));aspect-ratio:390/844;justify-self:center}
 .home-mkt .pasos{list-style:none;margin:0;padding:0;display:grid;gap:36px}
@@ -120,13 +120,16 @@ html:not([data-sesion]) .home-mkt .solo-con-sesion{display:none}
 .home-mkt .pasos p{font-size:16px;line-height:1.55;margin-top:6px;max-width:38ch}
 .home-mkt .pasos .activo .n{background:var(--paper-ink);border-color:var(--paper-ink);color:var(--gold-br)}
 .home-mkt .pasos .activo h3{color:var(--paper-ink)}
+/* La pantalla entera de la app. Si el teléfono es más bajo (celular), se desliza hasta su final, como con el dedo. */
+.home-mkt .lamina{position:absolute;left:0;right:0;top:0;aspect-ratio:390/844;transition:top .4s cubic-bezier(.3,0,.1,1),transform .4s cubic-bezier(.3,0,.1,1)}
+.home-mkt .lamina.al-final{top:100%;transform:translateY(-100%)}
 .home-mkt .captura{position:absolute;inset:0;width:100%;height:100%;opacity:0}
 .home-mkt .captura.ver{opacity:1}
 /* Dónde toca quien organiza: la misma marca que deja un dedo en la app. */
 .home-mkt .toque{position:absolute;left:4.1%;right:4.1%;border-radius:12px;background:rgba(11,20,36,.16)}
 .home-mkt .toque.match-play{top:41.8%;height:7.8%}
 .home-mkt .toque.crear{top:86.7%;height:6.2%}
-.home-mkt .copa-tel{width:390px;height:844px;position:relative;contain:layout paint}
+.home-mkt .copa-tel{width:390px;position:relative;contain:layout paint}
 /* Los juegos del grupo, bajo los pasos y separados por una línea (sin tarjeta ni sombra). */
 .home-mkt .extras{margin-top:16px;border-top:1px solid var(--paper-line);padding-top:36px}
 .home-mkt .extra h3{font-size:24px;line-height:1.25;font-family:var(--font-clash),sans-serif;font-weight:600}
@@ -157,7 +160,7 @@ html:not([data-sesion]) .home-mkt .solo-con-sesion{display:none}
   .home-mkt .hero{padding:28px 0 40px}
   .home-mkt .hero .sub{font-size:16px;margin-top:12px}
   .home-mkt .hcta{margin-top:20px}
-  .home-mkt .demo .telefono{--w:min(374px,calc(100vw - 46px))}
+  .home-mkt .demo .telefono{--w:min(374px,calc(100vw - 46px));height:clamp(480px,calc(100svh - 126px),564px)}
   .home-mkt .hero-grid{grid-template-columns:minmax(0,1fr);grid-template-areas:"copy" "demo" "pga";row-gap:28px}
   .home-mkt .pgaslot{max-width:none}
   .home-mkt .tour-photo{height:200px}
@@ -172,7 +175,8 @@ html:not([data-sesion]) .home-mkt .solo-con-sesion{display:none}
   .home-mkt .torneos,.home-mkt .tugolf{padding:56px 0 64px}
   .home-mkt .rows li{grid-template-columns:1fr;gap:6px}
   .home-mkt .fijo{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);align-items:start;row-gap:16px;overflow:hidden;padding-top:16px}
-  .home-mkt .fijo .telefono{--w:min(310px,calc(100vw - 62px));margin-top:7px}
+  /* Ocupa el alto que queda bajo el paso: así el pie de la app siempre se ve. */
+  .home-mkt .fijo .telefono{--w:min(310px,calc(100vw - 62px));aspect-ratio:auto;align-self:stretch;max-height:calc(var(--w)*844/390);margin:7px 0 16px}
   /* Un paso a la vez, encimados: el teléfono no cambia de lugar. */
   .home-mkt .pasos{display:block;position:relative;height:104px}
   .home-mkt .pasos li{position:absolute;inset:0;column-gap:12px;align-content:start;opacity:0;transition:opacity .2s ease}
@@ -181,9 +185,12 @@ html:not([data-sesion]) .home-mkt .solo-con-sesion{display:none}
 }
 @media(max-width:360px){
   .home-mkt .demo{margin:0 -10px}
-  .home-mkt .demo .telefono{--w:calc((100vw - 28px)/.88);zoom:.88}
+  .home-mkt .demo-voz{font-size:14px}
+  .home-mkt .demo .telefono{--w:calc((100vw - 28px)/.88);height:clamp(480px,calc((100svh - 126px)/.88),564px);zoom:.88}
+  .home-mkt .tel-en-vivo .lb-individual table{--lb-pad-x:3px}
+  .home-mkt .tel-en-vivo .lb-individual .leaderboard-name-short{letter-spacing:-.02em}
   .home-mkt .pasos{height:124px}
-  .home-mkt .pasos p{font-size:15px;line-height:1.4}
+  .home-mkt .pasos p{font-size:14px;line-height:1.4}
 }
 @media(max-width:420px){
   .home-mkt .hcta{flex-direction:column}

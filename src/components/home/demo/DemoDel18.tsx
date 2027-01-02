@@ -139,6 +139,7 @@ function LaImagen({ p }: { p: Partida }) {
         {/* Un blob recién dibujado en el navegador: `next/image` no aporta nada. */}
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {p.imagen.estado === 'lista' && <img src={p.imagen.url} alt={D.imagenAlt} />}
+        {p.imagen.estado === 'armando' && <p role="status">{D.armandoImagen}</p>}
         {p.imagen.estado === 'fallo' && <p role="status">{D.sinImagen}</p>}
       </div>
       <div className="tel-pie">

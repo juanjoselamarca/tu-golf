@@ -28,6 +28,8 @@ describe('la partida de la portada', () => {
     expect(diceAl({ 18: 5 })).toBe('Par en el 18: empatas el primer lugar.')
     expect(diceAl({ 18: 6 })).toBe('Bogey en el 18: empatas el 2° lugar.')
     expect(diceAl({ 18: 7 })).toBe('Doble en el 18: quedas en el 3° lugar.')
+    expect(diceAl({ 18: 8 })).toBe('+3 en el 18: empatas el 3° lugar.')
+    expect(diceAl({ 18: 2 })).toBe('Albatros en el 18: ganas el torneo.')
   })
 
   it('no promete que con birdie ganas si se empeoró un hoyo anterior', () => {
@@ -37,7 +39,7 @@ describe('la partida de la portada', () => {
   it('al final cuenta cómo te fue', () => {
     const final = (g: number, pantalla: 'tabla' | 'imagen') => diceAl({ 18: g }, { pantalla, cerrada: true })
     expect(final(4, 'tabla')).toBe('Ganaste. Abre cualquier tarjeta.')
-    expect(final(5, 'tabla')).toBe('Empataste el primer lugar. Abre cualquier tarjeta.')
+    expect(final(5, 'tabla')).toBe('Empataste el primer lugar.')
     expect(final(6, 'tabla')).toBe('Quedaste T2. Abre cualquier tarjeta.')
     expect(final(7, 'tabla')).toBe('Quedaste 3°. Abre cualquier tarjeta.')
     expect(final(6, 'imagen')).toBe('Esta vez ganó Tiger.')

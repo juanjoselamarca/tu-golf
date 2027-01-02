@@ -12,7 +12,7 @@ vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 import { captureError } from '@/lib/error-tracking'
 import DemoDel18 from './DemoDel18'
 import { JugarEl18 } from './JugarEl18'
-import { CIERRE_MS, TIGER_TERMINA_MS } from './usePartidaDel18'
+import { CIERRE_MS, ESPERA_IMAGEN_MS, TIGER_TERMINA_MS } from './usePartidaDel18'
 
 const pasa = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 const voz = () => document.querySelector('.demo-voz')!.textContent
@@ -91,6 +91,21 @@ describe('la demo del 18', () => {
     fireEvent.click(boton('Ver la imagen del resultado'))
     expect(activa().getByRole('status').textContent).toBe('No se pudo armar la imagen.')
     expect(captureError).toHaveBeenCalledTimes(1)
+  })
+
+  it('mientras se arma la imagen lo dice; si se demora demasiado avisa, y si llega tarde igual la muestra', async () => {
+    let llega!: (b: Blob) => void
+    generarImagen.mockReturnValue(new Promise<Blob>((r) => { llega = r }))
+    render(<DemoDel18 />)
+    fireEvent.click(boton('Anotar el 18'))
+    fireEvent.click(boton(/finalizar/i))
+    await pasa(CIERRE_MS)
+    fireEvent.click(boton('Ver la imagen del resultado'))
+    expect(activa().getByRole('status').textContent).toBe('Armando la imagen…')
+    await pasa(ESPERA_IMAGEN_MS)
+    expect(activa().getByRole('status').textContent).toBe('No se pudo armar la imagen.')
+    await act(async () => { llega(new Blob(['x'])) })
+    expect(activa().getByRole('img', { name: /imagen del resultado/i })).toBeTruthy()
   })
 
   it('«Jugar el 18» del hero abre el anotador y trae el teléfono a la vista', () => {

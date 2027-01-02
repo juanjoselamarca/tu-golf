@@ -11,6 +11,8 @@ import { imagenDelResultado, misGolpes, PAR_POR_HOYO, ULTIMO, type Golpes, type 
 export const TIGER_TERMINA_MS = 1800
 /** Entre finalizar y la tabla final: alcanza a verse la tabla en vivo con tu 18. */
 export const CIERRE_MS = 800
+/** Si la imagen no está lista en este rato se avisa; si llega después, igual se muestra. */
+export const ESPERA_IMAGEN_MS = 12_000
 const NUMERO_MS = 150
 /** Green al atardecer, con el cielo arriba para el título. */
 const FOTO = GALERIA_DE_PORTADA.find((f) => f.src.includes('02-green-atardecer')) ?? GALERIA_DE_PORTADA[0]
@@ -90,6 +92,7 @@ export function usePartidaDel18(telefono: RefObject<HTMLElement | null>) {
     luego(() => setCerrada(true), CIERRE_MS)
     posthog?.capture('home_demo_finalizada', { golpes_en_el_18: finales[ULTIMO] })
     const esta = ++vuelta.current
+    luego(() => setImagen((i) => (i.estado === 'armando' ? { estado: 'fallo' } : i)), ESPERA_IMAGEN_MS)
     armarImagen(misGolpes(finales)).then(
       (nueva) => {
         if (vuelta.current !== esta) { URL.revokeObjectURL(nueva); return }

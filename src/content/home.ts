@@ -72,6 +72,7 @@ export const HOME = {
     volverATarjeta: 'Volver a tu tarjeta',
     verImagen: 'Ver la imagen del resultado',
     imagenAlt: 'Imagen del resultado, lista para compartir',
+    armandoImagen: 'Armando la imagen…',
     sinImagen: 'No se pudo armar la imagen.',
     otraVez: 'Jugar de nuevo',
     crear: 'Crear cuenta',
