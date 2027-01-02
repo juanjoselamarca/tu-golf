@@ -2,12 +2,10 @@
 
 import { hcpDelEquipoParaMostrar, type HcpDelEquipo } from '@/golf/ronda-libre/hcp-del-equipo'
 import { nombreVisibleDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
-import { isSharedBallFormat } from '@/golf/formats'
 import { jugadoresPorEquipo, puedeSumarEquipo } from '@/golf/ronda-libre/plantilla-de-jugadores'
 import { EQUIPOS_INCOMPLETOS, FALTA_UN_COMPANERO } from '@/golf/ronda-libre/validar-nueva-ronda'
 import { sePuedeRepartir, sePuedenJuntar } from './equipos-del-formulario'
 import type { EstadoDelCta } from './texto-del-cta'
-import { useCanchaDeLosEquipos } from './useCanchaDeLosEquipos'
 import { useEstadoAlDia } from './useEstadoAlDia'
 import { FALTA_UN_NOMBRE } from './useFormularioDeRonda'
 import type { NuevaRonda } from './useNuevaRonda'
@@ -39,10 +37,6 @@ export function useEquiposDelPaso2(nueva: NuevaRonda, lista: readonly JugadorDel
   const [enHoja, setEnHoja, leerEnHoja] = useEstadoAlDia<number | null>(null)
   /** En «Solo equipos» los jugadores no van a la ronda. */
   const hay = form.esFormatoDeEquipo && !nueva.club.soloEquipos
-  const datosDelTee = useCanchaDeLosEquipos({
-    activo: hay && form.modo === 'neto' && isSharedBallFormat(form.formato),
-    courseId: form.courseId, holes: forma.holes, hoyoInicio: forma.hoyoInicio, recorridos: nueva.recorridos, tees: jugadores.map(j => j.tees),
-  })
   const minimo = jugadoresPorEquipo(form.formato)?.min ?? 0
 
   const equipos: EquipoDelPaso2[] = !hay ? [] : form.equipos.map((e, i) => {
@@ -50,12 +44,12 @@ export function useEquiposDelPaso2(nueva: NuevaRonda, lista: readonly JugadorDel
     const enJuego = e.miembros.flatMap(id => jugadores.find(j => j.id === id) ?? [])
     const huecos = Math.max(minimo, e.miembros.length) - suyos.length
     const hcp = form.modo === 'neto' && huecos === 0
-      ? hcpDelEquipoParaMostrar(form.formato, enJuego.map(j => ({ indice: j.indice, datos: datosDelTee(j.tees) })), forma.holes)
+      ? hcpDelEquipoParaMostrar(form.formato, enJuego.map(j => ({ indice: j.indice, datos: nueva.canchaDeLosEquipos.datosDe(j.tees) ?? null })), forma.holes)
       : null
     return {
       nombre: nombreVisibleDeEquipo(e.nombre, i),
       // En un solo nueve de una cancha de recorridos, el HCP individual y el del equipo salen de ratings distintos: acá cada fila
-      // dice el número del que sale su parte. Uno puesto a mano se respeta.
+      // dice el número del que sale su parte. El puesto a mano ya es ese (`indiceParaHcpEnElEquipo`).
       jugadores: suyos.map((j): JugadorDelPaso2 => {
         const suyo = j.hcpManual == null ? hcp?.hcps[enJuego.findIndex(x => x.id === j.id)] : undefined
         return suyo == null ? j : { ...j, hcp: suyo }

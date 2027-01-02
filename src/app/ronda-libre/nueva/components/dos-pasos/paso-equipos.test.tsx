@@ -56,7 +56,9 @@ vi.mock('../../hooks/useHandicapDeCancha', () => ({
     }
   },
 }))
-vi.mock('../../hooks/useCanchaDeLosEquipos', () => ({ useCanchaDeLosEquipos: () => () => ({ slope: 128, courseRating: 71.2, par: 72 }) }))
+vi.mock('../../hooks/useCanchaDeLosEquipos', () => ({
+  useCanchaDeLosEquipos: () => ({ datosDe: () => ({ slope: 128, courseRating: 71.2, par: 72 }), fallo: false, reintentar: vi.fn() }),
+}))
 vi.mock('@/lib/red/cliente-con-senal', () => ({ clienteConSenal: () => ({}) }))
 vi.mock('@/lib/data/skins-ronda-nueva', async importOriginal => ({
   ...(await importOriginal<object>()),
