@@ -131,6 +131,7 @@ export default function NuevaRondaLibrePage() {
                   hcpManualDe={form.hcpManualDe}
                   onHcpManual={form.ponerHcpManual}
                   hcpVisibleDe={handicap.hcpVisibleDe}
+                  sinHcp={nueva.sinHcp}
                   datosParaMostrar={handicap.datosParaMostrar}
                   onIndiceCreador={creador.setIndice}
                   onTeeGlobal={nueva.cambiarTeeDelCreador}

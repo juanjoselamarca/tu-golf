@@ -1,7 +1,7 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
 import { adminDePruebas, simulacionHabilitada } from './helpers/simulacion-lb/base'
 import { alPaso1 } from './helpers/nueva-ronda'
-import { cleanupRondaFixture, createRondaFixture, getTestUserId } from './helpers/ronda-fixture'
+import { cleanupRondaFixture, createEphemeralUser, createRondaFixture, deleteEphemeralUser, getTestUserId } from './helpers/ronda-fixture'
 
 /**
  * Paso 2 de «Nueva ronda» en dos pasos (docs/plans/2027-01-01-nueva-ronda-dos-pasos.md): la ronda se crea de verdad en la base
@@ -167,12 +167,16 @@ test('la última ronda fue en la carta de damas y juega un varón: se crea con l
 
 test('una dama en su carta suma a un varón: ella sigue en Rojo con su HCP, él elige entre los suyos y la ronda va con la ficha de varones', async ({ page }) => {
   const deDamas = await createRondaFixture({ creadorUserId: userId, invitados: [] })
+  // Una cuenta de verdad: el servidor verifica que exista y lee su género antes de grabar.
+  const rival = await createEphemeralUser('paso2-rival')
   try {
-    const { error } = await adminDePruebas().from('rondas_libres').update({ estado: 'finalizada', course_id: DAMAS, tees: 'rojo' }).eq('id', deDamas.id)
+    const admin = adminDePruebas()
+    const { error } = await admin.from('rondas_libres').update({ estado: 'finalizada', course_id: DAMAS, tees: 'rojo' }).eq('id', deDamas.id)
     expect(error).toBeNull()
+    expect((await admin.from('profiles').update({ name: 'Cristián Cuenta', indice: 9, genero: 'M' }).eq('id', rival)).error).toBeNull()
     await conGenero(page, 'F')
     await page.route('**/api/profiles/search*', r => r.fulfill({
-      json: { results: [{ id: '00000000-0000-4000-8000-000000000001', name: 'Cristián Cuenta', indice: 9, genero: 'M' }] },
+      json: { results: [{ id: rival, name: 'Cristián Cuenta', indice: 9, genero: 'M' }] },
     }))
     await abrir(page, 'dos-pasos', 'Stroke Play')
     await filaDe(page, 0).click()
@@ -197,12 +201,30 @@ test('una dama en su carta suma a un varón: ella sigue en Rojo con su HCP, él 
     await expect(el).toContainText(/Índice 9\.0\d+Blanco/)
     await expect(ella).toContainText('Rojo')
     const hcp = (t: string | null) => t?.match(/Índice 20\.0(\d+)Rojo/)?.[1]
-    expect(hcp(await ella.textContent())).toBe(hcp(sola))
-    const cuerpo = await crear(page, false)
+    const deElla = hcp(await ella.textContent())
+    expect(deElla).toBe(hcp(sola))
+    const deEl = (await el.textContent())?.match(/Índice 9\.0(\d+)Blanco/)?.[1]
+    const respuesta = page.waitForResponse(CREAR)
+    const cuerpo = await crear(page, true)
+    expect((await respuesta).status()).toBe(200)
     expect(cuerpo).toMatchObject({ course_id: deDamas.course_id, modo_juego: 'neto', jugadores: [{ handicap: 20, tees: 'rojo' }, { handicap: 9, tees: 'blanco' }] })
     expect(cuerpo.course_name).not.toContain('DAMAS')
+    const { data: guardada } = await admin.from('rondas_libres')
+      .select('course_id, modo_juego, ronda_libre_jugadores(nombre, tees, handicap, user_id, perfil_sugerido_id)')
+      .eq('creador_id', userId).gte('created_at', desde).order('created_at', { ascending: false }).limit(1).single()
+    expect(guardada).toMatchObject({ course_id: deDamas.course_id, modo_juego: 'neto' })
+    expect(guardada?.ronda_libre_jugadores).toHaveLength(2)
+    expect(guardada?.ronda_libre_jugadores).toEqual(expect.arrayContaining([
+      expect.objectContaining({ tees: 'rojo', handicap: 20, user_id: userId, perfil_sugerido_id: null }),
+      { nombre: 'Cristián Cuenta', tees: 'blanco', handicap: 9, user_id: null, perfil_sugerido_id: rival },
+    ]))
+    // Y el marcador les da el mismo HCP que les mostró «Nueva ronda».
+    expect([deElla, deEl]).toEqual([expect.any(String), expect.any(String)])
+    const marcador = page.locator('body')
+    await expect(marcador).toContainText(new RegExp(`HCP ${deElla}\\b[\\s\\S]*Cristián Cuenta\\W*HCP ${deEl}\\b`), { useInnerText: true, timeout: 20_000 })
   } finally {
     await cleanupRondaFixture(deDamas.id)
+    expect(await deleteEphemeralUser(rival)).toEqual([])
   }
 })
 
@@ -225,9 +247,9 @@ test('Match Play con 2: la crea, con el mismo cuerpo que la clásica', async ({ 
   // Sin índice no se crea: lo piden el cuadro de cada fila y el botón, sin un aviso que lo repita.
   await expect(page.getByRole('note')).toHaveCount(0)
   await expect(cta(page)).toHaveText('Índice requerido')
-  await filaDe(page, 0).click()
+  await cta(page).click() // Abre la ficha del primero que no lo tiene: el creador y después Andrés.
   await llenar(page, { indice: '12.4' })
-  await filaDe(page, 1).click()
+  await cta(page).click()
   await llenar(page, { indice: '20' })
   await expect(page.getByText(/recibe/).first()).toBeVisible()
   const nueva = await crear(page, true)

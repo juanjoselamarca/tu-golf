@@ -33,6 +33,12 @@ export function PasoJugadores({ nueva, nav, paso2 }: { nueva: NuevaRonda; nav: N
   const dia = form.fecha === fechaLocal(ahora) ? '' : nombreDelDia(form.fecha, ahora)
   const abrirFicha = (id: string) => { paso2.elegirFicha(id); nav.abrirHoja('ficha') }
   const agregar = () => { paso2.agregar.empezar(); nav.abrir('agregar') }
+  const { seResuelve } = paso2
+  const resolver = seResuelve && (() => {
+    if (seResuelve.abre === 'ficha') abrirFicha(seResuelve.id)
+    else if (seResuelve.abre === 'agregar') agregar()
+    else nav.abrirHoja('equipos')
+  })
 
   // Sin el HCP de los dos no hay ventaja: el cuadro de cada fila ya pide lo que falta.
   const match = nueva.diferenciaDelMatch
@@ -117,6 +123,7 @@ export function PasoJugadores({ nueva, nav, paso2 }: { nueva: NuevaRonda; nav: N
         creando={nueva.creando}
         onCrear={nueva.crear}
         onReintentar={nueva.reintentar}
+        onResolver={resolver ?? undefined}
       />
     </>
   )

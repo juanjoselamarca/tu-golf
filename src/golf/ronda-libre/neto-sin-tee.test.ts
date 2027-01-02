@@ -30,6 +30,11 @@ describe('neto en una cancha sin tee para el jugador', () => {
   it('quien no tiene hándicap juega gross: no frena', () => {
     expect(problemaDelNetoSinTee(SOLO_ROJO, [j('Ana', 'F', 'rojo'), j('Nico', 'M', 'blanco', false)])).toBeNull()
   })
+  it('si en esta carta nadie puede tener hándicap, frena aunque todavía falten los índices: escribirlos no lo arregla', () => {
+    expect(problemaDelNetoSinTee(SOLO_ROJO, [j('Juan', 'M', 'blanco', false)])?.titulo).toBe('Carta de damas')
+    expect(problemaDelNetoSinTee(SOLO_ROJO, [j('Juan', 'M', 'blanco', false), j('Nico', 'M')])?.detalle).toContain('Nico y tú no tienen tee')
+    expect(problemaDelNetoSinTee(SOLO_ROJO, [j('Ana', 'F', 'rojo', false), j('Nico', 'M', 'blanco', false)])).toBeNull()
+  })
 })
 
 describe('juegaConHcp', () => {

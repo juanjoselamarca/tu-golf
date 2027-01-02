@@ -16,6 +16,7 @@ vi.mock('../../hooks/usePlayerSearch', () => ({
 }))
 
 import { ID_DEL_CREADOR, useFormularioDeRonda } from '../../hooks/useFormularioDeRonda'
+import { sinHcpPorTee } from '@/golf/ronda-libre/neto-sin-tee'
 import { ListaDeJugadores } from './ListaDeJugadores'
 
 const TEES: CourseTee[] = [
@@ -30,8 +31,9 @@ const RECORDADA: SugerenciaDeJugador = {
 let ultimoForm: ReturnType<typeof useFormularioDeRonda> | null = null
 
 /** La lista con el hook real del formulario, como la arma la página. */
-function Lista({ modo = 'neto', holes = 18, indiceDelCreador = 12.4, tees = TEES, rojoSinLeer, reintentar = vi.fn(), hcpVisibleDe = (i: number | null | undefined) => (i == null ? null : Math.round(i)) }: {
+function Lista({ modo = 'neto', holes = 18, indiceDelCreador = 12.4, tees = TEES, rojoSinLeer, reintentar = vi.fn(), sinHcp = j => sinHcpPorTee(tees, j), hcpVisibleDe = (i: number | null | undefined) => (i == null ? null : Math.round(i)) }: {
   modo?: ModoJuego; holes?: number; indiceDelCreador?: number; tees?: CourseTee[]; rojoSinLeer?: true; reintentar?: () => void
+  sinHcp?: (j: { tees: string | null; genero: string | null }) => boolean
   hcpVisibleDe?: (i: number | null | undefined, t: string | null | undefined) => number | null
 }) {
   const form = useFormularioDeRonda()
@@ -54,6 +56,7 @@ function Lista({ modo = 'neto', holes = 18, indiceDelCreador = 12.4, tees = TEES
       hcpManualDe={form.hcpManualDe}
       onHcpManual={form.ponerHcpManual}
       hcpVisibleDe={hcpVisibleDe}
+      sinHcp={sinHcp}
       datosParaMostrar={() => ({ slope: 130, courseRating: 72.1, par: 72 })}
       onIndiceCreador={vi.fn()}
       onTeeGlobal={vi.fn()}
@@ -63,6 +66,21 @@ function Lista({ modo = 'neto', holes = 18, indiceDelCreador = 12.4, tees = TEES
     />
   )
 }
+
+it('en una carta que solo publica el Rojo de damas, al varón sin índice no se le pide: «—»', () => {
+  render(<Lista tees={[{ nombre: 'Rojo' } as CourseTee]} />)
+  act(() => { ultimoForm?.agregarRival({ nombre: 'Nico', genero: 'M', profileId: 'p1', tees: 'blanco' }) })
+  expect(screen.getByRole('button', { name: 'HCP de Nico: sin dato. Editar' }).textContent).toBe('—')
+  expect(screen.queryByText('Índice')).toBeNull()
+  act(() => { ultimoForm?.agregarRival({ nombre: 'Pía', genero: 'F', profileId: 'p2', tees: 'rojo' }) })
+  expect(screen.getByRole('button', { name: 'Agregar el índice de Pía' }).textContent).toBe('Índice')
+})
+
+it('si todavía no se sabe (la ficha de varones no se pudo leer), se le pide como a cualquiera: lo decide `nueva.sinHcp`', () => {
+  render(<Lista tees={[{ nombre: 'Rojo' } as CourseTee]} sinHcp={() => false} />)
+  act(() => { ultimoForm?.agregarRival({ nombre: 'Nico', genero: 'M', profileId: 'p1', tees: 'blanco' }) })
+  expect(screen.getByRole('button', { name: 'Agregar el índice de Nico' }).textContent).toBe('Índice')
+})
 
 const campo = (n: number) => screen.getByLabelText(`Nombre del jugador ${n}`) as HTMLInputElement
 

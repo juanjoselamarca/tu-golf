@@ -156,6 +156,13 @@ describe('useNuevaRonda — un varón en una cancha que solo publica el Rojo de 
     expect(p.v().cta.problema?.detalle).toBe('Vuelve a elegir la cancha o juega Gross.')
     expect(hcps(p)).toEqual([null])
   })
+  it('el creador varón solo y sin índice ve ese freno de inmediato, no «Índice requerido»', async () => {
+    red.creador = { ...red.creador, genero: 'M', indice: null }
+    const p = montar()
+    await conLaCarta(p, n => n.repetir.repetir(ronda({ tees: 'blanco' })))
+    expect(p.v().cta.problema?.titulo).toBe('Carta de damas')
+    expect(p.v().jugadores.map(j => p.v().sinHcp(j))).toEqual([true])
+  })
   it('sin índice y en un juego que lo exige, el freno sale antes que «Falta el índice»: escribirlo no lo destraba', async () => {
     const p = montar()
     await conLaCarta(p, n => n.repetir.repetir(conNico({ jugadores: [{ nombre: 'Nico', handicap: null, tees: null, esCreador: false, perfilId: 'p1', genero: 'M' }] })))

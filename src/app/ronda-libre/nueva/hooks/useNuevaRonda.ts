@@ -58,7 +58,7 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
   const creador = useCreadorDeRonda()
   const formulario = useFormularioDeRonda()
   const hayVaron = [creador.genero, ...formulario.rivalesEnJuego.map(r => r.genero)].some(g => teeNoExisteParaElGenero('rojo', g))
-  const { form, setup } = useCartaDeLaRonda(formulario, hayVaron)
+  const { form, setup, varonesSinLeer } = useCartaDeLaRonda(formulario, hayVaron)
   const [seVioElPaso2, setSeVioElPaso2] = useState(false)
   const embudo = useEmbudoDeNuevaRonda({
     userId: creador.userId, variante, lista: creador.cargado, enPaso2: seVioElPaso2, tieneRecientes: creador.rondasLeidas ? creador.rondasRecientes.length > 0 : null,
@@ -75,8 +75,9 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
   // Sólo los rivales que van a la ronda: en "cada uno en su celular" los que el usuario haya escrito quedan guardados
   // pero no viajan ni se validan.
   useTeesCoherentes({
-    // Cargando puede tener los tees de la carta de damas a la vista (`useCartaDeLaRonda`): no son los del varón.
-    tees: setup.cargando ? SETUP_DE_CANCHA_VACIO.tees : setup.tees,
+    // Cargando, o sin poder leer la ficha de varones, a la vista están los tees de la carta de damas (`useCartaDeLaRonda`): no son
+    // los del varón. Ningún tee cambia sin un gesto del usuario por efecto de la red (useNuevaRonda.tees-y-red.test.ts).
+    tees: setup.cargando || varonesSinLeer ? SETUP_DE_CANCHA_VACIO.tees : setup.tees,
     recorridos,
     rojoSinLeer: setup.rojoSinLeer,
     teeGlobal: form.tees,
@@ -209,7 +210,14 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
   // Sin sus tees y sus nueves la ronda saldría con el HCP mal o sin `recorridos`: frena si fallaron y también mientras llegan.
   // El rating del rojo no lo usa una ronda de solo equipos, que trae el HCP del club.
   const faltaElRojo = setup.rojoSinLeer && !club.soloEquipos && jugadores.some(j => esTeeRojo(j.tees))
-  const sinLaCancha = setup.error ? TEES_SIN_CARGAR
+  const netoSinTee = form.modo === 'neto' && !club.soloEquipos
+    ? problemaDelNetoSinTee(tees, jugadores.map(j => ({ ...j, conHandicap: juegaConHcp(formatoQueViaja, { indice: j.indicePropio, hcpAMano: j.hcpManual }) })))
+    : null
+  // Sin la ficha de varones no se sabe qué tees tiene un varón: si le falta el suyo o su HCP, se vuelve a leer. Con el tee puesto
+  // y en gross no depende de ella.
+  const faltaLaDeVarones = varonesSinLeer && !club.soloEquipos
+    && (netoSinTee != null || jugadores.some(j => !j.tees && teeNoExisteParaElGenero('rojo', j.genero)))
+  const sinLaCancha = setup.error || faltaLaDeVarones ? TEES_SIN_CARGAR
     : setup.cargando || (faltaElRojo && setup.releyendo) ? CARGANDO_LA_CANCHA
       : faltaElRojo ? ROJO_SIN_LEER : null
   const problemaQueFrena = primerBloqueo({
@@ -217,9 +225,7 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
     nueves,
     tees: sinLaCancha,
     formulario: problemaDelFormulario,
-    netoSinTee: form.modo === 'neto' && !club.soloEquipos
-      ? problemaDelNetoSinTee(tees, jugadores.map(j => ({ ...j, conHandicap: juegaConHcp(formatoQueViaja, { indice: j.indicePropio, hcpAMano: j.hcpManual }) })))
-      : null,
+    netoSinTee,
     hcpAMano: hcpAMano.problema,
     timba: problemaTimbaJugadores,
     skins: skins.problemaEnJugadores,
@@ -281,6 +287,8 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
   const esMatchNeto = isMatchPlayFormat(form.formato) && form.modo === 'neto' && form.llevaElScoreDelGrupo && jugadores.length === 2
   const hcpMostrado = (j: { indice: number | null; hcpManual?: number | null; tees: string | null; genero: string | null }) =>
     j.hcpManual ?? (j.tees && !sinHcpPorTee(tees, j) ? handicap.hcpVisibleDe(j.indice, j.tees) : null)
+  // Mientras la carta se lee, o si la de varones falló, todavía no se sabe.
+  const sinHcp = (j: { tees: string | null; genero: string | null }) => !setup.cargando && !varonesSinLeer && sinHcpPorTee(tees, j)
   const ladoDelMatch = (j: (typeof jugadores)[number]) => ({ nombre: j.nombre, golpes: handicap.golpesDe(j.indice, j.tees), hcp: hcpMostrado(j) })
 
   const teeDeHoy = (t: string) => teeIgualODelMismoColor(tees.map(x => x.nombre), t)
@@ -313,6 +321,10 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
     marcarPaso2: useCallback(() => setSeVioElPaso2(true), []),
     /** El HCP que se muestra de un jugador: el escrito a mano o el del motor, siempre a 18 hoyos. */
     hcpMostrado,
+    /** La carta no publica un tee suyo: no tiene HCP en ella, y un índice no se lo daría. */
+    sinHcp,
+    /** De quién es el HCP a mano que no existe con su tee. */
+    hcpPorRevisar: hcpAMano.porRevisar,
     /** Pide los datos de un tee que todavía nadie juega: el del invitado que se está agregando. */
     cotizarTee: setTeeACotizar,
     diferenciaDelMatch: esMatchNeto ? { jugadorA: ladoDelMatch(jugadores[0]), jugadorB: ladoDelMatch(jugadores[1]) } : null,

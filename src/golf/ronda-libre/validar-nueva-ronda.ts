@@ -140,6 +140,9 @@ const PERFIL_CARGANDO: ProblemaDeLaRonda = {
 /** A un equipo le falta gente: no hay compañero, o alguno quedó bajo el mínimo del formato. */
 export const FALTA_UN_COMPANERO = 'Falta un compañero'
 export const EQUIPOS_INCOMPLETOS = 'Equipos incompletos'
+export const INDICE_FUERA_DE_RANGO = 'Índice fuera de rango'
+/** Match Play con más o menos de dos. */
+export const requiereDosJugadores = (formato: FormatoJuego) => `${FORMAT_META[formato]?.label ?? formato} requiere 2 jugadores`
 
 /** Lo usa también el zod de POST /api/ronda-libre/create, para que el tope responda con la misma frase. */
 export const DETALLE_DEMASIADOS_EQUIPOS_DE_CLUB = `Este modo admite hasta ${MAX_EQUIPOS_DE_CLUB} equipos.`
@@ -247,8 +250,8 @@ function problemaDeCantidad({ formato, jugadores }: RondaAValidar): ProblemaDeLa
   // Match Play es el único formato con un techo propio: 1 vs 1, ni uno más.
   if (isMatchPlayFormat(formato) && jugadores.length !== 2) {
     return jugadores.length < 2
-      ? { titulo: `${label} requiere 2 jugadores`, detalle: 'Agrega exactamente un rival para jugar Match Play.' }
-      : { titulo: `${label} requiere 2 jugadores`, esError: true, detalle: 'Match Play es 1 vs 1 — quita los jugadores de más.' }
+      ? { titulo: requiereDosJugadores(formato), detalle: 'Agrega exactamente un rival para jugar Match Play.' }
+      : { titulo: requiereDosJugadores(formato), esError: true, detalle: 'Match Play es 1 vs 1 — quita los jugadores de más.' }
   }
 
   // Un formato por equipos se puede jugar con un solo equipo contra el par, pero
@@ -334,7 +337,7 @@ function problemaDeRangoDeIndices({ jugadores }: RondaAValidar): ProblemaDeLaRon
   const fuera = jugadores.filter(j => j.indice != null && !esIndiceDeHandicapValido(j.indice))
   if (fuera.length === 0) return null
   return {
-    titulo: 'Índice fuera de rango', esError: true,
+    titulo: INDICE_FUERA_DE_RANGO, esError: true,
     detalle: `${fuera.map(j => j.nombre || 'Sin nombre').join(', ')}: ${MENSAJE_INDICE_FUERA_DE_RANGO}`,
   }
 }

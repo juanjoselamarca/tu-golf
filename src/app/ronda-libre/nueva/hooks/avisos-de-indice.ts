@@ -9,11 +9,13 @@ interface Jugador {
   esCreador: boolean
   indice: number | null
   hcpManual?: number | null
+  /** En esta carta no tendría HCP ni con índice (`sinHcpPorTee`): no se le ofrece escribirlo. */
+  sinHcp?: boolean
 }
 
 export interface AvisoDeIndice {
-  /** A quién abre «Poner índice»: con varios, al primero. */
-  id: string
+  /** A quién abre «Poner índice»: con varios, al primero; `null` = a nadie le sirve. */
+  id: string | null
   texto: string
 }
 
@@ -40,7 +42,7 @@ export function avisosDeIndice<J extends Jugador>(ronda: Ronda<J>): AvisoDeIndic
   const [j, ...otros] = sin.jugadores
   if (!j) return []
   const texto = otros.length ? `${otros.length + 1} juegan gross.` : j.esCreador ? 'Juegas gross.' : `${j.nombre} juega gross.`
-  return [{ id: j.id, texto }]
+  return [{ id: sin.jugadores.find(x => !x.sinHcp)?.id ?? null, texto }]
 }
 
 /** Timba y Skins dicen lo mismo con otra frase («Para jugar neto, Pía necesita hándicap.»). */

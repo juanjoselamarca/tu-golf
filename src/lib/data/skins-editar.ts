@@ -20,7 +20,7 @@ import { esFormatoSkins } from '@/golf/formats/skins/clave'
 import { esRondaCerrada } from '@/golf/ronda-libre/estado-ronda'
 import type { ReglasSkinsGuardadas } from '@/golf/ronda-libre/skins-de-ronda-nueva'
 import { validarNuevaRonda } from '@/golf/ronda-libre/validar-nueva-ronda'
-import { filasDeJugadores, perfilSugerido, verificarNetoConTee, verificarPerfilesSugeridos, verificarTeesDeLaRonda, type FilaDeJugadorDeRonda, type JugadorDeRonda } from './ronda-libre-jugadores-filas'
+import { conUnReintento, filasDeJugadores, perfilSugerido, verificarNetoConTee, verificarPerfilesSugeridos, verificarTeesDeLaRonda, type FilaDeJugadorDeRonda, type JugadorDeRonda } from './ronda-libre-jugadores-filas'
 import { skinsParaCrearRonda } from './skins-ronda-nueva'
 
 /** La ronda guardada, con lo que hace falta para validar y congelar igual que al crear. */
@@ -46,20 +46,25 @@ export interface JugadorActualDelSkins {
 /**
  * `perfil_sugerido_id` de cada fila de la ronda (id de la fila → perfil), leído con el cliente ADMIN: la columna es
  * privada (authenticated no la lee, migración 20261026120000). Solo sirve para saber el género de un rival con cuenta
- * que aún no se une, al heredar el tee. Si la lectura falla, su cuenta queda desconocida y no se frena (como
- * `verificarTeesDeLaRonda` sin género): se avisa con captureError.
+ * que aún no se une, al heredar el tee. Si la lectura falla dos veces, null: «no se sabe», que no es lo mismo que «nadie
+ * tiene cuenta» (`verificarNetoConTee` no calcula un neto sin saberlo). Se avisa con captureError.
  */
 export async function leerPerfilesSugeridosDelSkins(
   admin: SupabaseClient,
   rondaId: string,
   userId: string,
-): Promise<ReadonlyMap<string, string>> {
-  const { data, error } = await admin.from('ronda_libre_jugadores').select('id, perfil_sugerido_id').eq('ronda_id', rondaId)
-  if (error) {
+): Promise<ReadonlyMap<string, string> | null> {
+  let filas: Array<{ id: string; perfil_sugerido_id: string | null }>
+  try {
+    filas = await conUnReintento(async () => {
+      const { data, error } = await admin.from('ronda_libre_jugadores').select('id, perfil_sugerido_id').eq('ronda_id', rondaId)
+      if (error) throw error
+      return data ?? []
+    })
+  } catch (error) {
     void captureError(error, { context: 'ronda-libre.skins-editar.perfiles-sugeridos', userId, level: 'warning' })
-    return new Map()
+    return null
   }
-  const filas = (data ?? []) as Array<{ id: string; perfil_sugerido_id: string | null }>
   return new Map(filas.filter(f => f.perfil_sugerido_id).map(f => [f.id, f.perfil_sugerido_id as string]))
 }
 
@@ -93,8 +98,8 @@ export async function prepararEdicionDelSkins(
     jugadoresActuales: readonly JugadorActualDelSkins[]
     pedido: readonly JugadorEditado[]
     creadorId: string
-    /** De `leerPerfilesSugeridosDelSkins` (cliente admin). Sin él, nadie sin `user_id` cuenta como con cuenta. */
-    perfilesSugeridos?: ReadonlyMap<string, string>
+    /** De `leerPerfilesSugeridosDelSkins` (cliente admin; null = no se pudo leer). Sin él, nadie sin `user_id` cuenta como con cuenta. */
+    perfilesSugeridos?: ReadonlyMap<string, string> | null
   },
 ): Promise<EdicionDelSkins> {
   const { ronda, jugadoresActuales, pedido, creadorId } = input
@@ -141,13 +146,16 @@ export async function prepararEdicionDelSkins(
   // que un varón con cuenta que hereda el rojo se frene igual que al crear.
   const filaActual = new Map(jugadoresActuales.map(j => [j.id, j]))
   const cuentasGuardadas = new Map<number, string>()
+  const cuentasSinLeer = new Set<number>()
   pedido.forEach((j, i) => {
     const fila = j.id ? filaActual.get(j.id) : undefined
     // La sugerida guardada vale solo si el pedido no la toca (sin la clave): `null` la quitó y un uuid la cambió (ese
     // lo valida `verificarPerfilesSugeridos`).
-    const guardada = j.id && j.perfil_sugerido_id === undefined ? input.perfilesSugeridos?.get(j.id) : undefined
+    const valeLaGuardada = !!j.id && j.perfil_sugerido_id === undefined
+    const guardada = valeLaGuardada ? input.perfilesSugeridos?.get(j.id as string) : undefined
     const cuenta = fila?.user_id ?? guardada ?? null
     if (cuenta) cuentasGuardadas.set(i, cuenta)
+    else if (valeLaGuardada && input.perfilesSugeridos === null) cuentasSinLeer.add(i)
   })
   const teesDeLaRonda = await verificarTeesDeLaRonda(pedido, {
     creadorId, perfilesValidos: perfiles.validos, teesDeLaRonda: ronda.tees, context: 'ronda-libre.skins-editar.tee-de-varon',
@@ -156,7 +164,7 @@ export async function prepararEdicionDelSkins(
   if (!teesDeLaRonda.ok) return { ok: false, status: 400, error: teesDeLaRonda.error }
   const netoSinTee = ronda.modo_juego !== 'neto' ? null : await verificarNetoConTee(supabase, pedido, {
     creadorId, perfilesValidos: perfiles.validos, teesDeLaRonda: ronda.tees, courseId: ronda.course_id, recorridos: ronda.recorridos,
-    context: 'ronda-libre.skins-editar.neto-sin-tee', formato: 'skins' as FormatoJuego, cuentasGuardadas, yaCreada: true,
+    context: 'ronda-libre.skins-editar.neto-sin-tee', formato: 'skins' as FormatoJuego, cuentasGuardadas, cuentasSinLeer, yaCreada: true,
   })
   if (netoSinTee) return { ok: false, status: netoSinTee.status, error: netoSinTee.detalle }
 

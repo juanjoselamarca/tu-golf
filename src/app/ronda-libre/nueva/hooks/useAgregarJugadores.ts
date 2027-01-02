@@ -98,7 +98,7 @@ export function useAgregarJugadores({ nueva, puedeSumar }: { nueva: NuevaRonda; 
     id: invitado.clave, nombre: invitado.nombre, esCreador: false, conCuenta: false, genero: null,
     indice: invitado.indice, hcpManual: invitado.hcpManual ?? null,
     hcp: nueva.hcpMostrado({ indice: invitado.indice, hcpManual: invitado.hcpManual ?? null, tees: elTee, genero: null }),
-    tee: elTee, telefono: invitado.telefono ?? '',
+    sinHcp: nueva.sinHcp({ tees: elTee, genero: null }), tee: elTee, telefono: invitado.telefono ?? '',
   }
 
   const n = elegidos.length

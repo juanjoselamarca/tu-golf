@@ -75,16 +75,15 @@ export function PildoraDeTee({ tee, nombre, onTocar, etiqueta }: {
 
 /**
  * El cuadro del HCP (neto): el número del motor, siempre a 18 hoyos, o el HCP a mano. Sin índice, un cuadro punteado
- * «Índice» que lo pide; con índice pero sin dato todavía (cargando, sin tee), «—». El lápiz avisa que se puede tocar.
+ * «Índice» que lo pide (`pideIndice`); sin dato todavía (cargando, sin tee) o sin tee suyo en la carta, «—». El lápiz avisa que se puede tocar.
  */
-export function CajaDelHcp({ indice, hcp, aMano, onTocar, etiqueta }: {
-  indice: number | null
+export function CajaDelHcp({ pideIndice: sinIndice, hcp, aMano, onTocar, etiqueta }: {
+  pideIndice: boolean
   hcp: number | null
   aMano: boolean
   onTocar: () => void
   etiqueta: string
 }) {
-  const sinIndice = indice == null && !aMano
   return (
     <button
       type="button"

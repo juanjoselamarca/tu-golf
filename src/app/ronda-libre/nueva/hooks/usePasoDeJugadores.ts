@@ -4,6 +4,8 @@ import { esIndiceDeHandicapValido } from '@/golf/handicap-index-range'
 import { TITULO_CARTA_DE_DAMAS } from '@/golf/ronda-libre/neto-sin-tee'
 import { ID_DEL_CREADOR } from './equipos-del-formulario'
 import { avisosDeIndice, ctaSinRepetir, frenaElIndice } from './avisos-de-indice'
+import { TEES_SIN_CARGAR } from './bloqueo-de-nueva-ronda'
+import { dondeSeResuelve } from './donde-se-resuelve'
 import type { Vista } from './navegacion-de-nueva-ronda'
 import { useAgregarJugadores } from './useAgregarJugadores'
 import { ctaConHuecos, useEquiposDelPaso2 } from './useEquiposDelPaso2'
@@ -22,6 +24,8 @@ export interface JugadorDelPaso2 {
   hcpManual: number | null
   /** El HCP que se muestra, a 18 hoyos; `null` = sin índice, sin tee o todavía cargando. */
   hcp: number | null
+  /** La carta no publica un tee suyo: en neto no tiene HCP, y un índice no se lo daría. */
+  sinHcp: boolean
   /** `null` = tiene que elegirlo. */
   tee: string | null
   /** Solo los invitados: a quien tiene cuenta la ronda le llega en la app. */
@@ -64,7 +68,7 @@ export function usePasoDeJugadores(nueva: NuevaRonda) {
     return {
       id: j.id, nombre: j.nombre, esCreador: j.esCreador, conCuenta: !j.esInvitado,
       genero: j.esCreador ? creador.genero : rival?.genero ?? null,
-      indice: j.indicePropio, hcpManual: j.hcpManual, hcp: nueva.hcpMostrado(j),
+      indice: j.indicePropio, hcpManual: j.hcpManual, hcp: nueva.hcpMostrado(j), sinHcp: nueva.sinHcp(j),
       tee: j.tees || null, telefono: j.esInvitado ? j.telefono : null,
     }
   })
@@ -91,13 +95,20 @@ export function usePasoDeJugadores(nueva: NuevaRonda) {
 
   const agregar = useAgregarJugadores({ nueva, puedeSumar })
   const porEquipos = useEquiposDelPaso2(nueva, lista)
-  // Con alguien sin tee en la carta, poner un índice no destraba nada: el botón dice lo que sí.
-  const ronda = { formato: nueva.formatoQueViaja, modo: form.modo, jugadores }
-  const avisos = soloEquipos || nueva.cta.problema?.titulo === TITULO_CARTA_DE_DAMAS ? [] : avisosDeIndice(ronda)
+  // Con alguien sin tee en la carta, o sin los tees, poner un índice no destraba nada: el botón dice lo que sí.
+  const ronda = { formato: nueva.formatoQueViaja, modo: form.modo, jugadores: jugadores.map(j => ({ ...j, sinHcp: nueva.sinHcp(j) })) }
+  const frenaLaCarta = nueva.cta.problema === TEES_SIN_CARGAR || nueva.cta.problema?.titulo === TITULO_CARTA_DE_DAMAS
+  const avisos = soloEquipos || frenaLaCarta ? [] : avisosDeIndice(ronda)
+  const conHuecos = ctaConHuecos(nueva.cta, porEquipos.equipos)
+  const cta = ctaSinRepetir(conHuecos, !soloEquipos && frenaElIndice(ronda), nueva.reintentar != null)
 
   return {
     lista, cadaUnoLaSuya, agregar, porEquipos, avisos,
-    cta: ctaSinRepetir(ctaConHuecos(nueva.cta, porEquipos.equipos), !soloEquipos && frenaElIndice(ronda), nueva.reintentar != null),
+    cta,
+    /** Lo que abre el botón cuando nombra una falta; en «Solo equipos» todo se escribe ahí mismo. */
+    seResuelve: soloEquipos ? null : dondeSeResuelve({
+      cta, neto: form.modo === 'neto', formato: nueva.formatoQueViaja, lista, faltaGente: conHuecos !== nueva.cta, cupo: agregar.cupo, hcpPorRevisar: nueva.hcpPorRevisar,
+    }),
     /**
      * «Tarjeta» se elige mientras haya a quién anotarle; en «Cada uno la suya» sigue a la vista para poder volver. Timba y Skins
      * la lleva uno solo (sus puntos van por jugador): al elegirlos queda «La llevo yo» y no hay otra que ofrecer.

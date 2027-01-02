@@ -29,7 +29,10 @@ export function juegaConHcp(formato: FormatoJuego, { indice, hcpAMano }: { indic
 /** El título del freno: mientras esté, ningún índice destraba la ronda y la pantalla no los pide. */
 export const TITULO_CARTA_DE_DAMAS = 'Carta de damas'
 
-/** «Solo equipos» no pasa por acá: juega con el HCP del club. */
+/**
+ * «Solo equipos» no pasa por acá: juega con el HCP del club. El neto pide el índice de al menos uno: si en esta carta nadie puede
+ * tener hándicap, frena a todos aunque todavía no lo hayan escrito, porque escribirlo no lo arregla.
+ */
 export function problemaDelNetoSinTee(
   tees: readonly { nombre: string }[],
   /** El creador primero. `conHandicap`: ver `juegaConHcp`; quien juega solo en gross no frena. */
@@ -37,7 +40,8 @@ export function problemaDelNetoSinTee(
   /** Ronda ya creada: ni la cancha ni el modo se pueden cambiar, así que no se ofrecen. */
   yaCreada = false,
 ): ProblemaDeLaRonda | null {
-  const frenados = jugadores.filter(j => j.conHandicap && sinHcpPorTee(tees, j))
+  const sinTee = jugadores.filter(j => sinHcpPorTee(tees, j))
+  const frenados = sinTee.length === jugadores.length ? sinTee : sinTee.filter(j => j.conHandicap)
   if (frenados.length === 0) return null
   const creador = jugadores[0]
   const otros = frenados.filter(j => j !== creador).map(j => j.nombre.trim())

@@ -143,13 +143,16 @@ interface QuienesSon {
   cuentasGuardadas?: ReadonlyMap<number, string>
 }
 
-/** La cuenta verificada de quien juega en esa posición, o null (invitado, o una cuenta que no se pudo verificar). */
+/**
+ * La cuenta de quien juega en esa posición, o null (invitado). Solo para saber su género: si no se pudo verificar qué cuentas
+ * existen, se usa igual la que dice el pedido (una que no existe no tiene género que leer).
+ */
 function cuentaDe(ctx: QuienesSon, j: JugadorDeRonda, i: number): string | null {
   if (i === 0) return ctx.creadorId
   const guardada = ctx.cuentasGuardadas?.get(i)
   if (guardada) return guardada
   const id = perfilSugerido(j, i)
-  return id && ctx.perfilesValidos?.has(id) ? id : null
+  return id && (ctx.perfilesValidos?.has(id) ?? true) ? id : null
 }
 
 /**
@@ -182,33 +185,46 @@ export async function verificarTeesDeLaRonda(jugadores: readonly JugadorDeRonda[
   return { ok: false, error: `Elige el tee de ${nombres}: el rojo es solo de damas.` }
 }
 
+/** Lo que se espera antes de repetir una lectura caída: una inmediata suele caer en el mismo corte. */
+export const ESPERA_DEL_REINTENTO_MS = 300
+
+/** Una lectura que, si falla, se repite una vez. */
+export async function conUnReintento<T>(leer: () => Promise<T>): Promise<T> {
+  return leer().catch(async () => {
+    await new Promise(r => setTimeout(r, ESPERA_DEL_REINTENTO_MS))
+    return leer()
+  })
+}
+
 /**
  * En NETO, el mismo freno que la pantalla (`problemaDelNetoSinTee`): un varón conocido en una carta que solo publica el Rojo
  * de damas no tiene hándicap de cancha. Los géneros se leen solo si la carta es de esas, y la carta, solo si hay a quién frenar.
  * Una lectura caída se repite una vez. Si tampoco se puede NO se crea (503, «intenta de nuevo»): dejarla pasar calcularía el neto
  * de ese varón con un rating que no es el suyo, y con dos lecturas seguidas caídas tampoco se iba a poder grabar la ronda.
+ * Lo mismo con quien tiene una cuenta guardada que no se pudo leer (`cuentasSinLeer`, editar un Skins): no es un invitado.
  */
 export async function verificarNetoConTee(
   supabase: SupabaseClient,
   jugadores: readonly JugadorDeRonda[],
-  ctx: QuienesSon & { formato: FormatoJuego; courseId: string | null; recorridos: string[] | null; yaCreada?: boolean },
+  ctx: QuienesSon & { formato: FormatoJuego; courseId: string | null; recorridos: string[] | null; yaCreada?: boolean; cuentasSinLeer?: ReadonlySet<number> },
 ): Promise<(ProblemaDeLaRonda & { status: 400 | 503 }) | null> {
   const { courseId } = ctx
   const candidatos = jugadores.map(j => ({
     nombre: j.nombre, tees: j.tees || ctx.teesDeLaRonda, conHandicap: juegaConHcp(ctx.formato, { indice: j.handicap, hcpAMano: j.hcp_a_mano }),
   }))
-  if (!courseId || !candidatos.some(j => j.conHandicap && !esTeeRojo(j.tees))) return null
+  const sinSuRating = (j: (typeof candidatos)[number]) => j.conHandicap && !esTeeRojo(j.tees)
+  if (!courseId || !candidatos.some(sinSuRating)) return null
   const leerTees = async () => {
     const { data, error } = await supabase.from('course_tees').select('nombre').eq('course_id', courseId)
     if (error) throw error
     return teesDeLosRecorridos((data ?? []) as { nombre: string }[], ctx.recorridos ?? [])
   }
   try {
-    const tees = await leerTees().catch(leerTees)
+    const tees = await conUnReintento(leerTees)
     if (!sinTeesParaElGenero(tees, 'M')) return null
+    if (candidatos.some((j, i) => ctx.cuentasSinLeer?.has(i) && sinSuRating(j))) throw new Error('cuentas guardadas sin leer')
     const cuentas = jugadores.map((j, i) => cuentaDe(ctx, j, i))
-    const leerGeneros = () => generosDePerfiles(cuentas.filter((c): c is string => c != null))
-    const generos = await leerGeneros().catch(leerGeneros)
+    const generos = await conUnReintento(() => generosDePerfiles(cuentas.filter((c): c is string => c != null)))
     const problema = problemaDelNetoSinTee(tees, candidatos.map((j, i) => ({ ...j, genero: generos.get(cuentas[i] ?? '') ?? null })), ctx.yaCreada)
     return problema && { ...problema, status: 400 }
   } catch (err) {

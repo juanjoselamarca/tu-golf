@@ -353,8 +353,12 @@ test.describe('el mismo cuerpo que la clásica, y se crea', () => {
 test.describe('Scramble (R4794T)', () => {
   test('con un compañero se juega contra el par y el botón se habilita', async ({ page }) => {
     await abrir(page, 'dos-pasos', 'Scramble', 'Gross')
-    await expect(cta(page)).toBeDisabled()
     await expect(cta(page)).toHaveText('Falta un jugador')
+    // Lo que falta se arregla desde el botón: abre «Agregar jugador».
+    await cta(page).click()
+    await vista(page, 'agregar')
+    await boton(page, 'Volver').click()
+    await vista(page, 'paso2')
     await agregar(page, [INVITADOS[0]])
     await expect(filas(page, 'Equipo 1')).toContainText(['(tú)', INVITADOS[0]])
     await expect(page.getByText(/contra el par/i)).toBeVisible()

@@ -8,7 +8,7 @@ import type { SearchResult } from '../../hooks/usePlayerSearch'
 
 const red = vi.hoisted(() => ({
   creador: {} as CreadorDeRonda, tees: [] as CourseTee[], error: false, hoyosCargados: true, rojoSinLeer: undefined as true | undefined, releyendo: false, reintentar: vi.fn(), teesPedidos: [] as string[],
-  cuentas: [] as SearchResult[], fetch: vi.fn(), replace: vi.fn(),
+  cuentas: [] as SearchResult[], fetch: vi.fn(), replace: vi.fn(), carta: vi.fn(),
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: red.replace }) }))
 vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
@@ -47,6 +47,9 @@ vi.mock('../../hooks/useSetupDeCancha', async () => {
     },
   }
 })
+vi.mock('@/lib/data/ronda-libre-nueva', async original => ({
+  ...(await original<typeof import('@/lib/data/ronda-libre-nueva')>()), fetchCartaDeVarones: red.carta,
+}))
 vi.mock('../../hooks/useHandicapDeCancha', () => ({
   useHandicapDeCancha: ({ teesEnJuego }: { teesEnJuego: string[] }) => {
     red.teesPedidos = teesEnJuego
@@ -116,6 +119,7 @@ beforeEach(() => {
   Object.assign(red, { creador: creador(), tees: [tee('Azul'), tee('Blanco'), tee('Rojo')], error: false, hoyosCargados: true, rojoSinLeer: undefined, releyendo: false, cuentas: [], teesPedidos: [] })
   red.reintentar.mockReset()
   red.replace.mockReset()
+  red.carta.mockReset().mockResolvedValue(null)
   red.fetch.mockReset().mockResolvedValue({ ok: true, status: 200, json: async () => ({ codigo: 'ABC123' }) })
   vi.stubGlobal('fetch', red.fetch)
   vi.stubGlobal('scrollTo', vi.fn())
@@ -209,8 +213,9 @@ describe('agregar: cuentas e invitados', () => {
     tocar('Agregar 1 jugador')
     await enVista('paso2')
     expect(nombres()[1]).toContain('Elige tee')
-    expect(cta().disabled || cta().getAttribute('aria-disabled') === 'true' || cta().textContent?.includes('Falta un tee')).toBe(true)
-    abrirDe('Cristián')
+    expect(cta().textContent).toBe('Falta un tee')
+    fireEvent.click(cta())
+    expect(ficha().textContent).toContain('Cristián')
     expect(within(ficha()).queryByRole('button', { name: /Rojo/ })).toBeNull()
     tocar('Blanco', ficha()); tocar('Listo', ficha())
     await hojaCerrada()
@@ -234,17 +239,39 @@ describe('agregar: cuentas e invitados', () => {
     expect(nombres()[1]).not.toMatch(/Blanco|Elige tee/)
   })
 
-  it('si la ficha de varones no se pudo leer, el paso 2 muestra el freno limpio: ni error de cancha ni «Reintentar»', async () => {
+  it('si la ficha de varones no se pudo leer, el paso 2 ofrece «Reintentar»; leída y sin tees para él, el freno limpio', async () => {
+    red.carta.mockRejectedValue(new Error('sin señal'))
     Object.assign(red, { tees: [tee('Rojo')] })
     red.creador = creador({ genero: 'F', rondasRecientes: [ronda([jugador('Hugo', { genero: 'M', perfilId: 'p-hugo', tees: 'azul' })], { tees: 'rojo' })] })
     await alPaso2()
     await agregar(/^Hugo/)
+    await waitFor(() => expect(cta().textContent).toBe('No cargaron los tees'))
+    expect(enElPie()).not.toContain('carta')
+    red.carta.mockResolvedValue(null)
+    tocar('Reintentar')
     await waitFor(() => expect(cta().textContent).toBe('Carta de damas'))
     expect(cta().disabled).toBe(true)
     expect(enElPie()).toContain('Hugo no tiene tee en esta carta. Vuelve a elegir la cancha o juega Gross.')
     expect(hay('Reintentar')).toBe(false)
     expect(document.body.textContent).not.toMatch(/No carg|Cargando/)
     expect(nombres()).toEqual([expect.stringMatching(/^Ana.*13Rojo$/), expect.stringMatching(/^Hugo.*—/)])
+  })
+
+  it('con «No cargaron los tees» tampoco se pide un índice; leída la carta, vuelve', async () => {
+    red.carta.mockRejectedValue(new Error('sin señal'))
+    Object.assign(red, { tees: [tee('Rojo')] })
+    red.creador = creador({ genero: 'F', indice: null, rondasRecientes: [ronda([jugador('Hugo', { genero: 'M', perfilId: 'p-hugo', handicap: 9, tees: 'azul' })], { tees: 'rojo' })] })
+    await alPaso2()
+    await agregar(/^Hugo/)
+    await waitFor(() => expect(cta().textContent).toBe('No cargaron los tees'))
+    expect(hay('Poner índice')).toBe(false)
+    expect(document.body.textContent).not.toContain('Juegas gross')
+    cleanup()
+    window.history.replaceState(null, '', '/ronda-libre/nueva')
+    Object.assign(red, { tees: [tee('Azul'), tee('Rojo')] })
+    await alPaso2()
+    await agregar(/^Hugo/)
+    expect(hay('Poner índice')).toBe(true)
   })
 
   it('con el freno de la carta de damas no se pide un índice, que no lo destraba; con otra cancha vuelve', async () => {
@@ -254,12 +281,23 @@ describe('agregar: cuentas e invitados', () => {
     await agregar(/^Hugo/)
     await waitFor(() => expect(cta().textContent).toBe('Carta de damas'))
     expect(hay('Poner índice')).toBe(false)
+    expect(nombres()[1]).toMatch(/Hugo.*—/)
     expect(document.body.textContent).not.toContain('Índice requerido')
     cleanup()
+    window.history.replaceState(null, '', '/ronda-libre/nueva')
     Object.assign(red, { tees: [tee('Azul'), tee('Rojo')] })
     await alPaso2('Match Play')
     await agregar(/^Hugo/)
     expect(cta().textContent).toBe('Índice requerido')
+    // Lleno el match, la vista cambia antes de que llegue el «atrás» del historial; hasta entonces no se abre nada.
+    await waitFor(() => expect(window.history.state.nuevaRonda.vista).toBe('paso2'))
+    fireEvent.click(cta())
+    expect(ficha().textContent).toContain('Ana')
+    fireEvent.change(document.getElementById('ficha-indice') as HTMLInputElement, { target: { value: '12' } })
+    tocar('Listo', ficha())
+    await hojaCerrada()
+    fireEvent.click(cta())
+    expect(ficha().textContent).toContain('Hugo')
   })
 
   it('si el Rojo no cargó, el selector de tee de una dama lo dice con «Reintentar»; a un varón no', async () => {
@@ -294,11 +332,10 @@ describe('agregar: cuentas e invitados', () => {
     expect(nombres()[0]).toContain('Rojo')
     expect(nombres()[1]).toContain('Elige tee')
     expect(nombres()[1]).not.toContain('Rojo')
-    expect(cta().disabled).toBe(true)
     expect(cta().textContent).toMatch(/tee/i)
     fireEvent.click(cta())
     expect(red.fetch).not.toHaveBeenCalled()
-    abrirDe('Hugo')
+    expect(ficha().textContent).toContain('Hugo')
     tocar('Azul', ficha()); tocar('Listo', ficha())
     await hojaCerrada()
     fireEvent.click(cta())
@@ -587,9 +624,9 @@ describe('el índice', () => {
   it('en gross, un índice fuera de rango se dice en la fila y se corrige en su ficha', async () => {
     red.creador = creador({ indice: 99 })
     await alPaso2(undefined, 'Gross')
-    expect((cta() as HTMLButtonElement).disabled).toBe(true)
+    expect(cta().textContent).toBe('Índice fuera de rango')
     expect(nombres()).toEqual(['Ana(tú)Revisa el índice'])
-    abrirDe('Ana')
+    fireEvent.click(cta())
     expect(hay('HCP a mano')).toBe(false)
     fireEvent.change((document.getElementById('ficha-indice') as HTMLInputElement), { target: { value: '9.9' } })
     // El campo no desaparece bajo el dedo al quedar bien.

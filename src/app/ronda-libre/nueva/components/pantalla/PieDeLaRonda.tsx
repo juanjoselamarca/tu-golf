@@ -27,18 +27,23 @@ export const pieStyle: CSSProperties = {
 export const botonDelPieStyle = (habilitado: boolean, creando: boolean): CSSProperties =>
   ({ ...botonDeOroStyle(habilitado, creando), minHeight: 'var(--pie-boton, 52px)' })
 
+/** Dice qué falta y se toca: contorno y letra de marca, sin el relleno del que crea. */
+const queResuelveStyle: CSSProperties = { border: '1.5px solid var(--brand-on-bg)', color: 'var(--brand-on-bg)', cursor: 'pointer' }
+
 /**
  * El botón de la pantalla, pegado abajo: dice adónde lleva («Ir al hoyo 10») o qué falta. El detalle del problema va en
  * un `role="status"` siempre montado (uno que aparece junto con su texto no siempre se anuncia). Ahí va también, solo para el
  * lector de pantalla, qué falta: lo que se ve en el botón no se anuncia, y «Reintenta» sin la causa no dice nada.
  *
  * El detalle y «Reintentar» van en una fila ARRIBA del botón: el pie crece hacia arriba y el botón nunca cambia de lugar.
+ * Con `onResolver`, el botón que nombra una falta se toca y abre dónde arreglarla; no va en oro: no crea la ronda.
  * Cargando, la fila conserva su alto: un segundo toque donde estaba «Reintentar» cae en ella y no en la pantalla de atrás.
  */
-export function PieDeLaRonda({ cta, creando, onCrear, onReintentar }: {
-  cta: EstadoDelCta; creando: boolean; onCrear: () => void; onReintentar?: () => void
+export function PieDeLaRonda({ cta, creando, onCrear, onReintentar, onResolver }: {
+  cta: EstadoDelCta; creando: boolean; onCrear: () => void; onReintentar?: () => void; onResolver?: () => void
 }) {
   const detalle = cta.problema?.detalle ?? null
+  const resuelve = cta.habilitado ? undefined : onResolver
   const conLugar = !!onReintentar || cta.problema?.titulo === CARGANDO_LA_CANCHA.titulo
   return (
     <div style={pieStyle}>
@@ -54,10 +59,10 @@ export function PieDeLaRonda({ cta, creando, onCrear, onReintentar }: {
       <button
         id="nueva-ronda-cta"
         type="button"
-        disabled={!cta.habilitado}
+        disabled={!cta.habilitado && !resuelve}
         aria-describedby={detalle ? 'nueva-ronda-aviso' : undefined}
-        onClick={onCrear}
-        style={botonDelPieStyle(cta.habilitado, creando)}
+        onClick={resuelve ?? onCrear}
+        style={{ ...botonDelPieStyle(cta.habilitado, creando), ...(resuelve ? queResuelveStyle : null) }}
       >
         {cta.texto}
       </button>
