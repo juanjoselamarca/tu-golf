@@ -472,6 +472,11 @@ create table public."indice_historial" (
   "fuente" text default 'manual'::text not null,
   "created_at" timestamp with time zone default now() not null
 );
+create table public."interruptores" (
+  "clave" text not null,
+  "valor" text not null,
+  "actualizado_en" timestamp with time zone default now() not null
+);
 create table public."knowledge_chunks" (
   "id" uuid default gen_random_uuid() not null,
   "source_id" uuid not null,
@@ -6873,6 +6878,8 @@ alter table public."inbox_reports" add constraint "inbox_reports_telegram_messag
 alter table public."indice_historial" add constraint "indice_historial_fuente_check" CHECK ((fuente = ANY (ARRAY['manual'::text, 'fedegolf_sync'::text, 'import'::text])));
 alter table public."indice_historial" add constraint "indice_historial_pkey" PRIMARY KEY (id);
 alter table public."indice_historial" add constraint "indice_historial_user_id_fecha_fuente_key" UNIQUE (user_id, fecha, fuente);
+alter table public."interruptores" add constraint "interruptores_pantalla_nueva_ronda_check" CHECK (((clave <> 'pantalla_nueva_ronda'::text) OR (valor = ANY (ARRAY['apagado'::text, 'a_pedido'::text, 'todos'::text]))));
+alter table public."interruptores" add constraint "interruptores_pkey" PRIMARY KEY (clave);
 alter table public."knowledge_chunks" add constraint "knowledge_chunks_pkey" PRIMARY KEY (id);
 alter table public."knowledge_chunks" add constraint "knowledge_chunks_source_id_chunk_hash_key" UNIQUE (source_id, chunk_hash);
 alter table public."knowledge_sources" add constraint "knowledge_sources_jurisdiction_check" CHECK ((jurisdiction = ANY (ARRAY['usga'::text, 'randa'::text, 'usga_committee'::text, 'whs_global'::text, 'fedegolf_chile'::text, 'external_prior'::text, 'coaching'::text])));
@@ -7396,6 +7403,7 @@ alter table public."hole_scores_orden" enable row level security;
 alter table public."import_jobs" enable row level security;
 alter table public."inbox_reports" enable row level security;
 alter table public."indice_historial" enable row level security;
+alter table public."interruptores" enable row level security;
 alter table public."knowledge_chunks" enable row level security;
 alter table public."knowledge_sources" enable row level security;
 alter table public."llm_models" enable row level security;
@@ -7705,6 +7713,7 @@ revoke all on table public."hole_scores_orden" from public, anon, authenticated,
 revoke all on table public."import_jobs" from public, anon, authenticated, service_role, postgres;
 revoke all on table public."inbox_reports" from public, anon, authenticated, service_role, postgres;
 revoke all on table public."indice_historial" from public, anon, authenticated, service_role, postgres;
+revoke all on table public."interruptores" from public, anon, authenticated, service_role, postgres;
 revoke all on table public."knowledge_chunks" from public, anon, authenticated, service_role, postgres;
 revoke all on table public."knowledge_sources" from public, anon, authenticated, service_role, postgres;
 revoke all on table public."llm_models" from public, anon, authenticated, service_role, postgres;
@@ -8007,6 +8016,8 @@ grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on
 grant DELETE, INSERT, SELECT, UPDATE on table public."indice_historial" to authenticated;
 grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on table public."indice_historial" to postgres;
 grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on table public."indice_historial" to service_role;
+grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on table public."interruptores" to postgres;
+grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on table public."interruptores" to service_role;
 grant DELETE, INSERT, SELECT, UPDATE on table public."knowledge_chunks" to authenticated;
 grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on table public."knowledge_chunks" to postgres;
 grant DELETE, INSERT, MAINTAIN, REFERENCES, SELECT, TRIGGER, TRUNCATE, UPDATE on table public."knowledge_chunks" to service_role;

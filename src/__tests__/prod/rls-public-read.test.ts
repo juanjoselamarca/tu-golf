@@ -47,8 +47,9 @@ const PUBLIC_VIEW_TABLES = Object.keys(ANON_COLUMNS)
 // ronda_libre_golpes_tardios: privada (20261201100000), solo la escriben las RPC de golpes (anotador desactivado).
 // timba_probadores: privada (20261117020000), la lee usuario_puede_crear_timba() y el servidor con service role.
 // tournament_watchers: privada (20261211120000), solo la toca el servidor con service role (src/lib/push).
+// interruptores: privada (20270101120000), la lee y la cambia el servidor con service role (src/lib/data/interruptores.ts).
 const RLS_WITHOUT_POLICY = [
-  'hole_scores_orden', 'inbox_reports', 'rate_limit_hits', 'ronda_equipos_scores_orden', 'ronda_libre_golpes_tardios',
+  'hole_scores_orden', 'inbox_reports', 'interruptores', 'rate_limit_hits', 'ronda_equipos_scores_orden', 'ronda_libre_golpes_tardios',
   'ronda_libre_juego_orden', 'ronda_libre_primer_golpe', 'ronda_libre_puntitos', 'ronda_libre_retiros', 'ronda_libre_scores_orden',
   'timba_probadores', 'tournament_watchers',
 ]
