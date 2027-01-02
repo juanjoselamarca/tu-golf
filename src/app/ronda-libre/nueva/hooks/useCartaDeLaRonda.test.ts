@@ -116,6 +116,23 @@ describe('useCartaDeLaRonda', () => {
     expect(p.ahora()).toBe(DE_VARONES)
   })
 
+  it('los nueves son los mismos en las dos fichas: los de la ronda repetida, y los que se eligen después', async () => {
+    const nueves = ['Norte', 'Sur', 'Este']
+    red.setup.mockImplementation(async (id: string) => ({ ...FICHAS[id], loops: setupCon([], nueves).loops }))
+    const p = await montar(true, formDe('damas', { hoyosElegidos: 9, nuevesRepetidos: { courseId: 'damas', recorridos: ['Sur'] } }))
+    const elegidos = () => [p.result.current.form.courseId, p.result.current.setup.recorridosElegidos]
+    expect(elegidos()).toEqual(['varones', ['Sur']])
+    expect(p.result.current.form.nuevesRepetidos).toEqual({ courseId: 'varones', recorridos: ['Sur'] })
+    // El usuario cambia de nueve y después saca al varón: no vuelve al de antes, ni al sumarlo otra vez.
+    act(() => p.result.current.setup.setRecorridosElegidos(['Este']))
+    expect(elegidos()).toEqual(['varones', ['Este']])
+    p.poner(false)
+    expect(elegidos()).toEqual(['damas', ['Este']])
+    act(() => p.result.current.setup.setRecorridosElegidos(['Norte']))
+    p.poner(true)
+    expect(elegidos()).toEqual(['varones', ['Norte']])
+  })
+
   it('la que llega pasado el plazo sirve igual', async () => {
     let llega: (id: string) => void = () => {}
     red.carta.mockImplementation(() => new Promise<string>(r => { llega = r }))

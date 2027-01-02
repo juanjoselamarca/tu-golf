@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { stripGenderMarker } from '@/golf/courses/course-name'
 import { sinTeesParaElGenero } from '@/golf/courses/tee-solo-damas'
 import { fetchCartaDeVarones } from '@/lib/data/ronda-libre-nueva'
@@ -34,7 +34,13 @@ export function useCartaDeLaRonda(form: FormularioDeRonda, hayVaron: boolean): {
   const soloRojo = sinTeesParaElGenero(elegida.tees, 'M')
   const [busqueda, setBusqueda] = useState<Busqueda | null>(null)
   const vigente = soloRojo && busqueda?.de === form.courseId ? busqueda : null
-  const deVarones = useSetupDeCancha({ courseId: vigente?.id ?? null, nuevesRepetidos: form.nuevesRepetidos, hoyos: form.hoyosElegidos })
+  const idDeVarones = vigente?.id ?? null
+  // Los nueves de la ronda repetida vienen con el id de la carta en que se jugó: acá son de esta ficha. Estables, como los pide el setup.
+  const nuevesRepetidos = useMemo(
+    () => (idDeVarones && form.nuevesRepetidos?.courseId === form.courseId ? { ...form.nuevesRepetidos, courseId: idDeVarones } : form.nuevesRepetidos),
+    [idDeVarones, form.nuevesRepetidos, form.courseId],
+  )
+  const deVarones = useSetupDeCancha({ courseId: idDeVarones, nuevesRepetidos, hoyos: form.hoyosElegidos })
 
   const { courseId } = form
   const { tees } = elegida
@@ -71,8 +77,13 @@ export function useCartaDeLaRonda(form: FormularioDeRonda, hayVaron: boolean): {
   }, [courseId, intentoVigente])
 
   if (!soloRojo || !hayVaron) return { form, setup: elegida }
-  if (vigente?.id && !deVarones.cargando && !deVarones.error) {
-    return { form: { ...form, courseId: vigente.id, cancha: stripGenderMarker(form.cancha) }, setup: deVarones }
+  if (idDeVarones && !deVarones.cargando && !deVarones.error) {
+    // Una sola elección de nueves para las dos fichas: sumar o quitar a un jugador no la cambia.
+    const mismosNueves = elegida.loops.map(l => l.recorrido).join('|') === deVarones.loops.map(l => l.recorrido).join('|')
+    return {
+      form: { ...form, courseId: idDeVarones, cancha: stripGenderMarker(form.cancha), nuevesRepetidos },
+      setup: mismosNueves ? { ...deVarones, recorridosElegidos: elegida.recorridosElegidos, setRecorridosElegidos: elegida.setRecorridosElegidos } : deVarones,
+    }
   }
   const noVino = !!vigente && (vigente.vencida || vigente.estado === 'no-hay' || vigente.estado === 'fallo' || deVarones.error)
   // Mientras llega no se crea ni se corrige el tee de nadie, pero lo cargado sigue a la vista.
