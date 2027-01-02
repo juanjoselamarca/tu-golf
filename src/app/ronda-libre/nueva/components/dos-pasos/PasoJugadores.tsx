@@ -2,6 +2,7 @@
 
 import { Pencil, Plus } from '@/components/icons'
 import { FONT_SIZE } from '@/lib/font-size'
+import { ctaSinRepetir } from '../../hooks/avisos-de-indice'
 import type { NuevaRonda } from '../../hooks/useNuevaRonda'
 import type { PasoDeJugadores } from '../../hooks/usePasoDeJugadores'
 import type { Navegacion } from '../../hooks/useVistaDeNuevaRonda'
@@ -90,7 +91,7 @@ export function PasoJugadores({ nueva, nav, paso2 }: { nueva: NuevaRonda; nav: N
       <HojaDeFicha nueva={nueva} nav={nav} paso2={paso2} />
       <div style={{ flex: '1 0 0' }} />
       <PieDeLaRonda
-        cta={nueva.cta}
+        cta={ctaSinRepetir(nueva.cta, paso2.avisos)}
         creando={nueva.creando}
         onCrear={nueva.crear}
         extra={nueva.reintentar ? <BotonReintentar onReintentar={nueva.reintentar} /> : undefined}

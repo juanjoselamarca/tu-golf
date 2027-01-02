@@ -368,11 +368,14 @@ export function sinIndiceEnLaRonda<J extends Pick<JugadorAValidar, 'indice'>>(
   return { jugadores: sinIndice, consecuencia: sinIndice.length < jugadores.length ? 'juegan-gross' : 'falta-uno' }
 }
 
+/** El título con que frena la falta de un índice: quien ya nombra al jugador en pantalla lo reconoce y no lo repite. */
+export const INDICE_REQUERIDO = 'Índice requerido'
+
 function problemaDeIndices(ronda: RondaAValidar): ProblemaDeLaRonda | null {
   const sinIndice = sinIndiceEnLaRonda(ronda)
   if (!sinIndice || sinIndice.consecuencia === 'juegan-gross') return null
   return {
-    titulo: 'Índice requerido',
+    titulo: INDICE_REQUERIDO,
     // Corto y con las palabras de «Crear torneo» («Falta el índice de Carla»): cada fila ya muestra su cuadro «Índice».
     detalle: sinIndice.consecuencia === 'falta-uno'
       ? 'Escribe el índice de al menos un jugador.'

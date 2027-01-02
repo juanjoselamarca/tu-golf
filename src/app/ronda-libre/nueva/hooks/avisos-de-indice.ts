@@ -1,4 +1,5 @@
-import { sinIndiceEnLaRonda, type RondaAValidar } from '@/golf/ronda-libre/validar-nueva-ronda'
+import { INDICE_REQUERIDO, sinIndiceEnLaRonda, type RondaAValidar } from '@/golf/ronda-libre/validar-nueva-ronda'
+import type { EstadoDelCta } from './texto-del-cta'
 
 interface Jugador {
   id: string
@@ -31,4 +32,9 @@ export function avisosDeIndice<J extends Jugador>({ jugadores, ...ronda }: Pick<
       ? (j.esCreador ? 'Falta tu índice.' : `Falta el índice de ${j.nombre}.`)
       : (j.esCreador ? 'Juegas gross.' : `${j.nombre} juega gross.`),
   }))
+}
+
+/** El botón sin el detalle que un aviso de la lista ya dice (y con «Poner índice» al lado): un problema, un mensaje. */
+export function ctaSinRepetir(cta: EstadoDelCta, avisos: readonly AvisoDeIndice[]): EstadoDelCta {
+  return cta.problema?.titulo === INDICE_REQUERIDO && avisos.some(a => a.frena) ? { ...cta, problema: null } : cta
 }

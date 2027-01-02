@@ -84,6 +84,7 @@ const hojaCerrada = () => waitFor(() => expect(screen.queryByRole('dialog')).toB
 const ficha = () => screen.getByRole('dialog')
 const nombres = () => within(screen.getByRole('list', { name: 'Jugadores' })).getAllByRole('listitem').map(f => f.textContent ?? '')
 const cta = () => document.getElementById('nueva-ronda-cta') as HTMLButtonElement
+const enElPie = () => document.getElementById('nueva-ronda-aviso')?.textContent
 const abrirDe = (nombre: string) => fireEvent.click(within(screen.getByRole('list', { name: 'Jugadores' })).getByText(nombre))
 
 async function alPaso2(formato?: string, modo: 'Neto' | 'Gross' = 'Neto') {
@@ -407,6 +408,9 @@ describe('el índice', () => {
     await alPaso2()
     fireEvent.click(cta())
     expect(red.fetch).not.toHaveBeenCalled()
+    // El aviso lo dice, con su botón; el pie no lo repite con otras palabras.
+    expect(screen.getByRole('note').textContent).toContain('Falta tu índice.')
+    expect([cta().textContent, enElPie()]).toEqual(['Índice requerido', ''])
     tocar('Poner índice')
     escribir('Índice', '9')
     tocar('Listo', ficha())
@@ -414,6 +418,14 @@ describe('el índice', () => {
     fireEvent.click(cta())
     await waitFor(() => expect(red.fetch).toHaveBeenCalled())
     expect(cuerpo().jugadores[0]).toMatchObject({ user_id: 'u1', handicap: 9 })
+  })
+
+  it('si basta con el índice de uno cualquiera no hay a quién nombrar: lo dice el pie', async () => {
+    red.creador = creador({ indice: null })
+    await alPaso2()
+    await agregar(/^Pía/)
+    expect(screen.queryByRole('note')).toBeNull()
+    expect(enElPie()).toBe('Escribe el índice de al menos un jugador.')
   })
 
   it('«Plus» pone el signo que el teclado numérico no trae', async () => {
@@ -485,6 +497,7 @@ describe('Match Play', () => {
     await alPaso2('Match Play')
     await agregar(/^Pía/)
     expect(screen.getByRole('note').textContent).toContain('Falta el índice de Pía.')
+    expect(enElPie()).toBe('')
     fireEvent.click(cta())
     expect(red.fetch).not.toHaveBeenCalled()
   })
