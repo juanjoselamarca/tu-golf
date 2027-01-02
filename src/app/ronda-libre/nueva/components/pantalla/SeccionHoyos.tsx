@@ -28,7 +28,7 @@ interface Props {
  * La segunda línea de cada nueve con 18 hoyos: qué hoyos de la ronda es («1 al 9», «10 al 18»), según el orden en
  * que se tocaron. Sin línea mientras no está elegido, y con 9 hoyos (es el único).
  */
-export function hoyosDelNueve(loops: CourseLoop[], elegidos: readonly string[], recorrido: string): string | undefined {
+function hoyosDelNueve(loops: CourseLoop[], elegidos: readonly string[], recorrido: string): string | undefined {
   const tramo = tramosDeLaRonda(loops, elegidos, 18).find(t => t.recorrido === recorrido)
   return tramo && rotuloDelTramo(tramo)
 }
