@@ -55,6 +55,8 @@ interface Props {
   hcpManualDe: (id: string) => number | null
   onHcpManual: (id: string, hcp: number | null) => void
   hcpVisibleDe: (indice: number | null | undefined, tee: string | null | undefined) => number | null
+  /** La carta no publica un tee suyo (`nueva.sinHcp`): un índice no le daría HCP. Mientras no se sabe, `false`. */
+  sinHcp: (jugador: { tees: string | null; genero: string | null }) => boolean
   datosParaMostrar: (tee: string | null | undefined) => CourseData | null
   onIndiceCreador: (indice: number | null) => void
   onTeeGlobal: (tee: string) => void
@@ -106,7 +108,7 @@ export function ListaDeJugadores(props: Props) {
     const aMano = props.hcpManualDe(id) != null
     const hcp = hcpDe(id, indice, tee)
     // Si la carta no publica un tee suyo, un índice no le daría HCP: no se le pide.
-    const pideIndice = indice == null && !aMano && !sinHcpPorTee(props.tees, { genero: generoDe(id), tees: tee })
+    const pideIndice = indice == null && !aMano && !props.sinHcp({ genero: generoDe(id), tees: tee })
     return (
       <>
         {pildora}

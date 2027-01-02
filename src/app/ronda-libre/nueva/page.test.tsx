@@ -6,7 +6,7 @@ import type { RondaReciente } from '@/lib/data/ronda-libre-nueva'
 import type { CreadorDeRonda } from './hooks/useCreadorDeRonda'
 import { TOPE_PARA_DECIDIR_MS } from './hooks/usePantallaDeNuevaRonda'
 
-const red = vi.hoisted(() => ({ creador: {} as CreadorDeRonda, pantalla: vi.fn(), creando: false, cancha: { error: false, reintentando: false, conHoyos: true }, reintentar: vi.fn() }))
+const red = vi.hoisted(() => ({ creador: {} as CreadorDeRonda, pantalla: vi.fn(), creando: false, cancha: { error: false, reintentando: false, conHoyos: true, tees: [] as { nombre: string }[] }, reintentar: vi.fn() }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }) }))
 vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn() }))
@@ -22,9 +22,10 @@ vi.mock('./hooks/usePermisoDeJuego', () => ({ useEstadoDelPermisoDeJuegosDeLaRon
 vi.mock('./hooks/useEmbudoDeNuevaRonda', () => ({
   useEmbudoDeNuevaRonda: () => ({ marcarCanchaPrecargada: vi.fn(), datosDelEmbudo: () => ({}) }),
 }))
-vi.mock('./hooks/useSetupDeCancha', () => ({
+vi.mock('./hooks/useSetupDeCancha', async importOriginal => ({
+  ...(await importOriginal<typeof import('./hooks/useSetupDeCancha')>()),
   useSetupDeCancha: () => ({
-    details: red.cancha.error ? null : { par_total: 72, has_holes: red.cancha.conHoyos }, tees: [], loops: [], recorridosElegidos: [], setRecorridosElegidos: vi.fn(),
+    details: red.cancha.error ? null : { par_total: 72, has_holes: red.cancha.conHoyos }, tees: red.cancha.tees, loops: [], recorridosElegidos: [], setRecorridosElegidos: vi.fn(),
     cargando: red.cancha.reintentando, error: red.cancha.error, reintentando: red.cancha.reintentando, reintentar: red.reintentar,
   }),
 }))
@@ -63,7 +64,7 @@ beforeEach(() => {
   localStorage.clear()
   red.creador = creador()
   red.creando = false
-  red.cancha = { error: false, reintentando: false, conHoyos: true }
+  red.cancha = { error: false, reintentando: false, conHoyos: true, tees: [] }
   red.reintentar.mockReset()
   red.pantalla.mockReset()
   vi.stubGlobal('fetch', vi.fn((url: string) => (url === '/api/ronda-libre/pantalla' ? red.pantalla() : new Promise(() => {}))))
@@ -130,6 +131,14 @@ describe('la pantalla de siempre, con la cancha sin cargar', () => {
     render(<NuevaRondaLibrePage />)
     expect(screen.getAllByText(/Cargando la cancha…/).filter(e => !e.classList.contains('sr-only'))).toEqual([document.getElementById('nueva-ronda-cta')])
     expect(reintentar()).toHaveLength(0)
+  })
+
+  it('en la carta de damas, si la de varones no se pudo leer, al varón sin índice no se le dice «—»', async () => {
+    red.cancha.tees = [{ nombre: 'rojo' }]
+    red.creador = creador({ genero: 'M', indice: null })
+    render(<NuevaRondaLibrePage />)
+    await waitFor(() => expect(document.getElementById('nueva-ronda-cta')!.textContent).toBe('No cargaron los tees'))
+    expect(screen.getByRole('button', { name: 'Agregar el índice de Ana' }).textContent).toBe('Índice')
   })
 
   it('«Datos parciales» sigue bajo la cancha', () => {
