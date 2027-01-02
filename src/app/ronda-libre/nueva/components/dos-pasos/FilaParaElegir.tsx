@@ -1,9 +1,9 @@
 'use client'
 
 import { Check, Plus } from '@/components/icons'
-import { formatearIndice } from '@/golf/handicap-index-range'
+import { formatearHandicap, formatearIndice } from '@/golf/handicap-index-range'
 import { FONT_SIZE } from '@/lib/font-size'
-import type { SugerenciaDeJugador } from '../../hooks/sugerencias-de-jugador'
+import type { Elegido } from '../../hooks/useAgregarJugadores'
 import { LogoDeCuenta } from './LogoDeCuenta'
 
 const filaStyle = (apagada: boolean): React.CSSProperties => ({
@@ -14,7 +14,7 @@ const filaStyle = (apagada: boolean): React.CSSProperties => ({
 const nombreStyle: React.CSSProperties = { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 600 }
 
 interface Props {
-  jugador: SugerenciaDeJugador
+  jugador: Elegido
   elegido: boolean
   /** Ya no cabe nadie más. */
   apagada: boolean
@@ -25,7 +25,7 @@ interface Props {
 
 /** Alguien que se puede agregar: se marca con su casilla y entra con los demás al confirmar. */
 export function FilaParaElegir({ jugador, elegido, apagada, neto, nombreDelTee, onAlternar }: Props) {
-  const indice = jugador.indice == null ? 'Sin índice' : `Índice ${formatearIndice(jugador.indice)}`
+  const indice = jugador.hcpManual != null ? `HCP a mano ${formatearHandicap(jugador.hcpManual)}` : jugador.indice == null ? 'Sin índice' : `Índice ${formatearIndice(jugador.indice)}`
   const detalle = [neto ? indice : null, nombreDelTee].filter(Boolean).join(', ')
   return (
     <button type="button" aria-pressed={elegido} aria-disabled={apagada || undefined} onClick={apagada ? undefined : onAlternar} style={filaStyle(apagada)}>

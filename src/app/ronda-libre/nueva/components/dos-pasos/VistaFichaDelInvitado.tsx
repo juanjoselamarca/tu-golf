@@ -16,10 +16,10 @@ export function VistaFichaDelInvitado({ nueva, nav, paso2: { agregar } }: { nuev
   return (
     <>
       <CabeceraDeVista titulo="Sin cuenta" onVolver={nav.cerrar} />
-      <FichaDeJugador jugador={invitado} nueva={nueva} onCambio={agregar.cambiarInvitado} onBloquea={onBloquea} enfocar />
+      <FichaDeJugador key={invitado.id} jugador={invitado} nueva={nueva} onCambio={agregar.cambiarInvitado} onBloquea={onBloquea} enfocar />
       <PieDeVista
-        cta={{ texto: `Agregar a ${invitado.nombre.trim()}`, habilitado: !porCorregir, problema: null }}
-        onSeguir={() => { if (agregar.confirmarInvitado()) nav.volverA('paso2') }}
+        cta={{ texto: agregar.textoDeAgregarInvitado, habilitado: !porCorregir, problema: null }}
+        onSeguir={() => { if (agregar.confirmar()) nav.volverA('paso2') }}
       />
     </>
   )

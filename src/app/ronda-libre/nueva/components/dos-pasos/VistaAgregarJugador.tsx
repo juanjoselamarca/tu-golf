@@ -3,7 +3,7 @@
 import { useRef, type ReactNode } from 'react'
 import { campoGrandeStyle, etiquetaPasoStyle } from '@/app/organizador/nuevo/pasos/estilos'
 import { FONT_SIZE } from '@/lib/font-size'
-import type { SugerenciaDeJugador } from '../../hooks/sugerencias-de-jugador'
+import type { Elegido } from '../../hooks/useAgregarJugadores'
 import type { NuevaRonda } from '../../hooks/useNuevaRonda'
 import type { PasoDeJugadores } from '../../hooks/usePasoDeJugadores'
 import type { Navegacion } from '../../hooks/useVistaDeNuevaRonda'
@@ -17,9 +17,8 @@ import { PieDeVista } from './PieDeVista'
 export function VistaAgregarJugador({ nueva, nav, paso2: { agregar } }: { nueva: NuevaRonda; nav: Navegacion; paso2: PasoDeJugadores }) {
   const campo = useRef<HTMLInputElement>(null)
   const nombreDelTee = nombresDeTees(nueva.tees)
-  const n = agregar.elegidos.length
 
-  const filas = (titulo: string, id: string, gente: readonly SugerenciaDeJugador[]): ReactNode => gente.length > 0 && (
+  const filas = (titulo: string, id: string, gente: readonly Elegido[]): ReactNode => gente.length > 0 && (
     <Seccion id={id} titulo={titulo}>
       <div role="group" aria-labelledby={id}>
         {gente.map(s => {
@@ -29,8 +28,7 @@ export function VistaAgregarJugador({ nueva, nav, paso2: { agregar } }: { nueva:
               key={s.clave}
               jugador={s}
               elegido={elegido}
-              // Con un solo cupo, elegir a otro lo cambia: ninguna fila se apaga.
-              apagada={agregar.lleno && !elegido && agregar.cupo > 1}
+              apagada={agregar.lleno && !elegido}
               neto={nueva.form.modo === 'neto'}
               nombreDelTee={nombreDelTee(s.tee)}
               onAlternar={() => {
@@ -63,9 +61,11 @@ export function VistaAgregarJugador({ nueva, nav, paso2: { agregar } }: { nueva:
         />
       </div>
 
-      {filas('Elegidos', 'agregar-elegidos', agregar.elegidosAparte)}
-      {filas('Has jugado con', 'agregar-conocidos', agregar.conocidos)}
+      {/* Buscando, primero los de siempre. Sin buscar, ellos ya están abajo y arriba queda lo que se acaba de sumar. */}
+      {agregar.buscando && filas('Has jugado con', 'agregar-conocidos', agregar.conocidos)}
       {filas('Con cuenta', 'agregar-cuentas', agregar.cuentas)}
+      {filas('Sin cuenta', 'agregar-invitados', agregar.invitados)}
+      {!agregar.buscando && filas('Has jugado con', 'agregar-conocidos', agregar.conocidos)}
       <p role="status" style={{ margin: 0, fontSize: FONT_SIZE.small, color: 'var(--text-2)', ...(agregar.esperando ? null : { display: 'none' }) }}>
         {agregar.esperando ? 'Buscando…' : ''}
       </p>
@@ -73,17 +73,18 @@ export function VistaAgregarJugador({ nueva, nav, paso2: { agregar } }: { nueva:
         <Seccion id="agregar-sin-cuenta" titulo="Sin cuenta">
           <FilaDeInvitado
             nombre={agregar.nombreNuevo}
-            apagada={agregar.lleno && agregar.cupo > 1}
+            apagada={agregar.lleno}
             onInvitar={() => {
-              if (agregar.invitar(agregar.nombreNuevo ?? '') === 'ficha') nav.abrir('ficha')
-              else nav.volverA('paso2')
+              const queda = agregar.invitar()
+              if (queda === 'ficha') nav.abrir('ficha')
+              else if (queda === 'agregado') nav.volverA('paso2')
             }}
           />
         </Seccion>
       )}
 
       <PieDeVista
-        cta={{ texto: n === 0 ? 'Agregar' : n === 1 ? 'Agregar 1 jugador' : `Agregar ${n} jugadores`, habilitado: n > 0, problema: null }}
+        cta={{ texto: agregar.textoDeAgregar, habilitado: agregar.elegidos.length > 0, problema: null }}
         onSeguir={() => { if (agregar.confirmar()) nav.volverA('paso2') }}
       />
     </>

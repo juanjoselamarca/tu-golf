@@ -208,7 +208,7 @@ describe('agregar: cuentas e invitados', () => {
     expect(red.teesPedidos).toContain('blanco')
     expect(screen.getByText('18.5 × 128 ÷ 113 + (71.2 − 72)')).toBeTruthy()
     escribir('Teléfono (opcional)', '912345678')
-    tocar('Agregar a Lalo')
+    tocar('Agregar 2 jugadores')
     await enVista('paso2')
     expect(nombres().map(t => t.slice(0, 4))).toEqual(['Ana(', 'Nico', 'Lalo'])
     fireEvent.click(cta())
@@ -240,18 +240,149 @@ describe('agregar: cuentas e invitados', () => {
 
   it('volver desde la ficha del invitado no pierde a los elegidos ni agrega a nadie', async () => {
     await alPaso2()
+    await invitarALalo(/^Nico/)
+    act(() => window.history.back())
+    await enVista('agregar')
+    expect(marcado(/^Nico/)).toBe(true)
+    act(() => window.history.back())
+    await enVista('paso2')
+    expect(nombres()).toHaveLength(1)
+  })
+})
+
+/** Marca a `quienes` y abre la ficha de Lalo, sin cuenta. */
+async function invitarALalo(...quienes: RegExp[]) {
+  tocar('Agregar jugador')
+  await enVista('agregar')
+  for (const q of quienes) tocar(q)
+  escribir('Nombre', 'Lalo')
+  tocar('Agregar a Lalo sin cuenta')
+  await enVista('ficha')
+}
+const marcado = (name: RegExp) => boton(name).getAttribute('aria-pressed') === 'true'
+const quienes = () => nombres().map(t => t.slice(0, 4))
+
+// Entra a la ronda exactamente lo que se ve marcado: el invitado es un elegido más y tiene su lugar desde que se abre su ficha.
+describe('agregar: nadie se pierde sin que se vea', () => {
+  it('Match Play: el invitado reemplaza al que estaba marcado, y es él quien entra', async () => {
+    await alPaso2('Match Play')
+    await invitarALalo(/^Nico/)
+    escribir('Índice', '18')
+    tocar('Agregar a Lalo')
+    await enVista('paso2')
+    expect(quienes()).toEqual(['Ana(', 'Lalo'])
+  })
+
+  it('Match Play en Gross: lo mismo, sin pasar por la ficha', async () => {
+    await alPaso2('Match Play', 'Gross')
     tocar('Agregar jugador')
     await enVista('agregar')
     tocar(/^Nico/)
     escribir('Nombre', 'Lalo')
     tocar('Agregar a Lalo sin cuenta')
-    await enVista('ficha')
+    await enVista('paso2')
+    expect(quienes()).toEqual(['Ana(', 'Lalo'])
+  })
+
+  it('Match Play: volver y marcar a otro cambia al invitado por él; «adelante» no abre una ficha sin dueño', async () => {
+    await alPaso2('Match Play')
+    await invitarALalo()
     act(() => window.history.back())
     await enVista('agregar')
-    expect(boton(/^Nico/).getAttribute('aria-pressed')).toBe('true')
-    act(() => window.history.back())
+    expect(marcado(/^Lalo/)).toBe(true)
+    tocar(/^Nico/)
+    expect(hay(/^Lalo/)).toBe(false)
+    act(() => window.history.forward())
+    await act(() => new Promise(r => setTimeout(r, 50)))
+    await enVista('agregar')
+    tocar('Agregar 1 jugador')
     await enVista('paso2')
-    expect(nombres()).toHaveLength(1)
+    expect(quienes()).toEqual(['Ana(', 'Nico'])
+  })
+
+  it('con más cupo: volver, marcar uno más, adelante y confirmar; no cabe otro y entran todos', async () => {
+    await alPaso2()
+    await invitarALalo(/^Nico/)
+    escribir('Índice', '18')
+    act(() => window.history.back())
+    await enVista('agregar')
+    expect(marcado(/^Lalo/)).toBe(true)
+    tocar(/^Max/)
+    // Con Lalo ya son tres: los demás se ven apagados y tocarlos no hace nada.
+    expect(boton(/^Tomás/).getAttribute('aria-disabled')).toBe('true')
+    tocar(/^Tomás/)
+    act(() => window.history.forward())
+    await enVista('ficha')
+    tocar('Agregar 3 jugadores')
+    await enVista('paso2')
+    expect(quienes()).toEqual(['Ana(', 'Nico', 'Lalo', 'MaxÍ'])
+  })
+
+  it('con la ronda llena de elegidos, «Sin cuenta» está apagado y no abre nada', async () => {
+    await alPaso2()
+    tocar('Agregar jugador')
+    await enVista('agregar')
+    for (const q of [/^Nico/, /^Max/, /^Tomás/]) tocar(q)
+    escribir('Nombre', 'Lalo')
+    expect(boton('Agregar a Lalo sin cuenta').getAttribute('aria-disabled')).toBe('true')
+    tocar('Agregar a Lalo sin cuenta')
+    await enVista('agregar')
+    escribir('Nombre', '')
+    tocar('Agregar 3 jugadores')
+    await enVista('paso2')
+    expect(quienes()).toEqual(['Ana(', 'Nico', 'MaxÍ', 'Tomá'])
+  })
+
+  it('desde la lista también entra el invitado que quedó marcado, con lo que se le puso', async () => {
+    await alPaso2()
+    await invitarALalo()
+    escribir('Índice', '18.5')
+    act(() => window.history.back())
+    await enVista('agregar')
+    expect(boton(/^Lalo/).textContent).toContain('Índice 18.5')
+    tocar('Agregar 1 jugador')
+    await enVista('paso2')
+    expect(nombres()[1]).toContain('Índice 18.5')
+  })
+
+  it('se desmarca como cualquier otro', async () => {
+    await alPaso2()
+    await invitarALalo(/^Nico/)
+    act(() => window.history.back())
+    await enVista('agregar')
+    tocar(/^Lalo/)
+    tocar('Agregar 1 jugador')
+    await enVista('paso2')
+    expect(quienes()).toEqual(['Ana(', 'Nico'])
+  })
+
+  it.each(['Neto', 'Gross'] as const)('un doble toque en «Sin cuenta» no lo agrega dos veces (%s)', async modo => {
+    await alPaso2(undefined, modo)
+    tocar('Agregar jugador')
+    await enVista('agregar')
+    escribir('Nombre', 'Lalo')
+    const b = boton('Agregar a Lalo sin cuenta')
+    act(() => { b.click(); b.click() })
+    if (modo === 'Neto') {
+      await enVista('ficha')
+      tocar('Agregar a Lalo')
+    }
+    await enVista('paso2')
+    expect(quienes()).toEqual(['Ana(', 'Lalo'])
+  })
+
+  it('cada uno aparece una sola vez, en la sección de lo que es; sin una lista aparte de «Elegidos»', async () => {
+    red.cuentas = [{ id: 'p-cris', name: 'Cristián', indice: 4.5, genero: 'M' }]
+    await alPaso2()
+    tocar('Agregar jugador')
+    await enVista('agregar')
+    tocar(/^Nico/)
+    escribir('Nombre', 'cris')
+    tocar(/^Cristián/)
+    expect(screen.queryByText('Elegidos')).toBeNull()
+    expect(within(screen.getByRole('group', { name: 'Con cuenta' })).getAllByRole('button')).toHaveLength(1)
+    expect(within(screen.getByRole('group', { name: 'Has jugado con' })).getAllByRole('button').map(b => b.textContent?.slice(0, 4))).toEqual(['Nico', 'PíaS', 'MaxÍ', 'Tomá'])
+    expect(marcado(/^Cristián/) && marcado(/^Nico/)).toBe(true)
   })
 })
 
