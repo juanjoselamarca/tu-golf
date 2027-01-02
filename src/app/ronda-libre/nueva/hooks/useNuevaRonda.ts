@@ -210,7 +210,14 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
   // Sin sus tees y sus nueves la ronda saldría con el HCP mal o sin `recorridos`: frena si fallaron y también mientras llegan.
   // El rating del rojo no lo usa una ronda de solo equipos, que trae el HCP del club.
   const faltaElRojo = setup.rojoSinLeer && !club.soloEquipos && jugadores.some(j => esTeeRojo(j.tees))
-  const sinLaCancha = setup.error ? TEES_SIN_CARGAR
+  const netoSinTee = form.modo === 'neto' && !club.soloEquipos
+    ? problemaDelNetoSinTee(tees, jugadores.map(j => ({ ...j, conHandicap: juegaConHcp(formatoQueViaja, { indice: j.indicePropio, hcpAMano: j.hcpManual }) })))
+    : null
+  // Sin la ficha de varones no se sabe qué tees tiene un varón: si le falta el suyo o su HCP, se vuelve a leer. Con el tee puesto
+  // y en gross no depende de ella.
+  const faltaLaDeVarones = varonesSinLeer && !club.soloEquipos
+    && (netoSinTee != null || jugadores.some(j => !j.tees && teeNoExisteParaElGenero('rojo', j.genero)))
+  const sinLaCancha = setup.error || faltaLaDeVarones ? TEES_SIN_CARGAR
     : setup.cargando || (faltaElRojo && setup.releyendo) ? CARGANDO_LA_CANCHA
       : faltaElRojo ? ROJO_SIN_LEER : null
   const problemaQueFrena = primerBloqueo({
@@ -218,9 +225,7 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
     nueves,
     tees: sinLaCancha,
     formulario: problemaDelFormulario,
-    netoSinTee: form.modo === 'neto' && !club.soloEquipos
-      ? problemaDelNetoSinTee(tees, jugadores.map(j => ({ ...j, conHandicap: juegaConHcp(formatoQueViaja, { indice: j.indicePropio, hcpAMano: j.hcpManual }) })))
-      : null,
+    netoSinTee,
     hcpAMano: hcpAMano.problema,
     timba: problemaTimbaJugadores,
     skins: skins.problemaEnJugadores,
@@ -282,13 +287,13 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
   const esMatchNeto = isMatchPlayFormat(form.formato) && form.modo === 'neto' && form.llevaElScoreDelGrupo && jugadores.length === 2
   const hcpMostrado = (j: { indice: number | null; hcpManual?: number | null; tees: string | null; genero: string | null }) =>
     j.hcpManual ?? (j.tees && !sinHcpPorTee(tees, j) ? handicap.hcpVisibleDe(j.indice, j.tees) : null)
+  // Mientras la carta se lee, o si la de varones falló, todavía no se sabe.
+  const sinHcp = (j: { tees: string | null; genero: string | null }) => !setup.cargando && !varonesSinLeer && sinHcpPorTee(tees, j)
   const ladoDelMatch = (j: (typeof jugadores)[number]) => ({ nombre: j.nombre, golpes: handicap.golpesDe(j.indice, j.tees), hcp: hcpMostrado(j) })
 
   const teeDeHoy = (t: string) => teeIgualODelMismoColor(tees.map(x => x.nombre), t)
   const formDeLaVista: FormularioParaLaVista = form
   const clubDeLaVista: EquiposDeClubParaLaVista = club
-  // Mientras la carta se lee, o si la de varones falló, todavía no se sabe.
-  const sinHcp = (j: { tees: string | null; genero: string | null }) => !setup.cargando && !varonesSinLeer && sinHcpPorTee(tees, j)
   const timbaDeLaVista: JuegoParaLaVista<typeof timba> = timba
   const skinsDeLaVista: JuegoParaLaVista<typeof skins> = skins
 
@@ -316,13 +321,13 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
     marcarPaso2: useCallback(() => setSeVioElPaso2(true), []),
     /** El HCP que se muestra de un jugador: el escrito a mano o el del motor, siempre a 18 hoyos. */
     hcpMostrado,
+    /** La carta no publica un tee suyo: no tiene HCP en ella, y un índice no se lo daría. */
+    sinHcp,
     /** Pide los datos de un tee que todavía nadie juega: el del invitado que se está agregando. */
     cotizarTee: setTeeACotizar,
     diferenciaDelMatch: esMatchNeto ? { jugadorA: ladoDelMatch(jugadores[0]), jugadorB: ladoDelMatch(jugadores[1]) } : null,
 
     elegirCancha, elegirHoyos, cambiarTeeDelCreador,
-    /** La carta no publica un tee suyo: no tiene HCP en ella, y un índice no se lo daría. */
-    sinHcp,
     elegirFormato: (f: FormatoJuego) => elegirFormatoDeLaRonda(piezas, f),
     elegirTimba: () => elegirTimbaDeLaRonda(piezas),
     elegirSkins: () => elegirSkinsDeLaRonda(piezas),

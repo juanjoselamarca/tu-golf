@@ -8,7 +8,7 @@ import type { SearchResult } from '../../hooks/usePlayerSearch'
 
 const red = vi.hoisted(() => ({
   creador: {} as CreadorDeRonda, tees: [] as CourseTee[], error: false, hoyosCargados: true, rojoSinLeer: undefined as true | undefined, releyendo: false, reintentar: vi.fn(), teesPedidos: [] as string[],
-  cuentas: [] as SearchResult[], fetch: vi.fn(), replace: vi.fn(),
+  cuentas: [] as SearchResult[], fetch: vi.fn(), replace: vi.fn(), carta: vi.fn(),
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn(), replace: red.replace }) }))
 vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
@@ -47,6 +47,9 @@ vi.mock('../../hooks/useSetupDeCancha', async () => {
     },
   }
 })
+vi.mock('@/lib/data/ronda-libre-nueva', async original => ({
+  ...(await original<typeof import('@/lib/data/ronda-libre-nueva')>()), fetchCartaDeVarones: red.carta,
+}))
 vi.mock('../../hooks/useHandicapDeCancha', () => ({
   useHandicapDeCancha: ({ teesEnJuego }: { teesEnJuego: string[] }) => {
     red.teesPedidos = teesEnJuego
@@ -116,6 +119,7 @@ beforeEach(() => {
   Object.assign(red, { creador: creador(), tees: [tee('Azul'), tee('Blanco'), tee('Rojo')], error: false, hoyosCargados: true, rojoSinLeer: undefined, releyendo: false, cuentas: [], teesPedidos: [] })
   red.reintentar.mockReset()
   red.replace.mockReset()
+  red.carta.mockReset().mockResolvedValue(null)
   red.fetch.mockReset().mockResolvedValue({ ok: true, status: 200, json: async () => ({ codigo: 'ABC123' }) })
   vi.stubGlobal('fetch', red.fetch)
   vi.stubGlobal('scrollTo', vi.fn())
@@ -234,11 +238,16 @@ describe('agregar: cuentas e invitados', () => {
     expect(nombres()[1]).not.toMatch(/Blanco|Elige tee/)
   })
 
-  it('si la ficha de varones no se pudo leer, el paso 2 muestra el freno limpio: ni error de cancha ni «Reintentar»', async () => {
+  it('si la ficha de varones no se pudo leer, el paso 2 ofrece «Reintentar»; leída y sin tees para él, el freno limpio', async () => {
+    red.carta.mockRejectedValue(new Error('sin señal'))
     Object.assign(red, { tees: [tee('Rojo')] })
     red.creador = creador({ genero: 'F', rondasRecientes: [ronda([jugador('Hugo', { genero: 'M', perfilId: 'p-hugo', tees: 'azul' })], { tees: 'rojo' })] })
     await alPaso2()
     await agregar(/^Hugo/)
+    await waitFor(() => expect(cta().textContent).toBe('No cargaron los tees'))
+    expect(enElPie()).not.toContain('carta')
+    red.carta.mockResolvedValue(null)
+    tocar('Reintentar')
     await waitFor(() => expect(cta().textContent).toBe('Carta de damas'))
     expect(cta().disabled).toBe(true)
     expect(enElPie()).toContain('Hugo no tiene tee en esta carta. Vuelve a elegir la cancha o juega Gross.')
@@ -254,6 +263,7 @@ describe('agregar: cuentas e invitados', () => {
     await agregar(/^Hugo/)
     await waitFor(() => expect(cta().textContent).toBe('Carta de damas'))
     expect(hay('Poner índice')).toBe(false)
+    expect(nombres()[1]).toMatch(/Hugo.*—/)
     expect(document.body.textContent).not.toContain('Índice requerido')
     cleanup()
     Object.assign(red, { tees: [tee('Azul'), tee('Rojo')] })

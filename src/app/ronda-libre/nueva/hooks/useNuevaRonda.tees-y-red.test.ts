@@ -25,6 +25,7 @@ vi.mock('./useHandicapDeCancha', () => ({
   }),
 }))
 
+import { CARGANDO_LA_CANCHA, TEES_SIN_CARGAR } from './bloqueo-de-nueva-ronda'
 import { PLAZO_DE_LA_CANCHA_MS } from './useSetupDeCancha'
 import { useNuevaRonda, type NuevaRonda } from './useNuevaRonda'
 
@@ -103,6 +104,33 @@ describe.each(['clasica', 'dos-pasos'] as const)('ningún tee cambia por la red 
       await esperar(PLAZO_DE_LA_CANCHA_MS * 2)
       expect([p.v().form.courseId, p.v().setup.cargando, p.tees]).toEqual(['damas', false, [tees]])
     })
+  })
+  it.each([
+    ['la búsqueda', () => red.carta.mockImplementation(sinSenal)],
+    ['sus tees', fichaDeVarones(sinSenal)],
+  ])('no se pudo leer la ficha de varones (%s): «Reintentar», no «Carta de damas»', async (_, cae) => {
+    cae()
+    const p = await montar(variante)
+    await p.tocar(n => n.repetir.repetir(ronda('rojo', [nico('azul')])))
+    expect(p.v().cta.problema).toBe(TEES_SIN_CARGAR)
+    // Cada toque vuelve a leer, y mientras lee no se crea.
+    red.carta.mockImplementation(nunca)
+    red.setup.mockImplementation(nunca)
+    act(() => p.v().reintentar?.())
+    expect(p.v().cta.problema).toBe(CARGANDO_LA_CANCHA)
+    await esperar(PLAZO_DE_LA_CANCHA_MS)
+    expect(p.v().cta.problema).toBe(TEES_SIN_CARGAR)
+    conSenal()
+    await p.tocar(n => n.reintentar?.())
+    expect([p.v().form.courseId, p.v().cta.habilitado, p.tees]).toEqual(['varones', true, ['rojo,azul']])
+  })
+  it('sin poder leerla, el gross con los tees puestos no depende de ella; si un varón no tiene tee, sí', async () => {
+    red.carta.mockImplementation(sinSenal)
+    const p = await montar(variante)
+    await p.tocar(n => n.repetir.repetir({ ...ronda('rojo', [nico('azul')]), modo_juego: 'gross' }))
+    expect(p.v().cta.habilitado).toBe(true)
+    await p.tocar(n => n.repetir.repetir({ ...ronda('rojo', [nico(null)]), modo_juego: 'gross' }))
+    expect(p.v().cta.problema).toBe(TEES_SIN_CARGAR)
   })
   it('la que llega tarde tampoco cambia ninguno', async () => {
     let llega: (id: string) => void = () => {}
