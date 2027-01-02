@@ -1,20 +1,25 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MENSAJE_SKINS_YA_EMPEZO } from '@/lib/data/skins-editar'
 import { MAX_JUGADORES_POR_RONDA } from '@/golf/ronda-libre/plantilla-de-jugadores'
 import { EditarSkins, TEXTO_DESCARTAR, TEXTO_EDITAR, textoDelPie } from './EditarSkins'
 import { MENSAJE_EDITAR_SIN_SENAL, MENSAJE_EDITAR_TOPE, pedidoDeEdicion, puedeEditarElSkins, filasIniciales } from '../../hooks/useEditarSkins'
 
-vi.mock('@/lib/data/ronda-libre-nueva', () => ({
-  fetchTeesDeCancha: vi.fn(async () => [
+const base = vi.hoisted(() => {
+  const AZUL_Y_BLANCO = [
     { nombre: 'Azul', yardaje_total: 6400, rating: 72, slope: 130 },
     { nombre: 'Blanco', yardaje_total: 6000, rating: 70, slope: 125 },
-  ]),
+  ]
+  return { AZUL_Y_BLANCO, tees: AZUL_Y_BLANCO, generos: async (): Promise<Map<string, string | null>> => new Map(), cuentas: [] as unknown[] }
+})
+vi.mock('@/lib/data/ronda-libre-nueva', () => ({
+  fetchTeesDeCancha: vi.fn(async () => base.tees),
+  fetchGenerosDeCuentas: vi.fn(async () => base.generos()),
 }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
-// La búsqueda de cuentas de TarjetaDeRival no corre en estas pruebas (los nuevos entran como invitados).
+// La búsqueda de cuentas de TarjetaDeRival no va a la red: salvo que la prueba ponga `base.cuentas`, no encuentra a nadie.
 vi.mock('../../../nueva/hooks/usePlayerSearch', () => ({
-  usePlayerSearch: () => ({ results: [], searching: false, open: false, dismiss: () => {}, containerRef: { current: null } }),
+  usePlayerSearch: () => ({ results: base.cuentas, searching: false, open: base.cuentas.length > 0, dismiss: () => {}, containerRef: { current: null } }),
 }))
 
 const CREADOR = 'u-creador'
@@ -27,6 +32,9 @@ const ORDEN = ['j1', 'j2']
 const fetchMock = vi.fn()
 beforeEach(() => {
   fetchMock.mockReset()
+  base.tees = base.AZUL_Y_BLANCO
+  base.generos = async () => new Map()
+  base.cuentas = []
   vi.stubGlobal('fetch', fetchMock)
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -222,6 +230,77 @@ describe('revisión Fable #898', () => {
     abrir()
     fireEvent.click(within(hoja()).getByRole('button', { name: 'Cerrar' }))
     expect(screen.queryByRole('dialog')).toBeNull()
+  })
+})
+
+describe('el Rojo es solo de damas', () => {
+  const ROJO = { nombre: 'Rojo', yardaje_total: 5200, rating: 71, slope: 122, genero: 'F', deOtraCarta: true }
+  const CON_CUENTAS = [
+    { id: 'j1', nombre: 'Ana Pérez', user_id: CREADOR, handicap: 10.2, tees: 'blanco' },
+    { id: 'j2', nombre: 'Beto Soto', user_id: 'u-beto', handicap: 18.4, tees: 'blanco' },
+    { id: 'j3', nombre: 'Cata Ruiz', user_id: null, handicap: 20, tees: 'blanco' },
+  ]
+  const ORDEN3 = ['j1', 'j2', 'j3']
+  const teesDe = async (nombre: string) => {
+    const s = await screen.findByLabelText(`Tee de ${nombre}`)
+    return within(s).getAllByRole('option').map(o => (o as HTMLOptionElement).value)
+  }
+  beforeEach(() => {
+    base.tees = [...base.AZUL_Y_BLANCO, ROJO]
+    base.generos = async () => new Map([[CREADOR, 'F'], ['u-beto', 'M']])
+  })
+
+  it('a un varón con cuenta no se le ofrece; a una dama y a un invitado sin género conocido, sí', async () => {
+    montar({ jugadores: CON_CUENTAS, orden: ORDEN3 })
+    abrir()
+    await waitFor(async () => expect(await teesDe('Beto Soto')).toEqual(['azul', 'blanco']))
+    expect(await teesDe('Ana Pérez')).toEqual(['azul', 'blanco', 'rojo'])
+    expect(await teesDe('Cata Ruiz')).toEqual(['azul', 'blanco', 'rojo'])
+  })
+
+  it('si el varón ya lo tenía, la hoja muestra el que tiene (no otro que no eligió)', async () => {
+    montar({ jugadores: CON_CUENTAS.map(j => (j.id === 'j2' ? { ...j, tees: 'rojo' } : j)), orden: ORDEN3 })
+    abrir()
+    await teesDe('Beto Soto')
+    await act(async () => {})
+    expect((screen.getByLabelText('Tee de Beto Soto') as HTMLSelectElement).value).toBe('rojo')
+    fireEvent.change(screen.getByLabelText('Tee de Beto Soto'), { target: { value: 'azul' } })
+    expect(await teesDe('Beto Soto')).toEqual(['azul', 'blanco'])
+  })
+
+  it('si no se pudo leer el género, se ofrecen todos: editar no se bloquea', async () => {
+    base.generos = async () => { throw new Error('sin señal') }
+    montar({ jugadores: CON_CUENTAS, orden: ORDEN3 })
+    abrir()
+    expect(await teesDe('Beto Soto')).toEqual(['azul', 'blanco', 'rojo'])
+  })
+
+  const sumarAMax = () => {
+    base.cuentas = [{ id: 'p-max', name: 'Max Silva', indice: 7.1, genero: 'M', home_club: null, avatar_url: null }]
+    fireEvent.click(screen.getByRole('button', { name: /Sumar jugador/ }))
+    fireEvent.click(screen.getByRole('button', { name: /cuenta/i }))
+    fireEvent.click(screen.getAllByText('Max Silva')[0])
+  }
+  it('un varón que se suma con su cuenta tampoco lo ve', async () => {
+    montar({ jugadores: CON_CUENTAS, orden: ORDEN3 })
+    abrir()
+    await teesDe('Ana Pérez')
+    sumarAMax()
+    expect(await teesDe('Max Silva')).toEqual(['azul', 'blanco'])
+  })
+
+  it('un varón que se suma en una cancha que solo publica el Rojo no queda sin salida: va con el tee de siempre', async () => {
+    base.tees = [ROJO]
+    montar({ jugadores: CON_CUENTAS.map(j => ({ ...j, tees: 'rojo' })), orden: ORDEN3, teeGlobal: 'rojo' })
+    abrir()
+    await act(async () => {})
+    sumarAMax()
+    responder(200, { ok: true })
+    await act(async () => {})
+    fireEvent.click(screen.getByRole('button', { name: /^Guardar/ }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    const { jugadores } = JSON.parse(fetchMock.mock.calls[0][1].body) as { jugadores: { nombre: string; tees: string | null }[] }
+    expect(jugadores.find(j => j.nombre === 'Max Silva')?.tees).toBe('blanco')
   })
 })
 

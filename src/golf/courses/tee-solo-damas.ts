@@ -61,6 +61,15 @@ export function teesParaElGenero<T extends { nombre: string }>(tees: readonly T[
 }
 
 /**
+ * Los tees que se ofrecen al EDITAR a un jugador que ya tiene el suyo: los de su género más el que tiene, aunque hoy no
+ * se le ofrecería (una ronda anterior a la regla). Sin él, la lista mostraría como elegido un tee que no es el suyo.
+ */
+export function teesParaEditar<T extends { nombre: string }>(tees: readonly T[], genero: string | null | undefined, actual: string | null | undefined): T[] {
+  const suyo = actual?.toLowerCase()
+  return tees.filter(t => t.nombre.toLowerCase() === suyo || !teeNoExisteParaElGenero(t.nombre, genero))
+}
+
+/**
  * ¿La cancha publica tees pero ninguno para este género? (Un varón en una carta que solo tiene el Rojo de damas: 56 cartas
  * DAMAS de FedeGolf.) Para él es una cancha sin tees: no hay cuál elegir, así que tampoco se le exige.
  */
