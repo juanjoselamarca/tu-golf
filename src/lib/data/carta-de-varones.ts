@@ -10,7 +10,7 @@ import { canchaCanonica } from '@/lib/data/courses'
 
 type FilaDeHoyo = { course_id: string; numero: number; par: number | null }
 
-/** El id de la ficha de varones, o null si no hay o no es la misma cancha. Lanza si no se pudo leer. */
+/** El id de la ficha de varones, o null si no hay, hay más de una o no es la misma cancha. Lanza si no se pudo leer. */
 export async function leerCartaDeVarones(
   supabase: Pick<SupabaseClient, 'from'>,
   courseId: string,
@@ -18,7 +18,7 @@ export async function leerCartaDeVarones(
 ): Promise<string | null> {
   if (!sinTeesParaElGenero(tees, 'M')) return null
   const fichas = (await canchaCanonica(supabase, [courseId]))?.get(courseId)
-  if (!fichas || fichas.redirigida) return null
+  if (!fichas || fichas.redirigida || fichas.hermanaAmbigua) return null
   const varones = fichaDelGenero(fichas.canonica, fichas.hermana, 'M')
   if (varones.id === courseId) return null
   const [deVarones, hoyos] = await Promise.all([

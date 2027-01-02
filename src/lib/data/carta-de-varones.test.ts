@@ -13,6 +13,7 @@ vi.mock('@/lib/supabase', async () => {
 
 const teesDe = (id: unknown) => semilla.tablas.course_tees.filter(t => t.course_id === id) as unknown as Parameters<typeof leerCartaDeVarones>[2]
 const ficha = (id: string) => semilla.tablas.courses.find(c => c.id === id)!
+const LEONES = '348ce623-f548-4605-b050-5f8d1e02981b'
 const SOLO_ROJO = semilla.tablas.courses.filter(c => c.activa && !c.canonical_course_id && teesDe(c.id).length > 0 && teesDe(c.id).every(t => esTeeRojo(t.nombre)))
 
 describe('leerCartaDeVarones', () => {
@@ -37,8 +38,21 @@ describe('leerCartaDeVarones', () => {
       'C.G. Barquito Chanaral - Barquito Chanaral (DAMAS)', 'C.G. El Alba - El Alba (DAMAS)', 'C.G. Papudo - Papudo (DAMAS)', 'Iquique C.C. - Iquique (DAMAS)',
     ])
   })
+  it('con dos fichas de varones para la misma cancha no se elige ninguna', async () => {
+    const leones = SOLO_ROJO.find(c => c.id === LEONES)!
+    const varones = ficha((await leerCartaDeVarones(clienteDeLaSemilla(), LEONES, teesDe(LEONES)))!)
+    const { courses, course_tees, course_holes } = semilla.tablas
+    // Una copia idéntica con un id menor y otra con uno mayor: ninguna le gana a la otra por el orden.
+    for (const id of ['00000000-0000-4000-8000-000000000000', 'ffffffff-ffff-4fff-8fff-ffffffffffff']) {
+      semilla.tablas.courses = [...courses, { ...varones, id }]
+      semilla.tablas.course_tees = [...course_tees, ...course_tees.filter(t => t.course_id === varones.id).map(t => ({ ...t, course_id: id }))]
+      semilla.tablas.course_holes = [...course_holes, ...course_holes.filter(h => h.course_id === varones.id).map(h => ({ ...h, course_id: id }))]
+      expect(await leerCartaDeVarones(clienteDeLaSemilla(), leones.id as string, teesDe(LEONES))).toBeNull()
+    }
+    Object.assign(semilla.tablas, { courses, course_tees, course_holes })
+  })
   it('una carta con tees de varones no consulta la base; si una lectura falla, lanza', async () => {
-    const leones = SOLO_ROJO.find(c => c.id === '348ce623-f548-4605-b050-5f8d1e02981b')!
+    const leones = SOLO_ROJO.find(c => c.id === LEONES)!
     semilla.consultas = 0
     expect(await leerCartaDeVarones(clienteDeLaSemilla(), 'x', [{ nombre: 'blanco', rating: 70, slope: 120 }])).toBeNull()
     expect(semilla.consultas).toBe(0)
