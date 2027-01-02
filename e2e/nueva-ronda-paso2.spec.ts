@@ -145,9 +145,10 @@ test('Match Play con 2: la crea, con el mismo cuerpo que la clásica', async ({ 
   await boton(page, 'Agregar 1 jugador').click()
   await vista(page, 'paso2')
   await expect(boton(page, 'Agregar jugador')).toHaveCount(0)
-  // Sin índice no se crea, y los dos avisos tienen su camino.
-  await expect(page.getByRole('note')).toHaveCount(2)
-  await boton(page, 'Poner índice').first().click()
+  // Sin índice no se crea, y un solo aviso lleva a uno y después al otro.
+  await expect(page.getByRole('note')).toHaveCount(1)
+  await expect(page.getByRole('note')).toContainText('Faltan 2 índices.')
+  await boton(page, 'Poner índice').click()
   await llenar(page, { indice: '12.4' })
   await boton(page, 'Poner índice').click()
   await llenar(page, { indice: '20' })
@@ -198,7 +199,8 @@ test('en un teléfono bajo el pie ocupa poco y se llega a todo con scroll, sin n
   expect((await caja(pie)).height).toBeLessThanOrEqual(84)
   expect((await caja(cta(page))).height).toBeGreaterThanOrEqual(44)
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-  await expect(page.getByRole('note')).toHaveCount(2)
+  await expect(page.getByRole('note')).toHaveCount(1)
+  await expect(page.getByRole('note')).toContainText('Faltan 2 índices.')
   const ultimo = await caja(boton(page, 'Cada uno la suya'))
   expect(ultimo.y + ultimo.height).toBeLessThanOrEqual((await caja(pie)).y)
 })
