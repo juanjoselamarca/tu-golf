@@ -34,7 +34,10 @@ const problemas = (page: Page) => page.evaluate(() => {
     const c = e.getBoundingClientRect()
     if (c.width < 2 || c.height < 2) continue // Los que solo lee el lector de pantalla.
     const nombre = e.getAttribute('aria-label') ?? (e.textContent?.trim() || e.id)
-    if (c.height < 43.5 || c.width < 43.5) malos.push(`«${nombre}» mide ${Math.round(c.width)}×${Math.round(c.height)}`)
+    // Un valor dentro de una frase mide lo que su texto; su blanco de 44 px lo da un hijo absoluto (`FraseDelJuego`).
+    const blancos = [c, ...[...e.children].filter(h => getComputedStyle(h).position === 'absolute' && getComputedStyle(h).pointerEvents !== 'none').map(h => h.getBoundingClientRect())]
+    const mide = { ancho: Math.max(...blancos.map(b => b.width)), alto: Math.max(...blancos.map(b => b.height)) }
+    if (mide.alto < 43.5 || mide.ancho < 43.5) malos.push(`«${nombre}» mide ${Math.round(mide.ancho)}×${Math.round(mide.alto)}`)
     if (c.left < -1 || c.right > ancho.clientWidth + 1) malos.push(`«${nombre}» se sale a los lados`)
   }
   const roto = (en as HTMLElement).innerText.match(/.*\b(NaN|undefined|null|Infinity)\b.*/)
