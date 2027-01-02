@@ -5,8 +5,12 @@
  * fichas, y 56 de las de damas traen solo el Rojo: un varón no tiene tee ahí, pero en la hermana sí, y la hermana le
  * sirve a la dama su mismo Rojo (`teesConRojoDeDamas`). Por eso la ronda con un varón conocido usa la hermana.
  *
- * Solo si a nadie le cambia la cancha: mismo par, mismos hoyos y el Rojo de la dama es la misma fila. Con el par
- * distinto (El Alba, Papudo) no se cambia nada y queda el freno de `problemaDelNetoSinTee`.
+ * QUÉ SE COMPARA: el par total, el número de hoyos y el par de cada hoyo, con los datos presentes en las dos fichas. Con otro
+ * par (El Alba, Papudo) o sin hoyos cargados (Iquique, Barquito Chanaral) no se resuelve: queda el freno de `problemaDelNetoSinTee`.
+ *
+ * QUÉ NO SE COMPARA: el stroke index, que en varias de las canchas que sí se resuelven es distinto entre las dos fichas. Los golpes
+ * de todos, la dama incluida, se reparten con el SI de la ficha de varones, igual que en toda ronda mixta que se crea sobre esa
+ * ficha. Si la dama debiera recibirlos por el SI de su carta es una decisión de producto pendiente, y vale para todas.
  */
 import { sinTeesParaElGenero, teesParaElGenero, tieneRojoPropio } from './tee-solo-damas'
 
