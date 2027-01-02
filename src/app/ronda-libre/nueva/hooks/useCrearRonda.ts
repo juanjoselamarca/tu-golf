@@ -347,5 +347,5 @@ export function useCrearRonda(args: Args) {
     }
   }
 
-  return { crear, creando, creada, problema, problemaDeLaRonda }
+  return { crear, creando, creada, problema, problemaDeLaRonda, formatoQueViaja: formatoAEnviar }
 }

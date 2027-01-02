@@ -2,11 +2,11 @@
 
 import type { ModoJuego } from '@/golf/core/rules'
 import { nombreVisibleDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
-import type { EquiposDeClubDelFormulario } from '../../hooks/useEquiposDeClub'
+import type { EquiposDeClubParaLaVista } from '../../hooks/useEquiposDeClub'
 import { EquiposDeClub, SelectorQuienAnotaEquipos, SelectorSoloEquipos } from '../EquiposDeClub'
 
 interface Props {
-  club: EquiposDeClubDelFormulario
+  club: EquiposDeClubParaLaVista
   modo: ModoJuego
   holes: number
 }

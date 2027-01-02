@@ -18,8 +18,8 @@ import { configParaEnviar } from './timba-del-formulario'
 import { recordarUltimaCancha, useCreadorDeRonda } from './useCreadorDeRonda'
 import { jugadoresDeLaRonda, useCrearRonda } from './useCrearRonda'
 import { useEmbudoDeNuevaRonda } from './useEmbudoDeNuevaRonda'
-import { useEquiposDeClub } from './useEquiposDeClub'
-import { teeDelRival, useFormularioDeRonda } from './useFormularioDeRonda'
+import { useEquiposDeClub, type EquiposDeClubParaLaVista } from './useEquiposDeClub'
+import { teeDelRival, useFormularioDeRonda, type FormularioDeRonda } from './useFormularioDeRonda'
 import { useHandicapDeCancha } from './useHandicapDeCancha'
 import { useEstadoDelPermisoDeJuegosDeLaRonda } from './usePermisoDeJuego'
 import { usePrecargaDeLaRonda } from './usePrecargaDeLaRonda'
@@ -28,6 +28,18 @@ import { useSetupDeCancha } from './useSetupDeCancha'
 import { useSkinsDeLaRonda } from './useSkinsDeLaRonda'
 import { useTeesCoherentes } from './useTeesCoherentes'
 import { problemaDeLaTimbaEnJugadores, problemaParaCrearLaTimba, useTimbaDeLaRonda } from './useTimbaDeLaRonda'
+
+/**
+ * Lo que la vista NO puede tocar directo: cada una de estas acciones arrastra otra cosa (suelta un juego, cancela el
+ * Skins repetido, recuerda la cancha, fija los tees heredados…) y tiene su manejador en `useNuevaRonda`. Sin ellas en
+ * el tipo, una segunda vista que se los salte no compila.
+ */
+type AccionAcopladaDelFormulario =
+  | 'elegirFormato' | 'setModo' | 'elegirCancha' | 'limpiarCancha' | 'elegirHoyos' | 'setTees'
+  | 'agregarEquipoRival' | 'quitarEquipo' | 'moverAlEquipo' | 'repetirRonda' | 'precargarUltimaRonda'
+export type FormularioParaLaVista = Omit<FormularioDeRonda, AccionAcopladaDelFormulario>
+/** Timba y Skins se eligen y se sueltan con `elegirTimba`, `elegirSkins` y `elegirFormato`. */
+type JuegoParaLaVista<J> = Omit<J, 'elegir' | 'soltar'>
 
 /**
  * Todo el cableado de «Nueva ronda»: junta los hooks de la pantalla en su orden, la precarga, el aviso que frena, los
@@ -143,7 +155,7 @@ export function useNuevaRonda() {
       }
     : null
 
-  const { crear, creando, creada, problema } = useCrearRonda({
+  const { crear, creando, creada, problema, formatoQueViaja } = useCrearRonda({
     userId: creador.userId,
     courseId: form.courseId,
     cancha: form.cancha,
@@ -226,9 +238,18 @@ export function useNuevaRonda() {
   const hcpMostrado = (j: (typeof jugadores)[number]) => j.hcpManual ?? (j.tees ? handicap.hcpVisibleDe(j.indice, j.tees) : null)
   const ladoDelMatch = (j: (typeof jugadores)[number]) => ({ nombre: j.nombre, golpes: handicap.golpesDe(j.indice, j.tees), hcp: hcpMostrado(j) })
 
+  const formDeLaVista: FormularioParaLaVista = form
+  const clubDeLaVista: EquiposDeClubParaLaVista = club
+  const timbaDeLaVista: JuegoParaLaVista<typeof timba> = timba
+  const skinsDeLaVista: JuegoParaLaVista<typeof skins> = skins
+
   return {
-    creador, form, setup, club, timba, skins, repetir, handicap,
+    creador, form: formDeLaVista, setup, club: clubDeLaVista, timba: timbaDeLaVista, skins: skinsDeLaVista, repetir, handicap,
     forma, tees,
+    /** Los que van a la ronda, en orden (el creador primero), con el HCP a mano ya aplicado: los mismos que se validan y viajan. */
+    jugadores,
+    /** El formato con que se valida y se crea: con Timba o Skins no es `form.formato` (ese es el individual de base). */
+    formatoQueViaja,
     /** «Solo equipos» existe en este formato. */
     conClub: admiteEquiposDeClub(form.formato),
     juego: timba.timba ? 'timba' as const : skins.skins ? 'skins' as const : null,

@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import type { CourseLoop, RondaReciente } from '@/lib/data/ronda-libre-nueva'
 import { CONFIG_SKINS_POR_DEFECTO } from '@/golf/formats/skins/config'
+import { sortear } from './timba-del-formulario'
 import type { CreadorDeRonda } from './useCreadorDeRonda'
 import type { EstadoDelPermiso } from './usePermisoDeJuego'
 import type { IndiceParaHcp } from './useHandicapDeCancha'
@@ -19,7 +20,7 @@ const red = vi.hoisted(() => ({
 }))
 const m = vi.hoisted(() => ({
   push: vi.fn(), replace: vi.fn(), recordarUltimaCancha: vi.fn(), marcarCanchaPrecargada: vi.fn(),
-  setRecorridosElegidos: vi.fn(), reintentarCarga: vi.fn(), contextoSkins: vi.fn(),
+  setRecorridosElegidos: vi.fn(), reintentarCarga: vi.fn(), contextoSkins: vi.fn(), embudo: vi.fn(),
 }))
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: m.push, replace: m.replace }) }))
 vi.mock('@/lib/supabase', () => ({ createClient: () => ({}) }))
@@ -36,7 +37,10 @@ vi.mock('@/lib/data/skins-ronda-nueva', async importOriginal => ({
 vi.mock('./useCreadorDeRonda', () => ({ useCreadorDeRonda: () => red.creador, recordarUltimaCancha: m.recordarUltimaCancha }))
 vi.mock('./usePermisoDeJuego', () => ({ useEstadoDelPermisoDeJuegosDeLaRonda: () => red.permiso }))
 vi.mock('./useEmbudoDeNuevaRonda', () => ({
-  useEmbudoDeNuevaRonda: () => ({ marcarCanchaPrecargada: m.marcarCanchaPrecargada, datosDelEmbudo: () => ({}) }),
+  useEmbudoDeNuevaRonda: (foto: unknown) => {
+    m.embudo(foto)
+    return { marcarCanchaPrecargada: m.marcarCanchaPrecargada, datosDelEmbudo: () => ({}) }
+  },
 }))
 vi.mock('./useSetupDeCancha', () => ({
   useSetupDeCancha: () => ({
@@ -46,13 +50,14 @@ vi.mock('./useSetupDeCancha', () => ({
 }))
 vi.mock('./useHandicapDeCancha', () => ({
   useHandicapDeCancha: () => ({
-    golpesDe: (i: number | null) => i, hcpVisibleDe: (i: number | null) => i, indiceParaHcp: () => red.indiceParaHcp,
+    // Números distintos a propósito: golpes del match (×10) y HCP que se muestra (+1) no se pueden cruzar sin que se note.
+    golpesDe: (i: number | null) => (i == null ? null : i * 10), hcpVisibleDe: (i: number | null) => (i == null ? null : i + 1), indiceParaHcp: () => red.indiceParaHcp,
     datosParaMostrar: () => null, reintentarCarga: m.reintentarCarga,
   }),
 }))
 
 import { ID_DEL_CREADOR } from './useFormularioDeRonda'
-import { useNuevaRonda } from './useNuevaRonda'
+import { useNuevaRonda, type NuevaRonda } from './useNuevaRonda'
 
 const CANCHA = { id: 'c1', nombre: 'C.G. Los Leones' }
 const TRES_NUEVES = ['Norte', 'Sur', 'Este'].map(recorrido => ({ recorrido, holes: 9 })) as CourseLoop[]
@@ -136,7 +141,7 @@ describe('useNuevaRonda — qué aviso gana', () => {
     red.indiceParaHcp = { estado: 'cargando' }
     red.creador = { ...red.creador, indice: null }
     const p = montar()
-    toques(p, n => n.elegirCancha(CANCHA), n => n.form.setModo('neto'), n => n.elegirTimba(), n => n.form.ponerHcpManual(ID_DEL_CREADOR, 14))
+    toques(p, n => n.elegirCancha(CANCHA), n => n.club.elegirModo('neto'), n => n.elegirTimba(), n => n.form.ponerHcpManual(ID_DEL_CREADOR, 14))
     expect(p.v().cta.texto).toBe('Cargando la cancha…')
     toques(p, n => n.form.ponerHcpManual(ID_DEL_CREADOR, null))
     // El creador solo y sin índice: el validador también frena, pero habla la Timba.
@@ -154,7 +159,7 @@ describe('useNuevaRonda — qué aviso gana', () => {
   it('«Reintentar» sale solo cuando el aviso que se ve es el del dato que no llegó', () => {
     red.indiceParaHcp = { estado: 'sin-dato' }
     const p = montar()
-    toques(p, n => n.elegirCancha(CANCHA), n => n.form.setModo('neto'), n => n.form.ponerHcpManual(ID_DEL_CREADOR, 14))
+    toques(p, n => n.elegirCancha(CANCHA), n => n.club.elegirModo('neto'), n => n.form.ponerHcpManual(ID_DEL_CREADOR, 14))
     expect(p.v().cta.texto).toBe('No pudimos cargar la cancha')
     p.v().reintentar?.()
     expect(m.reintentarCarga).toHaveBeenCalledTimes(1)
@@ -234,8 +239,8 @@ describe('useNuevaRonda — elegir el juego', () => {
   })
 
   it.each([
-    ['un formato', (n: ReturnType<typeof useNuevaRonda>) => n.elegirFormato('stroke_play'), null],
-    ['la Timba', (n: ReturnType<typeof useNuevaRonda>) => n.elegirTimba(), 'timba'],
+    ['un formato', (n: NuevaRonda) => n.elegirFormato('stroke_play'), null],
+    ['la Timba', (n: NuevaRonda) => n.elegirTimba(), 'timba'],
   ])('elegir %s olvida el Skins repetido que esperaba el permiso', (_, elegir, juego) => {
     red.permiso = 'cargando'
     const p = montar()
@@ -272,7 +277,7 @@ describe('useNuevaRonda — precarga', () => {
     expect(m.marcarCanchaPrecargada).toHaveBeenCalledTimes(1)
 
     // Lo que el usuario cambia después no se pisa, aunque el creador vuelva a cargar.
-    toques(p, n => n.elegirCancha({ id: 'c2', nombre: 'Otra' }), n => n.form.limpiarCancha())
+    toques(p, n => n.elegirCancha({ id: 'c2', nombre: 'Otra' }), n => n.elegirCancha({ id: null, nombre: '' }))
     red.creador = { ...red.creador, cargado: false }
     p.rerender()
     red.creador = { ...red.creador, cargado: true }
@@ -315,9 +320,203 @@ describe('useNuevaRonda — otros arrastres', () => {
     expect(m.setRecorridosElegidos).toHaveBeenCalledWith(['Sur', 'Norte'])
   })
 
-  it('al crear recuerda la cancha y va directo al anotador, sin dejar el formulario atrás', async () => {
-    const fetch = vi.fn(async () => ({ ok: true, json: async () => ({ ok: true, codigo: 'ABC123' }) }))
+  it.each([
+    ['agregar un equipo', (n: NuevaRonda) => n.agregarEquipo()],
+    ['quitar un equipo', (n: NuevaRonda) => n.quitarEquipo(1)],
+    ['mover a un jugador de equipo', (n: NuevaRonda) => n.moverAlEquipo(ID_DEL_CREADOR)],
+  ])('%s olvida el Skins repetido que esperaba el permiso', (_, tocar) => {
+    red.permiso = 'cargando'
+    const p = montar()
+    toques(p, n => n.repetir.repetir(ronda({ formato_juego: 'skins', skins: SKINS })))
+    expect(p.v().repetir.esperandoPermiso).toBe(true)
+    toques(p, tocar)
+    expect(p.v().repetir.esperandoPermiso).toBe(false)
+  })
+
+  it('agregar, mover y quitar un equipo cambian los equipos del formulario', () => {
+    const p = montar()
+    toques(p, n => n.elegirCancha(CANCHA), n => n.elegirFormato('scramble'), n => n.agregarEquipo())
+    expect(p.v().form.equipos).toHaveLength(2)
+    toques(p, n => n.moverAlEquipo(ID_DEL_CREADOR))
+    expect(p.v().form.equipos[1].miembros).toContain(ID_DEL_CREADOR)
+    toques(p, n => n.quitarEquipo(1))
+    expect(p.v().form.equipos).toHaveLength(1)
+    expect(p.v().form.equipos[0].miembros).toContain(ID_DEL_CREADOR)
+  })
+
+  it.each([
+    ['sin leer las rondas no se sabe', false, [], null],
+    ['leídas y vacías, no tiene', true, [], false],
+    ['leídas y con rondas, tiene', true, [ronda()], true],
+  ])('el embudo recibe si tiene rondas recientes: %s', (_, rondasLeidas, rondasRecientes, esperado) => {
+    red.creador = { ...red.creador, rondasLeidas, rondasRecientes }
+    montar()
+    expect(m.embudo.mock.lastCall?.[0]).toMatchObject({ userId: 'u1', lista: true, tieneRecientes: esperado })
+  })
+})
+
+describe('useNuevaRonda — la ventaja del Match Play Neto', () => {
+  it('lleva los golpes del motor y el HCP que se muestra, sin cruzarlos, y el HCP a mano manda en el que se muestra', () => {
+    const p = montar()
+    toques(p, n => n.elegirCancha(CANCHA), n => n.elegirFormato('match_play'), n => n.club.elegirModo('neto'),
+      n => n.form.agregarRival({ nombre: 'Nico', handicap: 8 }))
+    expect(p.v().diferenciaDelMatch).toEqual({
+      jugadorA: { nombre: 'Ana', golpes: 124, hcp: 13.4 }, jugadorB: { nombre: 'Nico', golpes: 80, hcp: 9 },
+    })
+    // HCP 14 a mano: con el índice que lo da (10) se reparten los golpes; en pantalla sigue el 14 escrito.
+    toques(p, n => n.form.ponerHcpManual(n.form.rivales[0].id, 14))
+    expect(p.v().diferenciaDelMatch?.jugadorB).toEqual({ nombre: 'Nico', golpes: 100, hcp: 14 })
+    expect(p.v().jugadores[1]).toMatchObject({ nombre: 'Nico', indice: 10, hcpManual: 14, indicePropio: 8 })
+  })
+
+  it('no existe en Gross ni con un jugador solo', () => {
+    const p = montar()
+    toques(p, n => n.elegirCancha(CANCHA), n => n.elegirFormato('match_play'), n => n.club.elegirModo('neto'))
+    expect(p.v().diferenciaDelMatch).toBeNull()
+    toques(p, n => n.form.agregarRival({ nombre: 'Nico', handicap: 8 }), n => n.club.elegirModo('gross'))
+    expect(p.v().diferenciaDelMatch).toBeNull()
+  })
+})
+
+describe('useNuevaRonda — lo que puede tocar la vista', () => {
+  it('las acciones que arrastran otra cosa no están en el tipo: solo sus manejadores', () => {
+    // Lo comprueba tsc: si una vuelve al tipo, su `@ts-expect-error` sobra y no compila.
+    const saltarse = (n: NuevaRonda) => [
+      // @ts-expect-error acoplada
+      n.form.elegirFormato,
+      // @ts-expect-error acoplada
+      n.form.setModo,
+      // @ts-expect-error acoplada
+      n.form.elegirCancha,
+      // @ts-expect-error acoplada
+      n.form.limpiarCancha,
+      // @ts-expect-error acoplada
+      n.form.elegirHoyos,
+      // @ts-expect-error acoplada
+      n.form.setTees,
+      // @ts-expect-error acoplada
+      n.form.agregarEquipoRival,
+      // @ts-expect-error acoplada
+      n.form.quitarEquipo,
+      // @ts-expect-error acoplada
+      n.form.moverAlEquipo,
+      // @ts-expect-error acoplada
+      n.form.repetirRonda,
+      // @ts-expect-error acoplada
+      n.form.precargarUltimaRonda,
+      // @ts-expect-error acoplada
+      n.club.restaurar,
+      // @ts-expect-error acoplada
+      n.timba.elegir,
+      // @ts-expect-error acoplada
+      n.timba.soltar,
+      // @ts-expect-error acoplada
+      n.skins.elegir,
+      // @ts-expect-error acoplada
+      n.skins.soltar,
+    ]
+    expect(saltarse).toBeTypeOf('function')
+  })
+
+  it('el formato que viaja es el del juego, no el individual de base', () => {
+    const p = montar()
+    toques(p, n => n.elegirCancha(CANCHA))
+    expect(p.v().formatoQueViaja).toBe('stroke_play')
+    toques(p, n => n.elegirSkins())
+    expect([p.v().form.formato, p.v().formatoQueViaja]).toEqual(['stroke_play', 'skins'])
+    toques(p, n => n.elegirTimba())
+    expect([p.v().form.formato, p.v().formatoQueViaja]).toEqual(['stroke_play', 'personalizado'])
+  })
+})
+
+describe('useNuevaRonda — crear', () => {
+  const conServidor = () => {
+    const fetch = vi.fn(async (_url: string, _init: { body: string }) => ({ ok: true, json: async () => ({ ok: true, codigo: 'ABC123' }) }))
     vi.stubGlobal('fetch', fetch)
+    return { fetch, cuerpo: () => JSON.parse(fetch.mock.calls[0][1].body) as Record<string, unknown> }
+  }
+  const crearCuandoSePueda = async (p: Montado, { fetch }: ReturnType<typeof conServidor>) => {
+    await waitFor(() => expect(p.v().cta).toMatchObject({ habilitado: true, problema: null }))
+    await act(async () => p.v().crear())
+    expect(fetch).toHaveBeenCalledTimes(1)
+  }
+
+  it('con Skins viaja como skins, con sus reglas y un solo anotador', async () => {
+    m.contextoSkins.mockResolvedValue({
+      jugadores: [12, 8].map(courseHandicap => ({ nombre: '', courseHandicap })),
+      hoyos: Array.from({ length: 18 }, (_, i) => ({ numero: i + 1, par: 4, si: i + 1 })),
+    })
+    const servidor = conServidor()
+    const p = montar()
+    toques(p, n => n.elegirCancha(CANCHA), n => n.form.agregarRival({ nombre: 'Nico', handicap: 8 }), n => n.elegirSkins(),
+      n => n.skins.setSkins(s => s && { ...s, pozoPorJugador: 7000 }))
+    await crearCuandoSePueda(p, servidor)
+    expect(servidor.cuerpo()).toMatchObject({
+      formato_juego: 'skins', modo_juego: 'neto', admin_mode: true, reglas_juego: { modo: 'neto', hcpPct: 100, pozoPorJugador: 7000 },
+    })
+  })
+
+  it('con Timba viaja como personalizado, con sus reglas y un solo anotador', async () => {
+    const servidor = conServidor()
+    const p = montar()
+    toques(p, n => n.elegirCancha(CANCHA), ...['Nico', 'Pedro', 'Tomás'].map(nombre => (n: NuevaRonda) => n.form.agregarRival({ nombre, handicap: 8 })),
+      n => n.elegirTimba(), n => n.timba.setTimba(t => t && sortear(t, n.jugadoresDeLaTimba.map(j => j.id), () => 0)))
+    await crearCuandoSePueda(p, servidor)
+    const cuerpo = servidor.cuerpo()
+    expect(cuerpo).toMatchObject({ formato_juego: 'personalizado', modo_juego: 'gross', admin_mode: true })
+    expect(cuerpo.reglas_juego).toMatchObject({ plantilla: 'colombiana', modo: 'gross', sorteo: expect.any(Array) })
+    expect(cuerpo.jugadores).toHaveLength(4)
+  })
+
+  it('con «Solo equipos» viajan los equipos de club y no los de jugadores', async () => {
+    const servidor = conServidor()
+    const p = montar()
+    toques(p, n => n.elegirCancha(CANCHA), n => n.elegirFormato('scramble'), n => n.club.elegirSoloEquipos(true), n => n.club.escribirHandicap(0, '8'))
+    await crearCuandoSePueda(p, servidor)
+    expect(servidor.cuerpo()).toMatchObject({
+      formato_juego: 'scramble', equipos_de_club: { equipos: [{ nombre: 'Equipo 1', handicap: 8 }], quien_anota: null }, jugadores: [{ nombre: 'Ana' }],
+    })
+    expect(servidor.cuerpo()).not.toHaveProperty('equipos')
+  })
+
+  it('no crea mientras un Skins repetido espera el permiso; cancelarlo la libera', async () => {
+    red.permiso = 'cargando'
+    const { fetch } = conServidor()
+    const p = montar()
+    toques(p, n => n.repetir.repetir(ronda({ formato_juego: 'skins', skins: SKINS })))
+    await act(async () => p.v().crear())
+    expect(fetch).not.toHaveBeenCalled()
+    toques(p, n => n.repetir.cancelarSkins())
+    await act(async () => p.v().crear())
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['cada uno en su celular: a su propia tarjeta', '/ronda-libre/ABC123/score', [
+      (n: NuevaRonda) => n.form.agregarRival({ nombre: 'Nico', handicap: 8 }), (n: NuevaRonda) => n.form.elegirQuienAnota(false),
+    ]],
+    ['un celular por equipo: a la del grupo', '/ronda-libre/ABC123/score-grupo', [
+      (n: NuevaRonda) => n.elegirFormato('scramble'), (n: NuevaRonda) => n.club.elegirSoloEquipos(true),
+      (n: NuevaRonda) => n.club.agregar(), (n: NuevaRonda) => n.club.elegirQuienAnota('cada_equipo'),
+    ]],
+  ])('si otros anotan queda en «Ronda creada», desde arriba; empezar lleva a anotar (%s)', async (_, ruta, pasos) => {
+    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
+    const servidor = conServidor()
+    const p = montar()
+    act(() => p.v().empezar())
+    expect(m.push).not.toHaveBeenCalled()
+    toques(p, n => n.elegirCancha(CANCHA), ...pasos)
+    await crearCuandoSePueda(p, servidor)
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ top: 0 }))
+    expect(p.v().destino).toBeNull()
+    expect(m.replace).not.toHaveBeenCalled()
+    act(() => p.v().empezar())
+    expect(m.push.mock.calls).toEqual([[ruta]])
+    scrollTo.mockRestore()
+  })
+
+  it('al crear recuerda la cancha y va directo al anotador, sin dejar el formulario atrás', async () => {
+    const { fetch } = conServidor()
     const p = montar()
     toques(p, n => n.elegirCancha(CANCHA))
     m.recordarUltimaCancha.mockClear()
