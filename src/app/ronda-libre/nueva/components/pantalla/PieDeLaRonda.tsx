@@ -11,10 +11,15 @@ export const pieStyle: CSSProperties = {
   // tapaba y el botón solo se veía al llegar al final. Sin barra, el safe-area lo saca de la zona del gesto.
   position: 'sticky', bottom: 'var(--bottom-nav-height)', zIndex: 5, margin: '0 -16px',
   // Abajo, además, lo que sobresale el botón redondo de «Jugar»: tapaba la línea que explica por qué no se puede.
-  padding: '12px 16px max(calc(12px + var(--bottom-nav-overhang)), calc(12px + env(safe-area-inset-bottom, 0px) - var(--bottom-nav-height)))',
+  // `--pie-aire` y `--pie-boton` los achica la pantalla de dos pasos en los teléfonos bajos (`.nueva-ronda-dos-pasos`, globals.css).
+  padding: 'var(--pie-aire, 12px) 16px max(calc(var(--pie-aire, 12px) + var(--bottom-nav-overhang)), calc(12px + env(safe-area-inset-bottom, 0px) - var(--bottom-nav-height)))',
   background: 'var(--bg)', borderTop: '1px solid var(--border)',
-  display: 'flex', flexDirection: 'column', gap: 6,
+  display: 'flex', flexDirection: 'column', gap: 'var(--pie-separacion, 6px)',
 }
+
+/** El botón de oro del pie. */
+export const botonDelPieStyle = (habilitado: boolean, creando: boolean): CSSProperties =>
+  ({ ...botonDeOroStyle(habilitado, creando), minHeight: 'var(--pie-boton, 52px)' })
 
 /**
  * El botón de la pantalla, pegado abajo: dice adónde lleva («Ir al hoyo 10») o qué falta. El detalle del problema va en
@@ -30,7 +35,7 @@ export function PieDeLaRonda({ cta, creando, onCrear, extra }: { cta: EstadoDelC
         disabled={!cta.habilitado}
         aria-describedby={detalle ? 'nueva-ronda-aviso' : undefined}
         onClick={onCrear}
-        style={botonDeOroStyle(cta.habilitado, creando)}
+        style={botonDelPieStyle(cta.habilitado, creando)}
       >
         {cta.texto}
       </button>

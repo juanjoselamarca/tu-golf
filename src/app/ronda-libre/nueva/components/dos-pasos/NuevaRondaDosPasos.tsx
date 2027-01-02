@@ -60,6 +60,7 @@ export function NuevaRondaDosPasos({ nueva }: { nueva: NuevaRonda }) {
     <div
       ref={raiz}
       data-vista={vista}
+      className="nueva-ronda-dos-pasos"
       inert={nueva.creando}
       style={{ background: colores.fondo, flex: '1 0 auto', padding: '8px 16px 0', display: 'flex', flexDirection: 'column' }}
     >

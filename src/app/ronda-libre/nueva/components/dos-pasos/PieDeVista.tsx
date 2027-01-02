@@ -1,9 +1,8 @@
 'use client'
 
-import { botonDeOroStyle } from '@/app/organizador/nuevo/pasos/estilos'
 import type { EstadoDelCta } from '../../hooks/texto-del-cta'
 import { estiloDeAviso } from '../estilos'
-import { pieStyle } from '../pantalla/PieDeLaRonda'
+import { botonDelPieStyle, pieStyle } from '../pantalla/PieDeLaRonda'
 
 /**
  * El botón de una vista que no crea la ronda («Elegir jugadores», «Listo»), pegado abajo. Si algo falta, el botón lo nombra
@@ -19,7 +18,7 @@ export function PieDeVista({ cta, onSeguir }: { cta: EstadoDelCta; onSeguir: () 
         disabled={!cta.habilitado}
         aria-describedby={detalle ? 'nueva-ronda-falta' : undefined}
         onClick={onSeguir}
-        style={botonDeOroStyle(cta.habilitado, false)}
+        style={botonDelPieStyle(cta.habilitado, false)}
       >
         {cta.texto}
       </button>

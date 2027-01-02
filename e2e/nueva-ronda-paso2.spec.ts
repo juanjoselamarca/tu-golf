@@ -174,6 +174,27 @@ test('«atrás» desde el anotador sale de «Nueva ronda», como en la clásica:
   expect(await enLaBase()).toHaveLength(antes + 1)
 })
 
+test('en un teléfono bajo el pie ocupa poco y se llega a todo con scroll, sin nada debajo de él', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await abrir(page, 'dos-pasos', 'Stroke Play', 'Neto')
+  await boton(page, 'Poner índice').click()
+  await llenar(page, { indice: '12.4' })
+  await boton(page, 'Agregar jugador').click()
+  await vista(page, 'agregar')
+  await boton(page, /^Andrés Prueba/).click()
+  await boton(page, /^Benjamín Ensayo/).click()
+  await boton(page, 'Agregar 2 jugadores').click()
+  await vista(page, 'paso2')
+  const caja = async (l: Locator) => (await l.boundingBox())!
+  const pie = cta(page).locator('..')
+  expect((await caja(pie)).height).toBeLessThanOrEqual(84)
+  expect((await caja(cta(page))).height).toBeGreaterThanOrEqual(44)
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await expect(page.getByRole('note')).toHaveCount(2)
+  const ultimo = await caja(boton(page, 'Cada uno la suya'))
+  expect(ultimo.y + ultimo.height).toBeLessThanOrEqual((await caja(pie)).y)
+})
+
 test('una cuenta sin índice se avisa y se le puede poner; a un varón no se le ofrece el Rojo', async ({ page }) => {
   await page.route('**/api/profiles/search*', r => r.fulfill({
     json: { results: [{ id: '00000000-0000-4000-8000-000000000001', name: 'Cristián Cuenta', indice: null, genero: 'M' }] },
