@@ -108,6 +108,11 @@ export interface SetupDeCancha {
   details: CourseDetails | null
   tees: CourseTee[]
   loops: CourseLoop[]
+  /**
+   * La carta de DAMAS hermana no se pudo leer: faltaría «Rojo · Damas» en `tees`. No es «no existe»: a quien juega desde el
+   * Rojo no se le cambia el tee, y su ronda espera la lectura (`useNuevaRonda`). A los demás no los afecta.
+   */
+  rojoSinLeer?: true
 }
 
 export const SETUP_DE_CANCHA_VACIO: SetupDeCancha = { details: null, tees: [], loops: [] }
@@ -338,14 +343,16 @@ export async function fetchSetupDeCancha(courseId: string): Promise<SetupDeCanch
 
   const propios = (tees as CourseTee[] | null) ?? []
   let elegibles: CourseTee[]
+  let rojoSinLeer = false
   try {
     elegibles = await teesQueOfreceLaRondaLibre(supabase, courseId, propios)
   } catch (err) {
-    // Sin la carta hermana igual se juega: los tees propios (sin el rojo de varones); solo falta «Rojo · Damas».
+    // Sin la carta hermana igual se juega: los tees propios (sin el rojo de varones); solo falta «Rojo · Damas», y se dice.
+    rojoSinLeer = true
     await captureError(err, { context: 'ronda-libre.nueva.rojo-de-damas', level: 'warning', meta: { courseId } })
     elegibles = sinRojoDeVarones(propios)
   }
-  return { details, tees: ordenarPorColor(elegibles), loops }
+  return { details, tees: ordenarPorColor(elegibles), loops, ...(rojoSinLeer ? { rojoSinLeer: true as const } : {}) }
 }
 
 /** Modelo actual: cada recorrido es una fila hija de `courses`. */

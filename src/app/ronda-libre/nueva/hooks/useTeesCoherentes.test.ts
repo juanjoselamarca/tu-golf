@@ -11,7 +11,7 @@ const SOLO_ROJO = [tee('rojo', 'F')]
 const rival = (tees: string | null, genero: string | null): RivalDelCreador =>
   ({ id: 'r1', tipo: 'cuenta', nombre: 'Nico', telefono: '', handicap: 10, tees, profileId: 'p1', genero })
 
-function correr(args: { tees: CourseTee[]; teeGlobal: string; generoDelCreador: string | null; rivales?: RivalDelCreador[] }) {
+function correr(args: { rojoSinLeer?: boolean; tees: CourseTee[]; teeGlobal: string; generoDelCreador: string | null; rivales?: RivalDelCreador[] }) {
   const onTeeGlobal = vi.fn()
   const onTeeDeRival = vi.fn()
   renderHook(() => useTeesCoherentes({ recorridos: [], rivales: [], ...args, onTeeGlobal, onTeeDeRival }))
@@ -31,6 +31,14 @@ describe('useTeesCoherentes: el creador sin un tee que la cancha publique queda 
     const r = correr({ tees: [], teeGlobal: 'blanco', generoDelCreador: 'M', rivales: [rival('azul', 'M')] })
     expect(r.onTeeGlobal).not.toHaveBeenCalled()
     expect(r.onTeeDeRival).not.toHaveBeenCalled()
+  })
+  it('con el rojo de damas sin leer, a quien juega desde el rojo no se le cambia el tee; a los demás sí se les corrige', () => {
+    const args = { tees: [tee('azul'), tee('blanco')], teeGlobal: 'rojo', generoDelCreador: 'F' }
+    const sinLeer = correr({ ...args, rojoSinLeer: true, rivales: [rival('rojo', 'F'), rival('dorado', 'M')] })
+    expect(sinLeer.onTeeGlobal).not.toHaveBeenCalled()
+    expect(sinLeer.onTeeDeRival.mock.calls).toEqual([[1, 'blanco']])
+    // Leído y sin rojo: ahí sí no existe.
+    expect(correr(args).onTeeGlobal).toHaveBeenCalledWith('blanco')
   })
   it('a un rival varón con un tee que la ficha no publica no se le pasa al rojo: vuelve a heredar (y su tarjeta pide tee)', () => {
     const r = correr({ tees: SOLO_ROJO, teeGlobal: 'rojo', generoDelCreador: 'F', rivales: [rival('azul', 'M')] })

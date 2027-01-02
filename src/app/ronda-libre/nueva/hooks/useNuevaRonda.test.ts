@@ -21,6 +21,8 @@ const red = vi.hoisted(() => ({
   errorDeTees: false,
   cargandoLaCancha: false,
   conHoyos: true,
+  rojoSinLeer: undefined as true | undefined,
+  releyendo: false,
 }))
 const m = vi.hoisted(() => ({
   push: vi.fn(), replace: vi.fn(), recordarUltimaCancha: vi.fn(), marcarCanchaPrecargada: vi.fn(),
@@ -50,6 +52,7 @@ vi.mock('./useSetupDeCancha', () => ({
   useSetupDeCancha: ({ courseId }: { courseId: string | null }) => ({
     details: { par_total: 72, has_holes: red.conHoyos }, tees: red.sinTees, loops: red.loops, recorridosElegidos: red.recorridosElegidos,
     setRecorridosElegidos: m.setRecorridosElegidos, cargando: courseId !== null && red.cargandoLaCancha, error: red.errorDeTees, reintentar: m.reintentarTees,
+    rojoSinLeer: red.rojoSinLeer, releyendo: red.releyendo,
   }),
 }))
 vi.mock('./useHandicapDeCancha', () => ({
@@ -94,6 +97,8 @@ beforeEach(() => {
   red.errorDeTees = false
   red.cargandoLaCancha = false
   red.conHoyos = true
+  red.rojoSinLeer = undefined
+  red.releyendo = false
   red.indiceParaHcp = { estado: 'listo', indice: 10 }
   for (const f of Object.values(m)) f.mockReset()
   // La lectura del Skins no llega nunca: lo que se prueba acá frena antes.
@@ -162,6 +167,23 @@ describe('useNuevaRonda — qué aviso gana', () => {
     p.rerender()
     expect(p.v().cta).toMatchObject({ texto: 'Ir al hoyo 1', habilitado: true })
     expect(p.v().reintentar).toBeUndefined()
+  })
+
+  it('el rojo de damas sin leer frena solo si alguien juega desde el Rojo, con «Reintentar»', () => {
+    red.rojoSinLeer = true
+    const p = montar()
+    toques(p, n => n.repetir.repetir(ronda()))
+    expect(p.v().cta).toMatchObject({ texto: 'Ir al hoyo 1', habilitado: true })
+    toques(p, n => n.cambiarTeeDelCreador('rojo'))
+    expect(p.v().cta).toMatchObject({ texto: 'No cargó el tee Rojo', habilitado: false })
+    act(() => p.v().reintentar?.())
+    expect(m.reintentarTees).toHaveBeenCalledTimes(1)
+    red.releyendo = true
+    p.rerender()
+    expect(p.v().cta).toMatchObject({ texto: 'Cargando la cancha…', habilitado: false })
+    expect(p.v().reintentar).toBeUndefined()
+    toques(p, n => n.cambiarTeeDelCreador('azul'))
+    expect(p.v().cta.habilitado).toBe(true)
   })
 
   it('sin tees y sin índice, primero los tees: el índice se arregla escribiendo, los tees no', () => {

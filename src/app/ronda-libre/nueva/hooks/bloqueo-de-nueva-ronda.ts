@@ -29,6 +29,9 @@ export function problemaDelJuegoConLaCancha(
  */
 export const TEES_SIN_CARGAR: ProblemaDeLaRonda = { titulo: 'No cargaron los tees', detalle: 'Reintenta o cambia la cancha.', esError: true }
 
+/** Alguien juega desde el Rojo y la carta de damas no se pudo leer (`SetupDeCancha.rojoSinLeer`): sin ella no hay su rating. */
+export const ROJO_SIN_LEER: ProblemaDeLaRonda = { titulo: 'No cargó el tee Rojo', detalle: 'Reintenta o elige otro tee.', esError: true }
+
 /** La cancha elegida todavía se está leyendo: sus tees y sus nueves no se saben, así que tampoco se crea. Termina sola. */
 export const CARGANDO_LA_CANCHA: ProblemaDeLaRonda = { titulo: 'Cargando la cancha…', detalle: 'Un momento.' }
 
@@ -37,7 +40,7 @@ export interface BloqueosDeLaRonda {
   /** Un Skins repetido que espera el permiso (`useRepetirRonda`). */
   repetir: ProblemaDeLaRonda | null
   nueves: ProblemaDeLaRonda | null
-  /** `TEES_SIN_CARGAR` o `CARGANDO_LA_CANCHA` */
+  /** `TEES_SIN_CARGAR`, `ROJO_SIN_LEER` o `CARGANDO_LA_CANCHA` */
   tees: ProblemaDeLaRonda | null
   /** Nombres y tees que faltan (`useFormularioDeRonda`). */
   formulario: ProblemaDeLaRonda | null

@@ -289,6 +289,30 @@ describe('useSetupDeCancha — el plazo: «cargando» siempre termina', () => {
     expect(result.current).toMatchObject({ cargando: true, reintentando: false })
   })
 
+  it('«Reintentar» por el rojo de damas: lo que llegó sigue vigente, conserva los nueves y otro fallo no lo tapa', async () => {
+    const pedidas = lecturas()
+    const { result } = montar('A')
+    const sinRojo = { ...setupCon(['azul'], ['Norte', 'Sur', 'Este']), rojoSinLeer: true as const }
+    await pedidas[0].llega(sinRojo)
+    expect(result.current).toMatchObject({ cargando: false, error: false, rojoSinLeer: true, releyendo: false })
+    act(() => result.current.setRecorridosElegidos(['Este', 'Sur']))
+
+    act(() => result.current.reintentar())
+    expect(result.current).toMatchObject({ cargando: false, releyendo: true, reintentando: false, recorridosElegidos: ['Este', 'Sur'] })
+    await pedidas[1].falla()
+    expect(result.current).toMatchObject({ error: false, releyendo: false, rojoSinLeer: true, recorridosElegidos: ['Este', 'Sur'] })
+
+    act(() => result.current.reintentar())
+    await pasar(PLAZO_DE_LA_CANCHA_MS)
+    expect(result.current).toMatchObject({ error: false, releyendo: false, rojoSinLeer: true })
+
+    act(() => result.current.reintentar())
+    await pedidas[3].llega(setupCon(['azul', 'rojo'], ['Norte', 'Sur', 'Este']))
+    expect(result.current).toMatchObject({ releyendo: false, recorridosElegidos: ['Este', 'Sur'] })
+    expect(result.current.rojoSinLeer).toBeUndefined()
+    expect(result.current.tees.map(t => t.nombre)).toEqual(['azul', 'rojo'])
+  })
+
   it('una cancha que no publica tees no es un error ni queda cargando', async () => {
     const pedidas = lecturas()
     const { result } = montar()
