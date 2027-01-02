@@ -1,8 +1,8 @@
 // Canario: un body malformado se responde con 400, no con 500.
 // `await req.json()` suelto revienta con un JSON cortado, y desestructurar un `null` también: el cliente recibía un
 // 500 y varias rutas dejaban un error falso en `error_logs`. Dos partes: las rutas arregladas, llamadas de verdad, y
-// un escaneo de las lecturas sin `try` ni `.catch`. El escaneo NO ve un `null` desestructurado fuera del `try` (hoy:
-// `/api/game`, zona crítica, pendiente): eso solo lo cubre llamar a la ruta.
+// un escaneo de las lecturas sin `try` ni `.catch`. El escaneo NO ve un `null` desestructurado fuera del `try` (así
+// fallaba `/api/game`, que tiene el caso en su propio `route.test.ts`): eso solo lo cubre llamar a la ruta.
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { readdirSync, readFileSync } from 'fs'
 import { join } from 'path'
@@ -35,6 +35,7 @@ const RUTAS: Ruta[] = [
   ['admin/rondas-libres/[id]/scores', 'PATCH', () => import('@/app/api/admin/rondas-libres/[id]/scores/route')],
   ['admin/taiger/playground', 'POST', () => import('@/app/api/admin/taiger/playground/route')],
   ['admin/users/[id]', 'PATCH', () => import('@/app/api/admin/users/[id]/route')],
+  ['import/confirm', 'POST', () => import('@/app/api/import/confirm/route')],
   ['ronda-libre/create', 'POST', () => import('@/app/api/ronda-libre/create/route')],
   ['rounds/import', 'POST', () => import('@/app/api/rounds/import/route')],
   ['taiger/chat', 'POST', () => import('@/app/api/taiger/chat/route')],
@@ -73,7 +74,6 @@ it('taiger/followups: body cortado → 200 sin sugerencias (su contrato) y sin e
 /** Pendientes conocidos: se sacan de acá al arreglarlos. */
 const PENDIENTES = [
   'fedegolf/vincular/route.ts', // la cambia el PR #1265
-  'import/confirm/route.ts', // zona crítica: va en su propio PR
 ]
 
 /** Lecturas del body sin `.catch(` ni un `try {` en la misma línea o en la anterior. */
