@@ -99,6 +99,8 @@ export interface CourseDetails {
   course_rating: number | null
   slope_rating: number | null
   has_holes: boolean
+  /** El nombre de la cancha en la base y su club, para mostrar el oficial: el elegido puede ser solo el recorrido. */
+  ficha: FichaDeLaRonda
 }
 
 export type CourseTee = TeeDeLaRondaLibre
@@ -317,7 +319,7 @@ export async function fetchSetupDeCancha(courseId: string): Promise<SetupDeCanch
     { data: tees, error: errorDeTees },
     { data: children, error: errorDeHijos },
   ] = await Promise.all([
-    supabase.from('courses').select('par_total, course_rating, slope_rating').eq('id', courseId).maybeSingle(),
+    supabase.from('courses').select('nombre, fedegolf_club_id, par_total, course_rating, slope_rating').eq('id', courseId).maybeSingle(),
     supabase.from('course_holes').select('*', { count: 'exact', head: true }).eq('course_id', courseId),
     consultaDeTees(supabase, courseId),
     supabase.from('courses').select('id, loop_nombre, par_total').eq('parent_id', courseId).order('loop_nombre'),
@@ -334,6 +336,7 @@ export async function fetchSetupDeCancha(courseId: string): Promise<SetupDeCanch
         course_rating: course.course_rating,
         slope_rating: course.slope_rating,
         has_holes: (holeCount || 0) > 0,
+        ficha: { nombre: course.nombre, fedegolf_club_id: course.fedegolf_club_id },
       }
     : null
 

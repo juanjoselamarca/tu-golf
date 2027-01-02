@@ -1,13 +1,16 @@
 // Una cancha (recorrido) en la lista del selector: estrella de favorita, nombre, club, recorridos y par. Movida tal
 // cual desde CourseSelector.tsx al ordenarlo (PR 6 crear torneo v4).
 
+import { canchaOficial } from '@/golf/courses/club-oficial'
 import type { MergedCourse } from './catalogo'
 import { StarIcon } from './piezas'
 import { C } from './tokens'
 
-export function ItemDeCancha({ course, showClub = true, isSearchResult = false, fav, onElegir, onFavorito }: {
+export function ItemDeCancha({ course, showClub = true, conNombreOficial = false, isSearchResult = false, fav, onElegir, onFavorito }: {
   course: MergedCourse
   showClub?: boolean
+  /** El club va en el nombre («C.G. La Dehesa (Norte)») y no en una segunda línea. */
+  conNombreOficial?: boolean
   isSearchResult?: boolean
   fav: boolean
   onElegir: () => void
@@ -15,6 +18,8 @@ export function ItemDeCancha({ course, showClub = true, isSearchResult = false, 
 }) {
   // Only show verification dot for non-fedegolf search results
   const showVerifiedDot = isSearchResult && course.fuente !== 'fedegolf' && course.verified
+  const clubEnElNombre = conNombreOficial && showClub && !!course.clubName
+  const clubAparte = showClub && !!course.clubName && !clubEnElNombre
   return (
     <div
       style={{
@@ -69,7 +74,7 @@ export function ItemDeCancha({ course, showClub = true, isSearchResult = false, 
             wordBreak: 'break-word',
           }}
         >
-          {course.displayName}
+          {clubEnElNombre ? canchaOficial(`${course.clubName} - ${course.displayName}`) : course.displayName}
         </div>
         <button
           type="button"
@@ -100,7 +105,7 @@ export function ItemDeCancha({ course, showClub = true, isSearchResult = false, 
       </div>
       {/* Row 2: Club + Par + loops badge + V/D toggle */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        {showClub && course.clubName && (
+        {clubAparte && (
           <span
             style={{
               fontSize: 12,
@@ -115,7 +120,7 @@ export function ItemDeCancha({ course, showClub = true, isSearchResult = false, 
             {course.clubName}
           </span>
         )}
-        {!showClub || !course.clubName ? <span style={{ flex: 1 }} /> : null}
+        {clubAparte ? null : <span style={{ flex: 1 }} />}
         {course.loops.length >= 2 && (
           <span
             style={{

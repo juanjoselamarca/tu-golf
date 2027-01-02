@@ -12,6 +12,7 @@ export function VistaCancha({ nueva, nav }: { nueva: NuevaRonda; nav: Navegacion
     <>
       <CabeceraDeVista titulo="Cancha" onVolver={nav.cerrar} />
       <CourseSelector
+        conNombreOficial
         // Quien cambia la cancha viene a escribir. Sin cancha no: el teclado taparía «Tus últimas rondas», el toque más corto.
         enfocarAlAbrir={!!nueva.form.cancha}
         bajoElBuscador={<RondasRecientes rondas={nueva.creador.rondasRecientes} onRepetir={r => { nueva.repetir.repetir(r); nav.cerrar() }} />}
