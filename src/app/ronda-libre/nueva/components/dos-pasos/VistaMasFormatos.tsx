@@ -47,7 +47,7 @@ export function VistaMasFormatos({ nueva, nav }: { nueva: NuevaRonda; nav: Naveg
             onClick={() => tocar(e)}
             style={{
               appearance: 'none', width: '100%', minHeight: 64, padding: '8px 0', border: 0, borderBottom: '1px solid var(--border)',
-              background: 'transparent', color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 12, fontFamily: 'inherit',
+              background: 'transparent', color: 'var(--text)', display: 'flex', alignItems: 'center', gap: 16, fontFamily: 'inherit',
               textAlign: 'left', cursor: 'pointer',
             }}
           >
