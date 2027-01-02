@@ -485,12 +485,14 @@ describe('el índice', () => {
     expect(cuerpo().jugadores[0]).toMatchObject({ user_id: 'u1', handicap: 9 })
   })
 
-  it('si basta con el índice de uno cualquiera no hay a quién nombrar: lo dice el pie', async () => {
+  it('si basta con el índice de uno cualquiera no hay a quién nombrar: lo dice el botón, una sola vez', async () => {
     red.creador = creador({ indice: null })
     await alPaso2()
     await agregar(/^Pía/)
     expect(screen.queryByRole('note')).toBeNull()
-    expect(enElPie()).toBe('Escribe el índice de al menos un jugador.')
+    expect([cta().textContent, enElPie()]).toEqual(['Índice requerido', ''])
+    // El botón apagado no se anuncia: el lector de pantalla lo oye en el aviso.
+    expect(document.getElementById('nueva-ronda-aviso')?.parentElement?.textContent).toContain('Índice requerido')
   })
 
   it('«Plus» pone el signo que el teclado numérico no trae', async () => {

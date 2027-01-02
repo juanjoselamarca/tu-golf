@@ -81,7 +81,7 @@ test('hoyos, fecha y salida', async ({ page }) => {
 test('cancha de recorridos: los nueves, su orden y su salida', async ({ page }) => {
   await elegirCancha(page, 'Club de Golf Rocas', /Club de Golf Rocas|C\.G\. Rocas/i)
   await boton(page, '18 hoyos').click()
-  const nueves = page.getByRole('group', { name: 'Hoyos' }).nth(1)
+  const nueves = page.getByRole('group', { name: 'Recorrido' })
   await expect(nueves.getByRole('button')).toHaveCount(3)
   await expect(nueves.locator('[aria-pressed="true"]')).toHaveCount(2)
   const primero = nueves.getByRole('button', { name: /1°$/ })

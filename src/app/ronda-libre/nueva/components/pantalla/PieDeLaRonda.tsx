@@ -17,6 +17,9 @@ export const pieStyle: CSSProperties = {
   // `--pie-aire` y `--pie-boton` los achica la pantalla de dos pasos en los teléfonos bajos (`.nueva-ronda-dos-pasos`, globals.css).
   padding: 'var(--pie-aire, 12px) 16px max(calc(var(--pie-aire, 12px) + var(--bottom-nav-overhang)), calc(12px + env(safe-area-inset-bottom, 0px) - var(--bottom-nav-height)))',
   background: 'var(--bg)', borderTop: '1px solid var(--border)',
+  // La barra inferior es traslúcida: la de dos pasos pinta el fondo del pie también debajo de ella, para que la lista no se
+  // transparente entre sus íconos.
+  boxShadow: 'var(--pie-bajo-la-barra, none)',
   display: 'flex', flexDirection: 'column', gap: 'var(--pie-separacion, 6px)',
 }
 

@@ -136,6 +136,19 @@ describe('hoyos, fecha y salida', () => {
     expect(within(screen.getByRole('dialog')).getAllByRole('group').map(g => g.getAttribute('aria-label'))).toEqual(['Sur, 1 al 9', 'Norte, 10 al 18'])
   })
 
+  it('los nueves llevan su rótulo «Recorrido»: «Azul, Blanca, Roja» solos se leen como tees', () => {
+    red.loops = [{ recorrido: 'Azul', holes: 9 }, { recorrido: 'Blanca', holes: 9 }, { recorrido: 'Roja', holes: 9 }]
+    montar()
+    expect(screen.getByRole('heading', { name: 'Recorrido' })).toBeTruthy()
+    expect(within(grupo('Recorrido')).getAllByRole('button').map(b => b.textContent)).toEqual(['Azul', 'Blanca', 'Roja'])
+  })
+
+  it('en una cancha de 18 no hay rótulo de recorrido', () => {
+    montar()
+    tocar('9 hoyos')
+    expect(screen.queryByRole('heading', { name: 'Recorrido' })).toBeNull()
+  })
+
   it('falta un nueve: el botón lo dice y no avanza', () => {
     red.loops = [{ recorrido: 'Norte', holes: 9 }, { recorrido: 'Sur', holes: 9 }, { recorrido: 'Oriente', holes: 9 }]
     montar()

@@ -231,6 +231,23 @@ describe('ArreglarEquipos', () => {
     expect(flecha(/^Carla: /)).toContain('arrow-up')
   })
 
+  it('en columnas: quien crea la ronda no se cambia de equipo, y un candado lo dice en la columna de las flechas', () => {
+    hoja(true)
+    const columna = screen.getByText('Ana').parentElement?.children[1] as HTMLElement
+    expect(columna).toBe(screen.getByRole('img', { name: 'Fijo en este equipo' }))
+    expect(columna.querySelector('svg')).toBeTruthy()
+  })
+
+  it('en columnas: con un solo equipo nadie se mueve, así que no hay candado', () => {
+    render(
+      <ArreglarEquipos
+        enColumnas formato="best_ball" equipos={[{ nombre: '', miembros: [ID_DEL_CREADOR, 'r1'] }]} rivales={[rival('r1', 'Pedro')]} nombreDelCreador="Ana"
+        onAgregarEquipo={vi.fn()} onQuitarEquipo={vi.fn()} onRenombrarEquipo={vi.fn()} onMoverAlEquipo={vi.fn()}
+      />,
+    )
+    expect(screen.queryByRole('img')).toBeNull()
+  })
+
   it('la clásica no anuncia ni realza', () => {
     const { container } = hoja(false)
     fireEvent.click(screen.getByRole('button', { name: `Cambiar con ${LARGO}` }))
