@@ -359,7 +359,8 @@ function parejasEnDosLineas(en: HTMLElement) {
   expect(frase).toMatch(/^\S+ y \S+ contra \S+ y \S+$/)
   const lineas = [...(en.querySelector('.sr-only + [aria-hidden]')?.children ?? [])] as HTMLElement[]
   expect(lineas.map(l => l.textContent)).toEqual(frase.split(' contra ').map(p => p.replace(' y ', ' · ')))
-  expect(lineas.every(l => l.style.textOverflow === 'ellipsis' && l.style.whiteSpace === 'nowrap')).toBe(true)
+  // Un nombre largo se corta en lo suyo: nunca se lleva el de su compañero.
+  for (const l of lineas) expect([...l.children].map(n => (n as HTMLElement).style.textOverflow)).toEqual(['ellipsis', '', 'ellipsis'])
 }
 
 describe('Timba y Skins', () => {

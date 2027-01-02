@@ -9,15 +9,21 @@ import { secundario } from '../estilos'
 import { OpcionesEnFila } from '../pantalla/OpcionesEnFila'
 import { Seccion, botonDeTextoStyle } from '../pantalla/Seccion'
 
-const lineaStyle: React.CSSProperties = { display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }
+// Las columnas crecen parejo hasta lo que mide cada nombre: el corto se lee entero y solo el largo termina en «…».
+const lineaStyle: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'minmax(0, max-content) auto minmax(0, max-content)', justifyContent: 'start', whiteSpace: 'pre' }
+const nombreStyle: React.CSSProperties = { overflow: 'hidden', textOverflow: 'ellipsis' }
 
-/** Dos parejas, una por línea: con nombres largos cada una se corta en la suya. El lector de pantalla oye quién va contra quién. */
+/** Dos parejas, una por línea: un nombre largo nunca tapa a su compañero. El lector de pantalla oye quién va contra quién. */
 function DosParejas({ nombreDe, parejas }: { nombreDe: (i: number) => string; parejas: readonly [Pareja, Pareja] }) {
   return (
     <span style={{ flex: 1, minWidth: 0, fontSize: FONT_SIZE.small, lineHeight: 1.5, color: 'var(--text)' }}>
       <span className="sr-only">{parejas.map(p => p.map(nombreDe).join(' y ')).join(' contra ')}</span>
       <span aria-hidden="true" style={{ display: 'block' }}>
-        {parejas.map((p, i) => <span key={i} style={lineaStyle}>{p.map(nombreDe).join(' · ')}</span>)}
+        {parejas.map(([a, b], i) => (
+          <span key={i} style={lineaStyle}>
+            <span style={nombreStyle}>{nombreDe(a)}</span><span>{' · '}</span><span style={nombreStyle}>{nombreDe(b)}</span>
+          </span>
+        ))}
       </span>
     </span>
   )
