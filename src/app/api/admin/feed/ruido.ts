@@ -11,4 +11,5 @@ export const RUIDO_DEL_FEED: readonly string[] = [
   EVENTOS_DEL_EMBUDO.abierta,
   EVENTOS_DEL_EMBUDO.canchaElegida,
   EVENTOS_DEL_EMBUDO.jugadorAgregado,
+  EVENTOS_DEL_EMBUDO.paso2Abierto,
 ]

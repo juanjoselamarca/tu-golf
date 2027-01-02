@@ -1,6 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import type { RondaReciente } from '@/lib/data/ronda-libre-nueva'
-import { queSePrecarga } from './precarga-de-la-ronda'
+import { entradaConLaPrecarga, queSePrecarga } from './precarga-de-la-ronda'
+
+describe('entradaConLaPrecarga — quién se salta el paso 1', () => {
+  const con = (over: Partial<RondaReciente>) => ({ ronda: { ...ronda('leones'), ...over } })
+  it('quien repite su última ronda entera abre en el paso 2', () => {
+    expect(entradaConLaPrecarga(con({}))).toBe('paso2')
+    expect(entradaConLaPrecarga(con({ formato_juego: 'scramble' }))).toBe('paso2')
+  })
+  it.each([
+    ['solo la cancha', { cancha: { id: 'leones', nombre: 'C.G. Los Leones' } }],
+    ['nada', null],
+    ['una ronda sin nombre de cancha', con({ course_name: '' })],
+    ['una Timba: no se repite sola', con({ formato_juego: 'personalizado' })],
+    ['un Skins: no se repite solo', con({ formato_juego: 'skins' })],
+  ])('en el 1 con %s', (_, precarga) => {
+    expect(entradaConLaPrecarga(precarga)).toBe('paso1')
+  })
+})
 
 const ronda = (course_id: string | null): RondaReciente => ({
   course_name: 'Los Leones', cancha: { club: 'C.G. Los Leones', recorrido: null }, course_id, tees: 'Azul', holes: 18,

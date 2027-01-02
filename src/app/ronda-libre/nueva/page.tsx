@@ -18,7 +18,7 @@ import { SeccionHandicap } from './components/pantalla/SeccionHandicap'
 import { SeccionHoyos } from './components/pantalla/SeccionHoyos'
 import { SeccionJuego } from './components/pantalla/SeccionJuego'
 import { SoloEquiposDeClub } from './components/pantalla/SoloEquiposDeClub'
-import { NuevaRondaDosPasos } from './components/dos-pasos/NuevaRondaDosPasos'
+import { AbriendoNuevaRonda, NuevaRondaDosPasos } from './components/dos-pasos/NuevaRondaDosPasos'
 import { ParejasDeLaTimba } from './components/timba/ParejasDeLaTimba'
 import { useNuevaRonda } from './hooks/useNuevaRonda'
 import { usePantallaDeNuevaRonda } from './hooks/usePantallaDeNuevaRonda'
@@ -30,8 +30,8 @@ import { FONT_SIZE } from '@/lib/font-size'
  * viven en `useNuevaRonda`; acá solo se dibuja. Con el interruptor abierto, la dibuja `NuevaRondaDosPasos`.
  */
 export default function NuevaRondaLibrePage() {
-  const nueva = useNuevaRonda()
   const pantalla = usePantallaDeNuevaRonda()
+  const nueva = useNuevaRonda(pantalla.decidida ? pantalla.variante : null)
   const { creador, form, setup, club, timba, skins, repetir, handicap, forma, creada, destino, conClub, diferenciaDelMatch } = nueva
 
   // Mientras navega al anotador: «Ronda creada», a qué hoyo va y un botón de respaldo (no el formulario ya enviado).
@@ -50,7 +50,8 @@ export default function NuevaRondaLibrePage() {
     )
   }
 
-  if (pantalla === 'dos-pasos') return <NuevaRondaDosPasos nueva={nueva} />
+  if (pantalla.variante === 'dos-pasos') return <NuevaRondaDosPasos nueva={nueva} />
+  if (pantalla.esperando) return <AbriendoNuevaRonda />
 
   return (
     <div style={{ background: colores.fondo, flex: '1 0 auto', padding: '20px 16px 0' }}>

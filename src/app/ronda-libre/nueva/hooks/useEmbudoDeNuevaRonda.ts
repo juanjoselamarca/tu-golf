@@ -21,7 +21,7 @@ import {
  *
  * La visita vive en refs: un re-render, o el doble montaje de StrictMode, no repite eventos ni cambia el `visita_id`.
  */
-export function useEmbudoDeNuevaRonda({ userId, lista, tieneRecientes, hayCancha, hayOtroJugador }:
+export function useEmbudoDeNuevaRonda({ userId, variante, lista, tieneRecientes, hayCancha, hayOtroJugador, enPaso2 }:
   Omit<FotoDeLaPantalla, 'canchaPrecargada'> & { userId: string | null }): {
   /** La pantalla puso la cancha sola al abrir. Se llama al ponerla, antes de que se vea, y solo si de verdad queda una cancha puesta. */
   marcarCanchaPrecargada: () => void
@@ -37,7 +37,7 @@ export function useEmbudoDeNuevaRonda({ userId, lista, tieneRecientes, hayCancha
     try {
       const paso = avanzarEmbudo(
         estado.current ?? embudoNuevo(idDeDispositivo(globalThis.crypto), Date.now()),
-        { lista, tieneRecientes, hayCancha, canchaPrecargada: precargada.current, hayOtroJugador },
+        { variante, lista, tieneRecientes, hayCancha, canchaPrecargada: precargada.current, hayOtroJugador, enPaso2 },
         Date.now(),
       )
       estado.current = paso.estado
@@ -52,7 +52,7 @@ export function useEmbudoDeNuevaRonda({ userId, lista, tieneRecientes, hayCancha
     } catch (err) {
       void captureError(err, { context: 'ronda-libre.nueva.embudo' })
     }
-  }, [userId, lista, tieneRecientes, hayCancha, hayOtroJugador])
+  }, [userId, variante, lista, tieneRecientes, hayCancha, hayOtroJugador, enPaso2])
 
   const marcarCanchaPrecargada = useCallback(() => { precargada.current = true }, [])
   const datosDelEmbudo = useCallback(() => datosParaRondaCreada(estado.current ?? embudoNuevo(null, Date.now()), Date.now()), [])

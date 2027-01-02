@@ -101,8 +101,15 @@ const enElPie = () => document.getElementById('nueva-ronda-aviso')?.textContent
 const marcada = (name: string | RegExp) => boton(name).getAttribute('aria-pressed') === 'true' || boton(name).getAttribute('aria-checked') === 'true'
 
 /** Elige en el paso 1 cualquier formato o juego, esté a la vista o en «Más», y pasa al paso 2. */
-async function alPaso2(juego: string, modo: 'Neto' | 'Gross' = 'Neto', armar?: () => void) {
+/** Con la última ronda en su cancha se abre en el paso 2: para elegir otro juego se vuelve al 1, como lo haría el jugador. */
+async function alPaso1() {
   render(<Pantalla />)
+  const donde = () => document.querySelector('[data-vista]')?.getAttribute('data-vista')
+  if (donde() === 'paso2') tocar('Volver')
+  await enVista('paso1')
+}
+async function alPaso2(juego: string, modo: 'Neto' | 'Gross' = 'Neto', armar?: () => void) {
+  await alPaso1()
   if (JUEGOS_A_LA_VISTA.some(f => nombreDelJuego(f) === juego)) tocar(juego)
   else {
     tocar('Más')
@@ -279,7 +286,7 @@ describe('equipos con jugadores', () => {
     await alPaso2('Stroke Play')
     await agregar(/^Nico/)
     tocar('Cada uno la suya')
-    tocar('18 hoyos, Stroke Play, Neto')
+    tocar(/18 hoyos, Stroke Play, Neto/)
     await enVista('paso1')
     tocar('Scramble')
     tocar('Elegir equipos')
@@ -293,7 +300,7 @@ describe('equipos con jugadores', () => {
   it('de Scramble con equipos a Stroke Play: siguen todos, sin equipos, y se elige la tarjeta', async () => {
     await alPaso2('Scramble')
     await agregar(...CUATRO)
-    tocar('18 hoyos, Scramble, Neto')
+    tocar(/18 hoyos, Scramble, Neto/)
     await enVista('paso1')
     tocar('Stroke Play')
     tocar('Elegir jugadores')

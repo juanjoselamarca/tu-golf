@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { esTeeRojo } from '@/golf/courses/tee-solo-damas'
 import { teeIgualODelMismoColor, teesDeLosRecorridos } from '@/golf/courses/tees-de-recorridos'
@@ -23,6 +23,7 @@ import { useEquiposDeClub, type EquiposDeClubParaLaVista } from './useEquiposDeC
 import { teeDelRival, useFormularioDeRonda, type FormularioDeRonda } from './useFormularioDeRonda'
 import { useHandicapDeCancha } from './useHandicapDeCancha'
 import { useEstadoDelPermisoDeJuegosDeLaRonda } from './usePermisoDeJuego'
+import type { VarianteDeNuevaRonda } from './usePantallaDeNuevaRonda'
 import { usePrecargaDeLaRonda } from './usePrecargaDeLaRonda'
 import { useRepetirRonda } from './useRepetirRonda'
 import { useSetupDeCancha } from './useSetupDeCancha'
@@ -46,14 +47,16 @@ type JuegoParaLaVista<J> = Omit<J, 'elegir' | 'soltar'>
 /**
  * Todo el cableado de «Nueva ronda»: junta los hooks de la pantalla en su orden, la precarga, el aviso que frena, los
  * manejadores que tocan más de una cosa y lo que pasa al crear. La vista solo dibuja lo que esto devuelve, así dos
- * vistas de la misma pantalla no pueden tener reglas distintas.
+ * vistas de la misma pantalla no pueden tener reglas distintas. `variante`: cuál la dibuja (`null` = todavía se decide); acá
+ * solo se mide.
  */
-export function useNuevaRonda() {
+export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica') {
   const router = useRouter()
   const creador = useCreadorDeRonda()
   const form = useFormularioDeRonda()
+  const [seVioElPaso2, setSeVioElPaso2] = useState(false)
   const embudo = useEmbudoDeNuevaRonda({
-    userId: creador.userId, lista: creador.cargado, tieneRecientes: creador.rondasLeidas ? creador.rondasRecientes.length > 0 : null,
+    userId: creador.userId, variante, lista: creador.cargado, enPaso2: seVioElPaso2, tieneRecientes: creador.rondasLeidas ? creador.rondasRecientes.length > 0 : null,
     hayCancha: !!form.cancha, hayOtroJugador: form.hayGente,
   })
   // Timba libre y Skins: una sola pregunta del permiso (`puedeCrearJuegoPersonalizado`); cada juego, su interruptor.
@@ -78,7 +81,7 @@ export function useNuevaRonda() {
     onTeeDeRival: (idx, tee) => form.actualizarRival(idx, 'tees', tee),
   })
 
-  usePrecargaDeLaRonda({ creador, form, marcarCanchaPrecargada: embudo.marcarCanchaPrecargada })
+  const entrada = usePrecargaDeLaRonda({ creador, form, marcarCanchaPrecargada: embudo.marcarCanchaPrecargada })
 
   // Forma de la ronda: una sola respuesta a "cuántos hoyos y desde cuál", para el HCP, el botón y el payload.
   const forma = formaDeLaRonda({
@@ -284,6 +287,10 @@ export function useNuevaRonda() {
     frecuentes: jugadoresFrecuentes(creador.rondasRecientes, teeDeHoy),
     /** `null` = todavía no se sabe, o la lectura falló: quien decida con esto no lo trata como «nunca creó una». */
     yaCreoUnaRonda: creador.yaCreoUnaRonda,
+    /** Con qué paso abre la pantalla de dos pasos (`entradaConLaPrecarga`). */
+    entrada,
+    /** La pantalla de dos pasos avisa que mostró el paso 2. Solo medición. */
+    marcarPaso2: useCallback(() => setSeVioElPaso2(true), []),
     /** El HCP que se muestra de un jugador: el escrito a mano o el del motor, siempre a 18 hoyos. */
     hcpMostrado,
     /** Pide los datos de un tee que todavía nadie juega: el del invitado que se está agregando. */

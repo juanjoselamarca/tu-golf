@@ -60,6 +60,7 @@ const enLaUrl = (query: string) => window.history.replaceState(null, '', `/ronda
 const pasar = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
 
 beforeEach(() => {
+  localStorage.clear()
   red.creador = creador()
   red.creando = false
   red.cancha = { error: false, reintentando: false, conHoyos: true }
@@ -97,7 +98,8 @@ describe('Nueva ronda con el interruptor apagado', () => {
     await pasar(TOPE_PARA_DECIDIR_MS + 100)
     ojo.disconnect()
     expect(red.pantalla).toHaveBeenCalledTimes(1)
-    expect(cambios).toHaveLength(0)
+    // React reescribe `name` y `type` de un <input> en cada render, con el mismo valor: eso no es un cambio (lo cubre `innerHTML`).
+    expect(cambios.filter(c => !(c.type === 'attributes' && c.target.nodeName === 'INPUT'))).toHaveLength(0)
     expect(container.innerHTML).toBe(alDibujar)
     expect([...container.querySelectorAll('*')].every((n, i) => n === nodos[i])).toBe(true)
   })
@@ -141,6 +143,7 @@ describe('Nueva ronda con el interruptor abierto', () => {
   const vista = () => document.querySelector('[data-vista]')
 
   it('«A pedido» con el enlace abre la de dos pasos, en el paso 1', async () => {
+    red.creador = creador({ rondasRecientes: [] })
     enLaUrl('?pantalla=dos-pasos')
     red.pantalla.mockReturnValue(contesta('a_pedido'))
     render(<NuevaRondaLibrePage />)
@@ -148,6 +151,43 @@ describe('Nueva ronda con el interruptor abierto', () => {
     await waitFor(() => expect(vista()?.getAttribute('data-vista')).toBe('paso1'))
     expect(screen.queryByRole('link', { name: '← Dashboard' })).toBeNull()
     expect(vista()?.hasAttribute('inert')).toBe(false)
+  })
+
+  it('quien repite su última ronda entra directo al paso 2, y «atrás» lo lleva al 1 con sus jugadores', async () => {
+    red.pantalla.mockReturnValue(contesta('todos'))
+    render(<NuevaRondaLibrePage />)
+    await waitFor(() => expect(vista()?.getAttribute('data-vista')).toBe('paso2'))
+    expect(screen.getByRole('button', { name: /^C\.G\. Los Leones 18 hoyos, Stroke Play, Neto, Hoy$/ })).toBeTruthy()
+    act(() => screen.getByRole('button', { name: 'Volver' }).click())
+    await waitFor(() => expect(vista()?.getAttribute('data-vista')).toBe('paso1'))
+    expect(window.location.pathname).toBe('/ronda-libre/nueva')
+  })
+
+  it.each([true, false])('las ayudas son solo de quien nunca creó una (ya creó: %s)', async ya => {
+    red.creador = creador({ rondasRecientes: [], yaCreoUnaRonda: ya })
+    red.pantalla.mockReturnValue(contesta('todos'))
+    render(<NuevaRondaLibrePage />)
+    await waitFor(() => expect(vista()?.getAttribute('data-vista')).toBe('paso1'))
+    expect(!!screen.queryByText('cuenta cada golpe')).toBe(!ya)
+  })
+
+  it('sin saber si ya creó una, sin ayudas', async () => {
+    red.creador = creador({ rondasRecientes: [], yaCreoUnaRonda: null })
+    red.pantalla.mockReturnValue(contesta('todos'))
+    render(<NuevaRondaLibrePage />)
+    await waitFor(() => expect(vista()?.getAttribute('data-vista')).toBe('paso1'))
+    expect(screen.queryByText('cuenta cada golpe')).toBeNull()
+  })
+
+  it('quien ya tuvo la nueva no ve pasar la clásica: espera un momento, y si no hay respuesta queda la clásica', async () => {
+    vi.useFakeTimers()
+    localStorage.setItem('gp_nueva_ronda_pantalla', 'dos-pasos')
+    red.pantalla.mockReturnValue(new Promise(() => {}))
+    render(<NuevaRondaLibrePage />)
+    expect(screen.getByRole('status', { name: 'Cargando la cancha' })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: '← Dashboard' })).toBeNull()
+    await pasar(TOPE_PARA_DECIDIR_MS + 10)
+    expect(screen.getByRole('link', { name: '← Dashboard' })).toBeTruthy()
   })
 
   it('mientras se crea la ronda no acepta toques', async () => {

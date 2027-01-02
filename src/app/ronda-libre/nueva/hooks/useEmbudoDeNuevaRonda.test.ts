@@ -13,7 +13,7 @@ import { useEmbudoDeNuevaRonda } from './useEmbudoDeNuevaRonda'
 
 type Props = Parameters<typeof useEmbudoDeNuevaRonda>[0]
 const props = (over: Partial<Props> = {}): Props => ({
-  userId: 'u1', lista: true, tieneRecientes: false, hayCancha: false, hayOtroJugador: false, ...over,
+  userId: 'u1', variante: 'clasica', enPaso2: false, lista: true, tieneRecientes: false, hayCancha: false, hayOtroJugador: false, ...over,
 })
 const montar = (p: Props) => renderHook((x: Props) => useEmbudoDeNuevaRonda(x), { initialProps: p })
 const enviados = () => m.insert.mock.calls.map(([fila]) => fila)
@@ -45,7 +45,7 @@ describe('useEmbudoDeNuevaRonda', () => {
     expect(isUuid(visita_id)).toBe(true)
     expect(segundos_desde_abrir).toBe(20)
     expect(enviados().map(f => [f.user_id, f.event_type, f.event_data])).toEqual([
-      ['u1', 'nueva_ronda_abierta', { visita_id, tiene_recientes: true, segundos_de_carga: 3 }],
+      ['u1', 'nueva_ronda_abierta', { visita_id, variante: 'clasica', tiene_recientes: true, segundos_de_carga: 3 }],
       ['u1', 'nueva_ronda_cancha_elegida', { visita_id, precargada: false, segundos: 8 }],
       ['u1', 'nueva_ronda_jugador_agregado', { visita_id, segundos: 15 }],
     ])

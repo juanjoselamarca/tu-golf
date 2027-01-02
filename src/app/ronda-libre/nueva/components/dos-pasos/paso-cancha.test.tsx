@@ -57,7 +57,7 @@ const ULTIMA: RondaReciente = {
   jugadores: [{ nombre: 'Nico', handicap: 8, tees: null, esCreador: false, perfilId: null }],
 }
 const creador = (over: Partial<CreadorDeRonda> = {}): CreadorDeRonda => ({
-  userId: 'u1', nombre: 'Ana', indice: 12.4, genero: null, setIndice: vi.fn(), rondasRecientes: [ULTIMA], rondasLeidas: true,
+  userId: 'u1', nombre: 'Ana', indice: 12.4, genero: null, setIndice: vi.fn(), rondasRecientes: [], rondasLeidas: true,
   ultimaCancha: { id: 'c1', nombre: 'C.G. Los Leones' }, yaCreoUnaRonda: true, cargado: true, ...over,
 })
 const sinCancha = () => creador({ ultimaCancha: null, rondasRecientes: [] })

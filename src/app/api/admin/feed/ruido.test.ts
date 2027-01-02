@@ -5,7 +5,7 @@ import { RUIDO_DEL_FEED } from './ruido'
 describe('RUIDO_DEL_FEED', () => {
   it('saca las visitas y los pasos intermedios de Nueva ronda', () => {
     expect([...RUIDO_DEL_FEED].sort()).toEqual(
-      ['nueva_ronda_abierta', 'nueva_ronda_cancha_elegida', 'nueva_ronda_jugador_agregado', 'page_view'],
+      ['nueva_ronda_abierta', 'nueva_ronda_cancha_elegida', 'nueva_ronda_jugador_agregado', 'nueva_ronda_paso_2_abierto', 'page_view'],
     )
   })
 

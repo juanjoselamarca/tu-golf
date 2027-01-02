@@ -150,16 +150,52 @@ describe('useVistaDeNuevaRonda — entrar y recargar', () => {
     expect([p.v().vista, url()]).toEqual(['paso1', RUTA])
   })
 
-  it('tras recargar en agregar, atrás no muestra un paso 2 con el formulario vacío', async () => {
+  it('la entrada puede llegar tarde (la última ronda se lee por red), y vale una sola vez', async () => {
+    const { result, rerender } = renderHook(({ entrada }) => useVistaDeNuevaRonda({ entrada }), { initialProps: { entrada: 'paso1' as 'paso1' | 'paso2' } })
+    expect(result.current.vista).toBe('paso1')
+    rerender({ entrada: 'paso2' })
+    expect(result.current.vista).toBe('paso2')
+    await telefono(() => window.history.back())
+    rerender({ entrada: 'paso2' })
+    expect(result.current.vista).toBe('paso1')
+  })
+
+  it('si ya abrió algo mientras llegaba, no se lo mueve', () => {
+    const { result, rerender } = renderHook(({ entrada }) => useVistaDeNuevaRonda({ entrada }), { initialProps: { entrada: 'paso1' as 'paso1' | 'paso2' } })
+    act(() => result.current.abrir('cancha'))
+    rerender({ entrada: 'paso2' })
+    expect(result.current.vista).toBe('cancha')
+  })
+
+  it.each([undefined, 'paso2'] as const)('tras recargar en agregar no quedan «atrás» que no hacen nada (entrada: %s)', async entrada => {
+    window.history.replaceState(null, '', '/dashboard')
+    window.history.pushState(null, '', RUTA)
     const antes = montar()
     abrir(antes, 'paso2', 'agregar')
     antes.unmount()
-    const p = montar()
+    const p = montar({ entrada })
+    expect(p.v().vista).toBe('paso1')
+    await asentar()
+    if (entrada) {
+      expect([p.v().vista, url()]).toEqual(['paso2', `${RUTA}?vista=paso2`])
+      await telefono(() => window.history.back())
+    }
     expect([p.v().vista, url()]).toEqual(['paso1', RUTA])
-    await telefono(() => window.history.back()) // la entrada del paso 2 de la visita anterior
-    expect([p.v().vista, url()]).toEqual(['paso1', RUTA])
-    abrir(p, 'cancha')
-    expect(p.v().vista).toBe('cancha')
+    await telefono(() => window.history.back())
+    expect(url()).toBe('/dashboard')
+  })
+
+  it('con la ronda creada, «adelante» desde el anotador no abre de nuevo su formulario', async () => {
+    const creadora = montar()
+    abrir(creadora, 'paso2')
+    creadora.unmount()
+    await irALaPrimeraEntrada()
+    window.history.replaceState(null, '', '/ronda-libre/ABCD/score')
+    await telefono(() => window.history.forward())
+    expect(url()).toBe(`${RUTA}?vista=paso2`)
+    montar()
+    await asentar()
+    expect(url()).toBe('/ronda-libre/ABCD/score')
   })
 
   it.each([
@@ -241,14 +277,16 @@ describe('irALaPrimeraEntrada — antes de salir con la ronda creada', () => {
     for (const vistas of [['paso2', 'agregar'], ['paso2']] as const) {
       const vieja = montar()
       abrir(vieja, ...vistas)
+      await asentar()
       vieja.unmount() // Recargar: la entrada de ahora queda con la marca de una visita que ya no existe.
     }
     const p = montar()
+    await asentar()
     abrir(p, 'paso2')
     p.unmount()
     const ir = vi.spyOn(window.history, 'go')
     await irALaPrimeraEntrada()
-    expect(ir.mock.calls).toEqual([[-4]])
+    expect(ir.mock.calls).toEqual([[-1]])
     expect(url()).toBe(RUTA)
     await telefono(() => window.history.back())
     expect(url()).toBe('/dashboard')

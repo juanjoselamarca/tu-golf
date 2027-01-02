@@ -87,8 +87,15 @@ const cta = () => document.getElementById('nueva-ronda-cta') as HTMLButtonElemen
 const enElPie = () => document.getElementById('nueva-ronda-aviso')?.textContent
 const abrirDe = (nombre: string) => fireEvent.click(within(screen.getByRole('list', { name: 'Jugadores' })).getByText(nombre))
 
-async function alPaso2(formato?: string, modo: 'Neto' | 'Gross' = 'Neto') {
+/** Con la última ronda en su cancha se abre en el paso 2: para elegir otro juego se vuelve al 1, como lo haría el jugador. */
+async function alPaso1() {
   render(<Pantalla />)
+  const donde = () => document.querySelector('[data-vista]')?.getAttribute('data-vista')
+  if (donde() === 'paso2') tocar('Volver')
+  await enVista('paso1')
+}
+async function alPaso2(formato?: string, modo: 'Neto' | 'Gross' = 'Neto') {
+  await alPaso1()
   if (formato) tocar(formato)
   tocar(new RegExp(`^${modo}`))
   tocar('Elegir jugadores')
@@ -613,7 +620,7 @@ describe('los tees y los otros formatos', () => {
 
   it('el resumen de arriba vuelve al paso 1', async () => {
     await alPaso2()
-    tocar('18 hoyos, Stroke Play, Neto')
+    tocar(/18 hoyos, Stroke Play, Neto/)
     await enVista('paso1')
   })
 })

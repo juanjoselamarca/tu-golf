@@ -1,7 +1,9 @@
 'use client'
 
 import { Pencil } from '@/components/icons'
+import { nombreDeLaCanchaDeLaRonda } from '@/golf/courses/club-oficial'
 import { FONT_SIZE } from '@/lib/font-size'
+import { nombreDelDia } from '../../hooks/fecha-de-la-ronda'
 import type { NuevaRonda } from '../../hooks/useNuevaRonda'
 import type { PasoDeJugadores } from '../../hooks/usePasoDeJugadores'
 import type { Navegacion } from '../../hooks/useVistaDeNuevaRonda'
@@ -37,10 +39,13 @@ export function PasoJugadores({ nueva, nav, paso2 }: { nueva: NuevaRonda; nav: N
           onClick={nav.cerrar}
           style={{
             appearance: 'none', width: '100%', minHeight: 44, padding: 0, border: 0, background: 'transparent', color: 'var(--text-2)',
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontFamily: 'inherit', fontSize: FONT_SIZE.body, textAlign: 'left', cursor: 'pointer',
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontFamily: 'inherit', fontSize: FONT_SIZE.body, lineHeight: 1.35, textAlign: 'left', cursor: 'pointer',
           }}
         >
-          {forma.holes} hoyos, {nombreDelJuego(nueva.juego ?? form.formato)}, {neto ? 'Neto' : 'Gross'}
+          <span style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+            <span style={{ display: 'block', color: 'var(--text)', fontWeight: 600 }}>{nombreDeLaCanchaDeLaRonda(form.cancha, nueva.setup.details?.ficha ?? null)}</span>
+            {' '}{forma.holes} hoyos, {nombreDelJuego(nueva.juego ?? form.formato)}, {neto ? 'Neto' : 'Gross'}, {nombreDelDia(form.fecha, new Date())}
+          </span>
           <span style={{ flex: 'none', width: 20, display: 'grid', placeItems: 'center' }}><Pencil size={18} strokeWidth={1.75} aria-hidden="true" /></span>
         </button>
       </div>
