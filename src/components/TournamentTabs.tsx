@@ -11,12 +11,11 @@ import type { ScorecardHole, ScorecardProps } from '@/components/Scorecard'
 import type { TablaStableford } from '@/golf/core/stableford-score'
 import { ChevronDown } from '@/components/icons'
 import { isMatchPlayFormat } from '@/golf/formats'
-import { compiteSoloEnGross, hasPlayData, totalEnPuntos } from '@/golf/leaderboard/board-rules'
+import { hasPlayData, totalEnPuntos } from '@/golf/leaderboard/board-rules'
 import { hoyosDeLaVuelta } from '@/golf/courses/vueltas'
-import { hoyosJugadosDeLaRonda } from '@/golf/core/hoyos-jugados'
+import { cuentaDeLaTarjeta, hoyosDeLaTarjeta } from '@/golf/leaderboard/tarjeta-del-jugador'
 import { AvisoHcpPct } from '@/components/AvisoHcpPct'
 import { formatearHandicap } from '@/golf/handicap-index-range'
-import { redondearHandicapWHS } from '@/golf/core/stroke-index'
 import { notaDelTablero } from '@/golf/torneo/desempate-del-torneo'
 import { NotaDelDesempate } from '@/components/torneo/NotaDelDesempate'
 import { GruposDelTorneo } from '@/components/torneo/GruposDelTorneo'
@@ -107,13 +106,14 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
   const resolvedHoles: ScorecardHole[] = hoyosDeLaVuelta(courseHoles ?? [], totalHoyos)
   // Los hoyos contra los que se pinta la tarjeta de UN jugador: los de la
   // ronda a la que pertenecen sus `scores` (multi-ronda con canchas distintas).
-  // Solo los hoyos que juega esa ronda: el catálogo trae los 18, y una tarjeta de 9 con los 18 muestra nueve en
-  // blanco y reparte los golpes entre 18 hoyos (otro neto que el de la tabla). `scores` trae un lugar por hoyo de
-  // SU ronda. Este board siempre parte en el 1 (`puedeSalirPorElDiez`: por el 10 solo bola compartida).
+  // `scores` trae un lugar por hoyo de SU ronda.
   const holesFor = (p: Player): ScorecardHole[] => {
     const holes = (p.latestRound != null && courseHolesByRound?.get(p.latestRound)) || resolvedHoles
-    const juega = new Set(hoyosJugadosDeLaRonda(1, p.scores?.length || totalHoyos))
-    return holes.filter((h) => juega.has(h.numero))
+    return hoyosDeLaTarjeta(holes, p.scores?.length || totalHoyos)
+  }
+  const tarjetaDe = (p: Player) => {
+    const cuenta = cuentaDeLaTarjeta(p, { formato, modoJuego, vista: supportsDualLeaderboard ? viewMode : modoJuego === 'neto' ? 'neto' : 'gross' })
+    return { ...cuenta, formato: cuenta.formato as ScorecardProps['formato'], ...(p.hcp == null ? {} : { displayHandicap: hcpAMostrar(p) ?? undefined }) }
   }
 
   // Columna HCP sólo si algún jugador tiene un handicap que mostrar: sin sesión, en
@@ -361,24 +361,7 @@ export default function TournamentTabs({ players, playersByGross, playersByNeto,
                       <Scorecard
                         holes={holesFor(p)}
                         scores={scoresRecord}
-                        {...(p.hcp == null || (isMatchPlayFormat(formato) && modoJuego === 'gross')
-                          // Match play con las filas en bruto: la tarjeta también. El match reparte la DIFERENCIA de hándicaps con la tabla del que
-                          // recibe; esta tarjeta individual repartiría el hándicap completo y lo contradiría.
-                          // Handicap oculto a este visor: la tarjeta muestra sólo golpes brutos.
-                          // Sin el handicap no se puede repartir golpes hoyo a hoyo, y un neto o
-                          // unos puntos netos recalculados con 0 serían falsos. Quien no tiene hándicap compite en gross:
-                          // en la vista neta de un Stableford su tarjeta va por golpes, como su fila; en la vista gross, por puntos.
-                          ? {
-                              courseHandicap: 0,
-                              modo: 'gross' as const,
-                              formato: (isMatchPlayFormat(formato) || (formato === 'stableford' && modoJuego === 'neto' && (!p.sinIndice || compiteSoloEnGross(p))) ? 'stroke_play' : formato ?? 'stroke_play') as ScorecardProps['formato'],
-                            }
-                          : {
-                              courseHandicap: redondearHandicapWHS(p.hcp),
-                              displayHandicap: hcpAMostrar(p) ?? undefined,
-                              modo: supportsDualLeaderboard ? viewMode : (modoJuego === 'neto' ? 'neto' : 'gross'),
-                              formato: (formato ?? 'stroke_play') as ScorecardProps['formato'],
-                            })}
+                        {...tarjetaDe(p)}
                         playerName={nombreDelJugador(p)}
                         courseName={courseName}
                         formatLabel={formatLabelProp}
