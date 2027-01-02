@@ -199,12 +199,13 @@ export async function fetchYaCreoUnaRonda(userId: string): Promise<boolean> {
 }
 
 /**
- * Últimas rondas finalizadas del creador, para el atajo "jugar como la última vez".
+ * Últimas rondas finalizadas del creador, para el atajo "jugar como la última vez". `null` = la lectura falló (ya se
+ * reportó acá): no es lo mismo que no tener ninguna.
  */
 export async function fetchRondasRecientes(
   userId: string,
   limite = 3,
-): Promise<RondaReciente[]> {
+): Promise<RondaReciente[] | null> {
   const supabase = createClient()
   const leer = (columnas: string) => supabase
     .from('rondas_libres')
@@ -230,7 +231,7 @@ export async function fetchRondasRecientes(
   // sin permiso o sin la columna) se reporta: callado, el atajo desaparecería para todos sin que nadie lo sepa.
   if (error) {
     void captureError(error, { context: 'ronda-libre-nueva.rondas-recientes', level: 'warning', meta: { limite } })
-    return []
+    return null
   }
   if (!data) return []
 
