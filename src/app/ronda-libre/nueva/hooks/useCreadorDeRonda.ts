@@ -156,7 +156,8 @@ export function useCreadorDeRonda(): CreadorDeRonda {
       // pantalla tiene que quedar utilizable igual.
       try {
         const recientes = await fetchRondasRecientes(user.id, RONDAS_PARA_RECORDAR)
-        if (!cancelado) { setRondasRecientes(recientes); setRondasLeidas(true) }
+        // `null` = la lectura falló (ya quedó reportada): queda sin leer, no como «no tiene rondas».
+        if (!cancelado && recientes) { setRondasRecientes(recientes); setRondasLeidas(true) }
       } catch (err) {
         captureError(err, { context: 'ronda-libre.nueva.rondas-recientes', userId: user.id })
       }

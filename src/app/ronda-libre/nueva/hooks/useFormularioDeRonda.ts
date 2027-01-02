@@ -27,6 +27,7 @@ import {
   repartirEnEquipos,
   type EquipoDeLaRonda,
 } from './equipos-del-formulario'
+import { useEstadoAlDia } from './useEstadoAlDia'
 import { nombreDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
 import { fechaLocal } from './fecha-de-la-ronda'
 import type { NuevesRepetidos } from './useSetupDeCancha'
@@ -198,8 +199,9 @@ export function useFormularioDeRonda() {
   const [anotaPorTodos, setAnotaPorTodos] = useState(true)
   /** «HCP a mano» del creador, solo para esta ronda (el de los rivales vive en cada `RivalDelCreador`). */
   const [hcpManualCreador, setHcpManualCreador] = useState<number | null>(null)
-  const [rivales, setRivales] = useState<RivalDelCreador[]>([])
-  const [equipos, setEquipos] = useState<EquipoDeLaRonda[]>([])
+  // Las acciones leen con `leerRivales` / `leerEquipos`: varias en un mismo toque parten cada una de lo que dejó la anterior.
+  const [rivales, setRivales, leerRivales] = useEstadoAlDia<RivalDelCreador[]>([])
+  const [equipos, setEquipos, leerEquipos] = useEstadoAlDia<EquipoDeLaRonda[]>([])
 
   const [hoyosElegidos, setHoyosElegidos] = useState<9 | 18>(18)
   const [mitad, setMitad] = useState<MitadDeCancha>('front')
@@ -215,7 +217,6 @@ export function useFormularioDeRonda() {
   const llevaElScoreDelGrupo = !preguntaQuienAnota || (anotaPorTodos && hayGente)
   /** Los rivales que van a la ronda. En "cada uno en su celular" no va ninguno: se unen por el link. */
   const rivalesEnJuego = llevaElScoreDelGrupo ? rivales : []
-  const totalJugadores = 1 + rivales.length
 
   // Mientras el plan carga (o no se puede leer, sin señal) no se bloquea nada:
   // el servidor es la autoridad y responde 403 si no corresponde. Bloquear a
@@ -261,11 +262,11 @@ export function useFormularioDeRonda() {
     // El modo NO se toca acá: `modo` se deriva del formato y del plan en cada
     // render. Antes se conservaba el modo previo y un free que venía de Stroke
     // Play Neto quedaba con un Match Play Neto bloqueado y sin botón activo.
-    acomodarAlFormato(nuevo, rivales, formato)
+    acomodarAlFormato(nuevo, leerRivales(), formato)
   }
 
   const sumar = (nuevos: RivalDelCreador[], equipoIdx?: number): RivalDelCreador[] => {
-    const quedan = sumarRivales({ formato, rivales, equipos }, nuevos, equipoIdx)
+    const quedan = sumarRivales({ formato, rivales: leerRivales(), equipos: leerEquipos() }, nuevos, equipoIdx)
     setRivales(quedan.rivales)
     setEquipos(quedan.equipos)
     return quedan.sinCupo
@@ -275,8 +276,7 @@ export function useFormularioDeRonda() {
   const agregarRival = (base: DatosDeRival = {}, equipoIdx?: number) => { sumar([rivalVacio(base)], equipoIdx) }
 
   /**
-   * Suma a varios en una sola actualización: llamar `agregarRival` en fila dejaría solo al último (cada llamada parte de
-   * los mismos `rivales`). Los que vienen sin nombre se ignoran. Devuelve los que no caben en el formato, para avisarlo.
+   * Suma a varios en una sola actualización. Los que vienen sin nombre se ignoran. Devuelve los que no caben en el formato, para avisarlo.
    */
   const agregarRivales = <B extends DatosDeRival>(bases: readonly B[]): B[] => {
     const conNombre = bases.filter(b => b.nombre?.trim())
@@ -299,7 +299,7 @@ export function useFormularioDeRonda() {
    * primero (el del creador) queda y la validación pide el compañero.
    */
   const quitarRival = (idx: number) => {
-    const quitado = rivales[idx]
+    const quitado = leerRivales()[idx]
     setRivales(prev => prev.filter((_, i) => i !== idx))
     if (!quitado) return
     setEquipos(prev =>
@@ -312,7 +312,7 @@ export function useFormularioDeRonda() {
   /** Abre un equipo rival con sus tarjetas en blanco. */
   const agregarEquipoRival = () => {
     const porEquipo = jugadoresPorEquipo(formato)
-    if (!porEquipo || !puedeSumarEquipo(formato, equipos.length, totalJugadores)) return
+    if (!porEquipo || !puedeSumarEquipo(formato, leerEquipos().length, 1 + leerRivales().length)) return
     const nuevos = rivalesEnBlanco(porEquipo.min)
     setRivales(prev => [...prev, ...nuevos])
     setEquipos(prev => [...prev, { nombre: nombreDeEquipo(prev.length), miembros: nuevos.map(r => r.id) }])
@@ -324,7 +324,7 @@ export function useFormularioDeRonda() {
    * vuelve al primero.
    */
   const quitarEquipo = (equipoIdx: number) => {
-    const equipo = equipos[equipoIdx]
+    const equipo = leerEquipos()[equipoIdx]
     if (equipoIdx === 0 || !equipo) return
     const ids = new Set(equipo.miembros.filter(id => id !== ID_DEL_CREADOR))
     const traeAlCreador = equipo.miembros.includes(ID_DEL_CREADOR)
@@ -398,7 +398,7 @@ export function useFormularioDeRonda() {
     traerCanchaYHoyos(r)
     if (r.modo_juego === 'gross' || r.modo_juego === 'neto') setModo(r.modo_juego)
     const formatoRepetido = esJuegoConPlata(r.formato_juego) ? 'stroke_play' : ((r.formato_juego as FormatoJuego) ?? 'stroke_play')
-    acomodarAlFormato(formatoRepetido, rivales, formato)
+    acomodarAlFormato(formatoRepetido, leerRivales(), formato)
   }
 
   const elegirCancha = (nueva: { id: string | null; nombre: string }) => {

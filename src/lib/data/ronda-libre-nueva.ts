@@ -72,7 +72,11 @@ export interface JugadorReciente {
   esCreador: boolean
   /** Cuenta Golfers+ del jugador (`ronda_libre_jugadores.user_id`); `null` = invitado. */
   perfilId: string | null
-  /** `profiles.genero` de un rival con cuenta; `null` o ausente = no se sabe. Sin él no se le puede negar el Rojo a un varón. */
+  /**
+   * `profiles.genero`; `null` o ausente = no se sabe, y sin él no se le puede negar el Rojo a un varón. Solo se conoce si
+   * la fila guardó la cuenta (`perfilId`): los que se unieron por el link y las rondas anteriores a #581. Los rivales que
+   * escribe el creador quedan con `user_id` null, aunque tengan cuenta.
+   */
   genero?: string | null
 }
 
@@ -199,12 +203,13 @@ export async function fetchYaCreoUnaRonda(userId: string): Promise<boolean> {
 }
 
 /**
- * Últimas rondas finalizadas del creador, para el atajo "jugar como la última vez".
+ * Últimas rondas finalizadas del creador, para el atajo "jugar como la última vez". `null` = la lectura falló (ya se
+ * reportó acá): no es lo mismo que no tener ninguna.
  */
 export async function fetchRondasRecientes(
   userId: string,
   limite = 3,
-): Promise<RondaReciente[]> {
+): Promise<RondaReciente[] | null> {
   const supabase = createClient()
   const leer = (columnas: string) => supabase
     .from('rondas_libres')
@@ -230,7 +235,7 @@ export async function fetchRondasRecientes(
   // sin permiso o sin la columna) se reporta: callado, el atajo desaparecería para todos sin que nadie lo sepa.
   if (error) {
     void captureError(error, { context: 'ronda-libre-nueva.rondas-recientes', level: 'warning', meta: { limite } })
-    return []
+    return null
   }
   if (!data) return []
 

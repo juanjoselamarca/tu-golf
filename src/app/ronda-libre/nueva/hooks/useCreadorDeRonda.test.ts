@@ -35,6 +35,15 @@ describe('useCreadorDeRonda — las rondas que lee', () => {
     await waitFor(() => expect(result.current.rondasLeidas).toBe(true))
     expect(datos.fetchRondasRecientes.mock.calls).toEqual([['u1', 30]])
   })
+
+  it('si la lectura falla no quedan como leídas, no se reporta dos veces y la pantalla carga igual', async () => {
+    datos.fetchRondasRecientes.mockResolvedValue(null)
+    const { result } = renderHook(() => useCreadorDeRonda())
+    await waitFor(() => expect(result.current.cargado).toBe(true))
+    expect(result.current.rondasLeidas).toBe(false)
+    expect(result.current.rondasRecientes).toEqual([])
+    expect(captureError).not.toHaveBeenCalled()
+  })
 })
 
 describe('useCreadorDeRonda — ¿ya creó una ronda?', () => {

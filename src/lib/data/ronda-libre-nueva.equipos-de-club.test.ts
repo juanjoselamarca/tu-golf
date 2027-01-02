@@ -49,16 +49,16 @@ describe('equiposDeClubDeLaRonda — repetir una ronda de scramble rápido', () 
 })
 
 describe('fetchRondasRecientes — un error no se calla', () => {
-  it('con error de la consulta (p. ej. el embed de equipos) lo reporta y la pantalla sigue sin el atajo', async () => {
+  it('con error de la consulta (p. ej. el embed de equipos) lo reporta y devuelve null: no saberlo no es «no tiene rondas»', async () => {
     respuesta.actual = { data: null, error: { code: '42703', message: 'column handicap_origen does not exist' } }
-    expect(await fetchRondasRecientes('u1')).toEqual([])
+    expect(await fetchRondasRecientes('u1'))!.toBeNull()
     expect(captureError).toHaveBeenCalledWith(respuesta.actual.error, expect.objectContaining({ context: 'ronda-libre-nueva.rondas-recientes' }))
   })
 
   it('sin error ni filas: lista vacía y nada que reportar', async () => {
     captureError.mockClear()
     respuesta.actual = { data: [], error: null }
-    expect(await fetchRondasRecientes('u1')).toEqual([])
+    expect(await fetchRondasRecientes('u1'))!.toEqual([])
     expect(captureError).not.toHaveBeenCalled()
   })
 })
@@ -92,7 +92,7 @@ describe('fetchRondasRecientes — el género de los rivales con cuenta', () => 
   it('se lee una vez por cuenta, sin el creador; un invitado queda sin género', async () => {
     respuesta.actual = conJugadores(['u1', 'u2', null, 'u2'])
     perfilesPedidos.respuesta = { data: [{ id: 'u2', genero: 'M' }], error: null }
-    const [r] = await fetchRondasRecientes('u1')
+    const [r] = (await fetchRondasRecientes('u1'))!
     expect(perfilesPedidos.ids).toEqual(['u2'])
     expect(r.jugadores.map(x => x.genero)).toEqual([null, 'M', null, 'M'])
   })
@@ -108,7 +108,7 @@ describe('fetchRondasRecientes — el género de los rivales con cuenta', () => 
     captureError.mockClear()
     respuesta.actual = conJugadores(['u1', 'u2'])
     perfilesPedidos.respuesta = { data: null, error: { code: '42501', message: 'permission denied' } }
-    const [r] = await fetchRondasRecientes('u1')
+    const [r] = (await fetchRondasRecientes('u1'))!
     expect(r.jugadores.map(x => x.genero)).toEqual([null, null])
     expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'ronda-libre-nueva.genero-de-rivales' }))
     perfilesPedidos.respuesta = { data: [], error: null }
@@ -127,7 +127,7 @@ describe('fetchRondasRecientes — repetir un Skins', () => {
 
   it('trae las reglas del Skins para repetirlo igual (sin los ids de la ronda vieja)', async () => {
     respuesta.actual = { data: [fila({ formato_juego: 'skins', reglas_juego: { config, jugadorIds: ['x', 'y'] } })], error: null }
-    const [r] = await fetchRondasRecientes('u1')
+    const [r] = (await fetchRondasRecientes('u1'))!
     expect(r.skins).toEqual(config)
   })
 
@@ -139,7 +139,7 @@ describe('fetchRondasRecientes — repetir un Skins', () => {
       ],
       error: null,
     }
-    expect((await fetchRondasRecientes('u1')).map(r => r.skins)).toEqual([null, null])
+    expect((await fetchRondasRecientes('u1'))!.map(r => r.skins)).toEqual([null, null])
   })
 })
 
@@ -152,7 +152,7 @@ describe('fetchRondasRecientes — repetir no hereda el rojo a un varón (el roj
   it('creador varón: el tee de la ronda pasa al sugerido y su rojo propio queda sin tee; el rojo de una jugadora se respeta', async () => {
     generoDelCreador.actual = 'M'
     respuesta.actual = { data: [fila('rojo', [{ user_id: 'u1', tees: 'rojo' }, { user_id: 'u2', tees: 'rojo' }, { user_id: null, tees: 'azul' }])], error: null }
-    const [r] = await fetchRondasRecientes('u1')
+    const [r] = (await fetchRondasRecientes('u1'))!
     expect(r.tees).toBe('blanco')
     expect(r.jugadores.map(j => j.tees)).toEqual([null, 'rojo', 'azul'])
   })
@@ -161,7 +161,7 @@ describe('fetchRondasRecientes — repetir no hereda el rojo a un varón (el roj
     for (const g of ['F', null]) {
       generoDelCreador.actual = g
       respuesta.actual = { data: [fila('rojo', [{ user_id: 'u1', tees: 'rojo' }])], error: null }
-      const [r] = await fetchRondasRecientes('u1')
+      const [r] = (await fetchRondasRecientes('u1'))!
       expect(r.tees).toBe('rojo')
       expect(r.jugadores[0].tees).toBe('rojo')
     }
@@ -187,14 +187,14 @@ describe('fetchRondasRecientes — el club sale de la ficha, no del nombre guard
   it('la ficha como objeto o como lista de uno da el mismo club', async () => {
     for (const f of [ficha, [ficha]]) {
       respuesta.actual = { data: [fila(f)], error: null }
-      expect((await fetchRondasRecientes('u1'))[0].cancha).toEqual(LAS_BRISAS)
+      expect((await fetchRondasRecientes('u1'))![0].cancha).toEqual(LAS_BRISAS)
     }
   })
 
   it('sin ficha (cancha borrada o sin permiso): el nombre guardado', async () => {
     for (const f of [null, []]) {
       respuesta.actual = { data: [fila(f)], error: null }
-      expect((await fetchRondasRecientes('u1'))[0].cancha).toEqual({ club: 'Sur - Norte', recorrido: null })
+      expect((await fetchRondasRecientes('u1'))![0].cancha).toEqual({ club: 'Sur - Norte', recorrido: null })
     }
   })
 })
@@ -210,7 +210,7 @@ describe('fetchRondasRecientes — los nueves de una cancha de recorridos', () =
       data: [fila({ recorridos: ['Sur'] }), fila({ recorridos: ['Norte', 'Este'] }), fila({ recorridos: null }), fila({ recorridos: 'Sur' })],
       error: null,
     }
-    expect((await fetchRondasRecientes('u1')).map(r => r.recorridos)).toEqual([['Sur'], ['Norte', 'Este'], [], []])
+    expect((await fetchRondasRecientes('u1'))!.map(r => r.recorridos)).toEqual([['Sur'], ['Norte', 'Este'], [], []])
     expect(columnasPedidas.actual).toContain('recorridos')
   })
 })
@@ -231,7 +231,7 @@ describe('fetchRondasRecientes — el HCP a mano vale solo para su ronda', () =>
       ])],
       error: null,
     }
-    const [r] = await fetchRondasRecientes('u1')
+    const [r] = (await fetchRondasRecientes('u1'))!
     expect(r.jugadores.map(j => [j.nombre, j.handicap])).toEqual([['Pedro', 15.2], ['Ana', null], ['Luis', 20.4]])
     expect(columnasPedidas.todas[0]).toContain('hcp_a_mano, indice_propio')
   })
@@ -243,7 +243,7 @@ describe('fetchRondasRecientes — el HCP a mano vale solo para su ronda', () =>
       { data: null, error: { code: '42703', message: 'column ronda_libre_jugadores_1.hcp_a_mano does not exist' } },
       { data: [ronda([{ nombre: 'Pedro', user_id: null, handicap: 9.3, tees: 'blanco' }])], error: null },
     ]
-    const [r] = await fetchRondasRecientes('u1')
+    const [r] = (await fetchRondasRecientes('u1'))!
     expect(r.jugadores[0].handicap).toBe(9.3)
     expect(columnasPedidas.todas).toHaveLength(2)
     expect(columnasPedidas.todas[1]).not.toContain('hcp_a_mano')

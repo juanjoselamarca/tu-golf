@@ -6,6 +6,7 @@ import { adminColors, adminFonts, adminCard } from '@/components/admin/admin-tok
 import { HealthGrid } from '@/components/admin/HealthGrid'
 import { AdminCard } from '@/components/admin/AdminCard'
 import { AdminBadge } from '@/components/admin/AdminBadge'
+import { InterruptorDeNuevaRonda } from '@/components/admin/InterruptorDeNuevaRonda'
 import { FONT_SIZE } from '@/lib/font-size'
 
 interface HealthData {
@@ -249,6 +250,8 @@ export default function SistemaPage() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '32px' }}>
+      <InterruptorDeNuevaRonda />
+
       {/* Section: Cerebro tAIger+ — entrada visible al observability del agente */}
       <section>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
