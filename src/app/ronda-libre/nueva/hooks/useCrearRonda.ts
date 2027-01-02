@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase'
 import { trackEvent } from '@/lib/analytics'
 import { captureError } from '@/lib/error-tracking'
@@ -223,6 +223,8 @@ export function cuerpoParaCrearRonda(args: Args, equipos: ReturnType<typeof equi
 export function useCrearRonda(args: Args) {
   const { showError } = useToast()
   const [creando, setCreando] = useState(false)
+  // El candado va en un ref: dos toques antes del siguiente render leen el mismo `creando` y crearían dos rondas.
+  const enVuelo = useRef(false)
   const [creada, setCreada] = useState<RondaCreada | null>(null)
 
   /** Problema que impide crear la ronda, o `null` si está lista. */
@@ -260,7 +262,7 @@ export function useCrearRonda(args: Args) {
   const problema = problemaDeLaRonda ?? args.timba?.problema ?? args.skins?.problema ?? null
 
   const crear = async () => {
-    if (creando) return
+    if (enVuelo.current) return
 
     // Antes: si userId era null (sesión vencida, computador recién abierto),
     // la función retornaba en silencio y el botón no hacía nada — "corría en
@@ -293,6 +295,8 @@ export function useCrearRonda(args: Args) {
 
     // Al tocar «Crear»: lo que demoró el usuario, sin sumarle la red.
     const embudo = args.datosDelEmbudo?.()
+    enVuelo.current = true
+    let creo = false
     setCreando(true)
     try {
       const res = await fetch('/api/ronda-libre/create', {
@@ -318,6 +322,7 @@ export function useCrearRonda(args: Args) {
         return
       }
 
+      creo = true
       setCreada({ codigo: result.codigo })
 
       // La ronda ya existe: la medición va después, nadie la espera y un fallo suyo no llega al jugador. Con mala
@@ -344,6 +349,7 @@ export function useCrearRonda(args: Args) {
       // botón se quedaba en "Creando ronda..." para siempre. En cancha, con
       // señal intermitente, eso obligaba a recargar la página.
       setCreando(false)
+      enVuelo.current = creo // Con la ronda ya creada no se crea otra; si falló, se puede reintentar.
     }
   }
 

@@ -67,3 +67,23 @@ describe('ronda_creada y el embudo', () => {
     expect(m.trackEvent).not.toHaveBeenCalled()
   })
 })
+
+describe('doble toque en crear', () => {
+  it('dos toques antes del siguiente render mandan un solo POST', async () => {
+    const { result } = renderHook(() => useCrearRonda(args()))
+    await act(async () => { await Promise.all([result.current.crear(), result.current.crear()]) })
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
+
+  it('si falló, se puede volver a crear; si ya se creó, no', async () => {
+    vi.mocked(fetch).mockRejectedValueOnce(new Error('sin red'))
+    const { result } = renderHook(() => useCrearRonda(args()))
+    await act(() => result.current.crear())
+    expect(result.current.creada).toBeNull()
+    const alTocar = result.current.crear
+    await act(() => alTocar())
+    await act(() => alTocar())
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(result.current.creada).toEqual({ codigo: 'ABC123' })
+  })
+})
