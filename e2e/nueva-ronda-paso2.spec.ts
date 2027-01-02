@@ -24,6 +24,8 @@ const boton = (en: Page | Locator, name: string | RegExp) => en.getByRole('butto
 const cta = (page: Page) => page.locator('#nueva-ronda-cta')
 const lista = (page: Page) => page.getByRole('list', { name: 'Jugadores' }).getByRole('listitem')
 const hoja = (page: Page) => page.getByRole('dialog')
+/** Su fila, que pide el índice en el cuadro del HCP y abre su ficha. */
+const filaDe = (page: Page, n: number) => boton(lista(page).nth(n), /Índice/)
 
 test.beforeAll(async () => {
   userId = await getTestUserId()
@@ -102,7 +104,7 @@ test('Stroke Play Neto con 3: la crea, con el mismo cuerpo que la clásica', asy
   const clasica = await crear(page, false)
 
   await abrir(page, 'dos-pasos', 'Stroke Play')
-  await boton(page, 'Poner índice').click()
+  await filaDe(page, 0).click()
   await llenar(page, { indice: '12.4' })
   await boton(page, 'Agregar jugador').click()
   await vista(page, 'agregar')
@@ -177,12 +179,12 @@ test('Match Play con 2: la crea, con el mismo cuerpo que la clásica', async ({ 
   await boton(page, 'Agregar 1 jugador').click()
   await vista(page, 'paso2')
   await expect(boton(page, 'Agregar jugador')).toHaveCount(0)
-  // Sin índice no se crea, y un solo aviso lleva a uno y después al otro.
-  await expect(page.getByRole('note')).toHaveCount(1)
-  await expect(page.getByRole('note')).toContainText('Faltan 2 índices.')
-  await boton(page, 'Poner índice').click()
+  // Sin índice no se crea: lo piden el cuadro de cada fila y el botón, sin un aviso que lo repita.
+  await expect(page.getByRole('note')).toHaveCount(0)
+  await expect(cta(page)).toHaveText('Índice requerido')
+  await filaDe(page, 0).click()
   await llenar(page, { indice: '12.4' })
-  await boton(page, 'Poner índice').click()
+  await filaDe(page, 1).click()
   await llenar(page, { indice: '20' })
   await expect(page.getByText(/recibe/).first()).toBeVisible()
   const nueva = await crear(page, true)
@@ -218,7 +220,7 @@ for (const recarga of [false, true]) test(`«atrás» desde el anotador sale de 
 test('en un teléfono bajo el pie ocupa poco y se llega a todo con scroll, sin nada debajo de él', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
   await abrir(page, 'dos-pasos', 'Stroke Play', 'Neto')
-  await boton(page, 'Poner índice').click()
+  await filaDe(page, 0).click()
   await llenar(page, { indice: '12.4' })
   await boton(page, 'Agregar jugador').click()
   await vista(page, 'agregar')
@@ -265,7 +267,7 @@ for (const modo of ['Neto', 'Gross'] as const) {
     await abrir(page, 'dos-pasos', 'Stroke Play', modo)
     await expect(cta(page)).toHaveText('No cargaron los tees') // Antes que el índice: los tees no los puede poner él.
     if (modo === 'Neto') {
-      await boton(page, 'Poner índice').click()
+      await filaDe(page, 0).click()
       await llenar(page, { indice: '12.4' })
     }
     await expect(cta(page)).toHaveText('No cargaron los tees')
@@ -317,7 +319,7 @@ for (const pantalla of ['dos-pasos', 'clasica'] as const) {
   })
 }
 
-test('320 px con letra al 130 %: con los tees caídos el pie no tapa «Poner índice»', async ({ page }) => {
+test('320 px con letra al 130 %: con los tees caídos el pie no tapa la fila que pide el índice', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 })
   await page.route(/\/rest\/v1\/course_tees/, r => r.abort())
   await abrir(page, 'dos-pasos', 'Stroke Play', 'Neto')
@@ -325,7 +327,7 @@ test('320 px con letra al 130 %: con los tees caídos el pie no tapa «Poner ín
   await expect(cta(page)).toHaveText('No cargaron los tees')
   const caja = async (l: Locator) => (await l.boundingBox())!
   const pie = await caja(cta(page).locator('..'))
-  const poner = await caja(boton(page, 'Poner índice'))
+  const poner = await caja(filaDe(page, 0))
   expect(pie.height).toBeLessThanOrEqual(135)
   expect(poner.y + poner.height).toBeLessThanOrEqual(pie.y)
 })

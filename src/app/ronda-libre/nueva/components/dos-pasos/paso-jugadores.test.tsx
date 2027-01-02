@@ -254,13 +254,12 @@ describe('agregar: cuentas e invitados', () => {
     await agregar(/^Hugo/)
     await waitFor(() => expect(cta().textContent).toBe('Carta de damas'))
     expect(hay('Poner índice')).toBe(false)
-    expect(document.body.textContent).not.toMatch(/índices?\./)
+    expect(document.body.textContent).not.toContain('Índice requerido')
     cleanup()
     Object.assign(red, { tees: [tee('Azul'), tee('Rojo')] })
     await alPaso2('Match Play')
     await agregar(/^Hugo/)
-    expect(hay('Poner índice')).toBe(true)
-    expect(document.body.textContent).toContain('Faltan 2 índices.')
+    expect(cta().textContent).toBe('Índice requerido')
   })
 
   it('si el Rojo no cargó, el selector de tee de una dama lo dice con «Reintentar»; a un varón no', async () => {
@@ -517,10 +516,11 @@ describe('el índice', () => {
     await alPaso2()
     fireEvent.click(cta())
     expect(red.fetch).not.toHaveBeenCalled()
-    // El aviso lo dice, con su botón; el pie no lo repite con otras palabras.
-    expect(screen.getByRole('note').textContent).toContain('Falta tu índice.')
+    // Lo dicen su cuadro «Índice», que es donde se toca, y el botón. Nada más.
+    expect(screen.queryByRole('note')).toBeNull()
     expect([cta().textContent, enElPie()]).toEqual(['Índice requerido', ''])
-    tocar('Poner índice')
+    expect(nombres()).toEqual([expect.stringMatching(/^Ana\D*\(tú\)Índice(Azul|Blanco|Rojo)?$/)])
+    tocar(/^Ana/)
     escribir('Índice', '9')
     tocar('Listo', ficha())
     await hojaCerrada()
@@ -620,11 +620,12 @@ describe('Match Play', () => {
     expect(cta().textContent).toContain('Ir al hoyo 1')
   })
 
-  it('el rival sin índice frena y se nombra', async () => {
+  it('el rival sin índice frena: lo pide su cuadro', async () => {
     await alPaso2('Match Play')
     await agregar(/^Pía/)
-    expect(screen.getByRole('note').textContent).toContain('Falta el índice de Pía.')
-    expect(enElPie()).toBe('')
+    expect(screen.queryByRole('note')).toBeNull()
+    expect([cta().textContent, enElPie()]).toEqual(['Índice requerido', ''])
+    expect(nombres()[1]).toMatch(/^PíaÍndice/)
     fireEvent.click(cta())
     expect(red.fetch).not.toHaveBeenCalled()
   })
