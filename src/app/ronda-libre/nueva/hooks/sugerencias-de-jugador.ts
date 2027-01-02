@@ -106,9 +106,13 @@ interface Args {
   perfilesEnLaRonda: ReadonlySet<string>
 }
 
+/** ¿Todavía no está en la ronda, ni por su nombre ni por su cuenta? */
+export function estaLibre(s: { nombre: string; perfilId: string | null }, { nombresEnLaRonda, perfilesEnLaRonda }: Pick<Args, 'nombresEnLaRonda' | 'perfilesEnLaRonda'>): boolean {
+  return !nombresEnLaRonda.has(normalizarNombre(s.nombre)) && !(s.perfilId && perfilesEnLaRonda.has(s.perfilId))
+}
+
 export function sugerenciasDeJugador({ texto, recordados, cuentas, nombresEnLaRonda, perfilesEnLaRonda }: Args): SugerenciaDeJugador[] {
-  const libre = (s: { nombre: string; perfilId: string | null }) =>
-    !nombresEnLaRonda.has(normalizarNombre(s.nombre)) && !(s.perfilId && perfilesEnLaRonda.has(s.perfilId))
+  const libre = (s: { nombre: string; perfilId: string | null }) => estaLibre(s, { nombresEnLaRonda, perfilesEnLaRonda })
   const buscado = normalizarNombre(texto)
   const disponibles = recordados.filter(libre)
   if (!buscado) return disponibles.slice(0, RECORDADOS_SIN_ESCRIBIR)

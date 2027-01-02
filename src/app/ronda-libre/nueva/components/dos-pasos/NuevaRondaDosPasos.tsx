@@ -3,12 +3,15 @@
 import { useEffect, useRef } from 'react'
 import type { NuevaRonda } from '../../hooks/useNuevaRonda'
 import { puedeMostrar } from '../../hooks/hojas-de-la-vista'
+import { usePasoDeJugadores, type PasoDeJugadores } from '../../hooks/usePasoDeJugadores'
 import { useVistaDeNuevaRonda, type Navegacion } from '../../hooks/useVistaDeNuevaRonda'
 import type { Vista } from '../../hooks/navegacion-de-nueva-ronda'
 import { colores } from '../estilos'
-import { CabeceraDeVista } from './CabeceraDeVista'
 import { PasoCancha } from './PasoCancha'
+import { PasoJugadores } from './PasoJugadores'
+import { VistaAgregarJugador } from './VistaAgregarJugador'
 import { VistaCancha } from './VistaCancha'
+import { VistaFichaDelInvitado } from './VistaFichaDelInvitado'
 import { VistaMasFormatos } from './VistaMasFormatos'
 import { VistaSkins } from './VistaSkins'
 import { VistaTimba } from './VistaTimba'
@@ -16,6 +19,7 @@ import { VistaTimba } from './VistaTimba'
 interface PropsDeVista {
   nueva: NuevaRonda
   nav: Navegacion
+  paso2: PasoDeJugadores
 }
 
 const VISTAS: Record<Vista, (p: PropsDeVista) => React.ReactNode> = {
@@ -24,10 +28,9 @@ const VISTAS: Record<Vista, (p: PropsDeVista) => React.ReactNode> = {
   mas: p => <VistaMasFormatos {...p} />,
   timba: p => <VistaTimba {...p} />,
   skins: p => <VistaSkins {...p} />,
-  // Marcadores: el paso 2 es de las etapas 5 y 6 del plan (docs/plans/2027-01-01-nueva-ronda-dos-pasos.md).
-  paso2: ({ nueva, nav }) => <CabeceraDeVista titulo={nueva.form.esFormatoDeEquipo ? 'Equipos' : 'Jugadores'} onVolver={nav.cerrar} />,
-  agregar: ({ nav }) => <CabeceraDeVista titulo="Agregar jugador" onVolver={nav.cerrar} />,
-  ficha: ({ nav }) => <CabeceraDeVista titulo="Jugador" onVolver={nav.cerrar} />,
+  paso2: p => <PasoJugadores {...p} />,
+  agregar: p => <VistaAgregarJugador {...p} />,
+  ficha: p => <VistaFichaDelInvitado {...p} />,
 }
 
 /**
@@ -35,7 +38,11 @@ const VISTAS: Record<Vista, (p: PropsDeVista) => React.ReactNode> = {
  * clásica y vive en la página, así que cambiar de vista (o de pantalla) no pierde nada de lo elegido.
  */
 export function NuevaRondaDosPasos({ nueva }: { nueva: NuevaRonda }) {
-  const nav = useVistaDeNuevaRonda({ puedeMostrar: (v, h) => puedeMostrar(nueva, v, h) })
+  const paso2 = usePasoDeJugadores(nueva)
+  const nav = useVistaDeNuevaRonda({
+    puedeMostrar: (v, h) => puedeMostrar({ ...nueva, hayFicha: paso2.hayFicha }, v, h),
+    puedeEstar: paso2.puedeEstar,
+  })
   const { vista } = nav
   const raiz = useRef<HTMLDivElement>(null)
   const anterior = useRef(vista)
@@ -57,7 +64,7 @@ export function NuevaRondaDosPasos({ nueva }: { nueva: NuevaRonda }) {
       style={{ background: colores.fondo, flex: '1 0 auto', padding: '8px 16px 0', display: 'flex', flexDirection: 'column' }}
     >
       <div style={{ width: '100%', maxWidth: 600, margin: '0 auto', flex: '1 0 auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        {VISTAS[vista]({ nueva, nav })}
+        {VISTAS[vista]({ nueva, nav, paso2 })}
       </div>
     </div>
   )

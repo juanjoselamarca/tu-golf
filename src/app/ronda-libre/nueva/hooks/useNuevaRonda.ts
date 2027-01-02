@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { teeIgualODelMismoColor, teesDeLosRecorridos } from '@/golf/courses/tees-de-recorridos'
 import { HCP_PCT_DEFAULT } from '@/golf/core/playing-handicap'
@@ -102,13 +102,14 @@ export function useNuevaRonda() {
     // «Solo equipos»: el creador es la única tarjeta (los rivales escritos quedan guardados por si vuelve).
     rivales: club.soloEquipos ? [] : form.rivalesEnJuego,
   })
+  const [teeACotizar, setTeeACotizar] = useState<string | null>(null)
   const handicap = useHandicapDeCancha({
     courseId: form.courseId,
     parTotal: setup.details?.par_total ?? null,
     holes: forma.holes,
     hoyoInicio: forma.hoyoInicio,
     recorridos,
-    teesEnJuego: jugadoresBase.flatMap(j => (j.tees ? [j.tees] : [])),
+    teesEnJuego: [...jugadoresBase.map(j => j.tees), teeACotizar].flatMap(t => (t ? [t] : [])),
   })
   // «HCP a mano»: la única puerta del índice con que se juega. Todo lo que sigue lee estos jugadores. Solo en neto:
   // en gross no hay hándicap, y un HCP escrito antes de pasar a gross no puede cambiar el índice que se guarda.
@@ -242,7 +243,7 @@ export function useNuevaRonda() {
 
   // La diferencia de hándicap del match: solo Match Play neto, con los dos jugadores en la ronda.
   const esMatchNeto = isMatchPlayFormat(form.formato) && form.modo === 'neto' && form.llevaElScoreDelGrupo && jugadores.length === 2
-  const hcpMostrado = (j: (typeof jugadores)[number]) => j.hcpManual ?? (j.tees ? handicap.hcpVisibleDe(j.indice, j.tees) : null)
+  const hcpMostrado = (j: { indice: number | null; hcpManual?: number | null; tees: string | null }) => j.hcpManual ?? (j.tees ? handicap.hcpVisibleDe(j.indice, j.tees) : null)
   const ladoDelMatch = (j: (typeof jugadores)[number]) => ({ nombre: j.nombre, golpes: handicap.golpesDe(j.indice, j.tees), hcp: hcpMostrado(j) })
 
   const teeDeHoy = (t: string) => teeIgualODelMismoColor(tees.map(x => x.nombre), t)
@@ -269,6 +270,10 @@ export function useNuevaRonda() {
     frecuentes: jugadoresFrecuentes(creador.rondasRecientes, teeDeHoy),
     /** `null` = todavía no se sabe, o la lectura falló: quien decida con esto no lo trata como «nunca creó una». */
     yaCreoUnaRonda: creador.yaCreoUnaRonda,
+    /** El HCP que se muestra de un jugador: el escrito a mano o el del motor, siempre a 18 hoyos. */
+    hcpMostrado,
+    /** Pide los datos de un tee que todavía nadie juega: el del invitado que se está agregando. */
+    cotizarTee: setTeeACotizar,
     diferenciaDelMatch: esMatchNeto ? { jugadorA: ladoDelMatch(jugadores[0]), jugadorB: ladoDelMatch(jugadores[1]) } : null,
 
     elegirCancha, elegirHoyos, cambiarTeeDelCreador,

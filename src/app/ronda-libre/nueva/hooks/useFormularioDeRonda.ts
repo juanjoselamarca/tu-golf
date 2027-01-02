@@ -109,8 +109,8 @@ function modoQuePermiteElFormato(formato: FormatoJuego, deseado: ModoJuego): Mod
   return permitidos[0]
 }
 
-/** Lo que se puede precargar de un rival (un jugador reciente, una ronda repetida). */
-export type DatosDeRival = Partial<Pick<RivalDelCreador, 'nombre' | 'handicap' | 'tees' | 'profileId' | 'genero'>>
+/** Lo que se sabe de un rival antes de sumarlo (un jugador reciente, una ronda repetida, un invitado con su ficha llena). */
+export type DatosDeRival = Partial<Pick<RivalDelCreador, 'nombre' | 'handicap' | 'tees' | 'profileId' | 'genero' | 'hcpManual' | 'telefono'>>
 
 export function esRivalEnBlanco(r: RivalDelCreador): boolean {
   return !r.nombre.trim() && r.handicap == null && r.hcpManual == null && !r.telefono.trim() && !r.profileId
@@ -172,9 +172,10 @@ export function useFormularioDeRonda() {
     ultimoId.current += 1
     return {
       id: `rival-${ultimoId.current}`, tipo: base.profileId ? 'cuenta' : 'invitado',
-      nombre: base.nombre ?? '', telefono: '',
+      nombre: base.nombre ?? '', telefono: base.telefono ?? '',
       handicap: base.handicap ?? null, tees: base.tees ?? null, profileId: base.profileId ?? null,
       ...(base.genero !== undefined ? { genero: base.genero } : null),
+      ...(base.hcpManual != null ? { hcpManual: base.hcpManual } : null),
     }
   }
   const rivalesEnBlanco = (cantidad: number) => Array.from({ length: cantidad }, () => rivalVacio())

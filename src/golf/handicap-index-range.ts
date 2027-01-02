@@ -208,6 +208,15 @@ export function textoCampoHandicap(v: number | null | undefined): string {
   return v == null || !Number.isFinite(v) ? '' : formatearHandicap(v)
 }
 
+/** ¿El texto de un campo de hándicap es de un plus? «+2» y «-2» son el mismo (`parsearHandicap`). */
+export const esTextoPlus = (texto: string): boolean => /^\s*[+-]/.test(texto)
+
+/** El botón «Plus» de un campo de hándicap: pone o quita el «+», que el teclado numérico del teléfono no trae. */
+export function alternarPlus(texto: string): string {
+  const t = texto.trim()
+  return esTextoPlus(t) ? t.slice(1) : `+${t}`
+}
+
 /** Mensaje para el usuario cuando el índice está fuera de rango. */
 export const MENSAJE_INDICE_FUERA_DE_RANGO =
   `Revisa el índice de handicap: debe estar entre ${formatearHandicap(HANDICAP_INDEX_MIN)} (plus) y ${HANDICAP_INDEX_MAX}.`

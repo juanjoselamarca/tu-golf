@@ -14,7 +14,6 @@ import {
 import { swatchDeTee } from '@/golf/courses/tee-colors'
 import {
   formatearHandicap,
-  formatearIndice,
   leerCampoHandicap,
   MENSAJE_HANDICAP_OPCIONAL_NO_ES_NUMERO,
   MENSAJE_HANDICAP_UN_DECIMAL,
@@ -25,6 +24,7 @@ import type { ModoJuego } from '@/golf/core/rules'
 import { useCampoHandicap } from '@/hooks/useCampoHandicap'
 import type { CourseTee } from '@/lib/data/ronda-libre-nueva'
 import { botonDeTextoStyle } from './Seccion'
+import { formulaDelHcp } from './formula-del-hcp'
 import { nombresDeTees } from './nombre-de-tee'
 import { FONT_SIZE } from '@/lib/font-size'
 
@@ -58,11 +58,6 @@ interface Props {
   onTelefono?: (telefono: string) => void
   /** Ausente para el creador: él no sale de su ronda. */
   onQuitar?: () => void
-}
-
-/** Un número de la carta con un decimal solo si lo tiene (71.2, 72). */
-function numeroDeCarta(n: number): string {
-  return Number.isInteger(n) ? String(n) : n.toFixed(1)
 }
 
 /**
@@ -262,8 +257,7 @@ function Contenido(props: Props & { jugador: JugadorDeLaHoja; onHcpPorCorregir: 
           {datos && jugador.indice != null && (
             <>
               <span style={{ fontSize: FONT_SIZE.small, color: 'var(--text-2)', fontVariantNumeric: 'tabular-nums' }}>
-                {/* En la cuenta un plus resta: «+2.0» se escribe (−2.0), o la fórmula leída da otro número. */}
-                {jugador.indice < 0 ? `(−${formatearIndice(-jugador.indice)})` : formatearIndice(jugador.indice)} × {numeroDeCarta(datos.slope)} ÷ 113 + ({numeroDeCarta(datos.courseRating)} − {numeroDeCarta(datos.par)})
+                {formulaDelHcp(jugador.indice, datos)}
               </span>
               <span style={{ fontSize: FONT_SIZE.caption, color: 'var(--text-3)' }}>
                 índice × slope ÷ 113 + (rating − par). Fórmula del WHS.{a18 ? ` En 9 hoyos ${jugador.esCreador ? 'recibes' : 'recibe'} cerca de la mitad.` : ''}
