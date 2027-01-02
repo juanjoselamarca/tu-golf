@@ -11,6 +11,7 @@ import {
   type RondaReciente,
 } from '@/lib/data/ronda-libre-nueva'
 import { loginUrl } from '@/lib/auth/login-url'
+import { rutaDeNuevaRonda } from './ruta-de-nueva-ronda'
 
 /** Clave de la última cancha jugada, para precargarla en la próxima ronda. */
 const CLAVE_ULTIMA_CANCHA = 'gp_last_course'
@@ -131,7 +132,7 @@ export function useCreadorDeRonda(): CreadorDeRonda {
       }
 
       if (!user) {
-        router.push(loginUrl('/ronda-libre/nueva'))
+        router.push(loginUrl(rutaDeNuevaRonda()))
         return
       }
       if (cancelado) return

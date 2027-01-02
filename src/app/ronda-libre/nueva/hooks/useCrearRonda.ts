@@ -17,6 +17,7 @@ import type { FormaDeLaRonda } from '@/golf/ronda-libre/forma-de-la-ronda'
 import { nombreVisibleDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
 import { ID_DEL_CREADOR, teeDelRival, type EquipoDeLaRonda, type RivalDelCreador } from './useFormularioDeRonda'
 import { loginUrl } from '@/lib/auth/login-url'
+import { rutaDeNuevaRonda } from './ruta-de-nueva-ronda'
 import { EVENTOS_DEL_EMBUDO, type DatosDelEmbudo } from './embudo-de-nueva-ronda'
 
 /**
@@ -261,6 +262,16 @@ export function useCrearRonda(args: Args) {
   })
   const problema = problemaDeLaRonda ?? args.timba?.problema ?? args.skins?.problema ?? null
 
+  const avisarSesionExpirada = () => {
+    showError(
+      'Sesión expirada',
+      'Tu sesión se cerró. Vamos a redirigirte para que inicies sesión.',
+    )
+    setTimeout(() => {
+      window.location.href = loginUrl(rutaDeNuevaRonda())
+    }, 2000)
+  }
+
   const crear = async () => {
     if (enVuelo.current) return
 
@@ -271,13 +282,7 @@ export function useCrearRonda(args: Args) {
       const supabase = createClient()
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) {
-        showError(
-          'Sesión expirada',
-          'Tu sesión se cerró. Vamos a redirigirte para que inicies sesión.',
-        )
-        setTimeout(() => {
-          window.location.href = loginUrl('/ronda-libre/nueva')
-        }, 2000)
+        avisarSesionExpirada()
         return
       }
       // getUser() devolvió user pero el hook no lo tenía — estado inconsistente.
@@ -299,11 +304,22 @@ export function useCrearRonda(args: Args) {
     let creo = false
     setCreando(true)
     try {
-      const res = await fetch('/api/ronda-libre/create', {
+      const cuerpo = JSON.stringify(cuerpoParaCrearRonda(args, equipos))
+      const enviar = () => fetch('/api/ronda-libre/create', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(cuerpoParaCrearRonda(args, equipos)),
+        body: cuerpo,
       })
+      let res = await enviar()
+      // La sesión venció con el formulario abierto: con 401 el servidor no creó nada, así que se renueva y se envía una vez más.
+      if (res.status === 401) {
+        const { data } = await createClient().auth.refreshSession()
+        if (data.session) res = await enviar()
+      }
+      if (res.status === 401) {
+        avisarSesionExpirada()
+        return
+      }
 
       const result = await res.json()
       if (!res.ok || !result.ok) {
