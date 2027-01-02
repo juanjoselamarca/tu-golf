@@ -6,9 +6,10 @@ import { pozoTotalDelSkins } from '@/golf/formats/skins'
 import { MAX_JUGADORES_POR_RONDA } from '@/golf/ronda-libre/plantilla-de-jugadores'
 import { captureError } from '@/lib/error-tracking'
 import { fetchJsonConPlazo } from '@/lib/red/fetch-json-con-plazo'
-import { fetchTeesDeCancha, type CourseTee } from '@/lib/data/ronda-libre-nueva'
+import { fetchGenerosDeCuentas, fetchTeesDeCancha, type CourseTee } from '@/lib/data/ronda-libre-nueva'
 import { enElOrden } from '@/lib/ronda/orden-jugadores'
 import type { RivalDelCreador } from '../../nueva/hooks/useFormularioDeRonda'
+import { useTeesCoherentes } from '../../nueva/hooks/useTeesCoherentes'
 
 // «Editar» un Skins de ronda libre antes del primer golpe (spec docs/specs/formato-skins.md, «Editar antes del primer
 // golpe»). El creador corrige índice y tee de los que ya están, suma (con cuenta o invitado) o saca jugadores, y guarda
@@ -43,6 +44,9 @@ export type EstadoDelEditor =
   | { fase: 'cerrar'; mensaje: string }
 
 export type EstadoDeLosTees = { fase: 'cargando' } | { fase: 'ok'; tees: CourseTee[] } | { fase: 'error' }
+
+const SIN_TEES: CourseTee[] = []
+const SIN_RECORRIDOS: string[] = []
 
 export const MENSAJE_EDITAR_SIN_SENAL =
   'No supimos si se guardó: la señal se cortó. Cierra y mira la ronda; si no cambió, vuelve a Editar.'
@@ -122,11 +126,13 @@ export function useEditarSkins(input: {
   orden: readonly string[]
   courseId: string | null | undefined
   recorridos: string[] | null | undefined
+  /** El tee de la ronda: el que hereda un jugador nuevo sin tee propio. */
+  teeGlobal: string
   pozoPorJugador: number
   /** Recarga lo que muestra la pantalla (la ronda y el juego) tras guardar o tras un «ya empezó». */
   onGuardado: () => void
 }) {
-  const { codigo, creadorId, jugadores, orden, courseId, recorridos, pozoPorJugador, onGuardado } = input
+  const { codigo, creadorId, jugadores, orden, courseId, recorridos, teeGlobal, pozoPorJugador, onGuardado } = input
   const [abierto, setAbierto] = useState(false)
   const [filas, setFilas] = useState<FilaDelEditor[]>([])
   const [estado, setEstado] = useState<EstadoDelEditor>({ fase: 'editando' })
@@ -151,6 +157,24 @@ export function useEditarSkins(input: {
 
   // Los tees se piden al abrir (no antes: la mayoría de las visitas no edita).
   useEffect(() => { if (abierto) cargarTees() }, [abierto, cargarTees])
+
+  // El género de los que ya están, para no ofrecerle el Rojo a un varón. Con llave de texto: `jugadores` cambia de
+  // referencia en cada lectura de la ronda. Si no se puede leer, se ofrecen todos y editar sigue igual.
+  const [generos, setGeneros] = useState<ReadonlyMap<string, string | null>>(new Map())
+  const cuentas = jugadores.flatMap(j => (j.user_id ? [j.user_id] : [])).join(',')
+  useEffect(() => {
+    if (!abierto || !cuentas) return
+    let vigente = true
+    fetchGenerosDeCuentas(cuentas.split(','))
+      .then(g => { if (vigente) setGeneros(g) })
+      .catch(err => void captureError(err, { context: 'ronda-libre.skins-editar.generos', level: 'warning', meta: { codigo } }))
+    return () => { vigente = false }
+  }, [abierto, cuentas, codigo])
+  const generoDe = (f: FilaDelEditor): string | null => {
+    if (f.tipo === 'nuevo') return f.rival.genero ?? null
+    const cuenta = jugadores.find(j => j.id === f.id)?.user_id
+    return (cuenta && generos.get(cuenta)) || null
+  }
 
   const abrir = () => {
     const iniciales = filasIniciales(jugadores, creadorId, orden)
@@ -194,6 +218,19 @@ export function useEditarSkins(input: {
     setFilas(prev => prev.map(f => (f.clave === clave && f.tipo === 'nuevo' ? { ...f, rival: { ...f.rival, [campo]: valor } } : f)))
     if (estado.fase === 'error') setEstado({ fase: 'editando' })
   }
+
+  // Los nuevos pasan por la misma corrección que al crear: a un varón recién sumado no le queda el Rojo, y en una cancha
+  // que solo publica ese, va con el tee de una cancha sin tees en vez de quedar sin salida. El tee de la ronda no cambia.
+  const filasNuevas = filas.filter(f => f.tipo === 'nuevo')
+  useTeesCoherentes({
+    tees: tees.fase === 'ok' ? tees.tees : SIN_TEES,
+    recorridos: recorridos ?? SIN_RECORRIDOS,
+    teeGlobal,
+    generoDelCreador: null,
+    onTeeGlobal: () => {},
+    rivales: filasNuevas.map(f => f.rival),
+    onTeeDeRival: (i, tee) => cambiarRival(filasNuevas[i].clave, 'tees', tee),
+  })
 
   const enTope = filas.length >= MAX_JUGADORES_POR_RONDA
   const sumar = () => {
@@ -264,7 +301,7 @@ export function useEditarSkins(input: {
 
   return {
     abierto, abrir, cerrar, hayCambios, confirmandoDescartar, descartar, seguirEditando,
-    filas, tees, reintentarTees: cargarTees,
+    filas, generoDe, tees, reintentarTees: cargarTees,
     cambiarExistente, cambiarRival, marcarBloqueo,
     sumar, enTope,
     pidiendoQuitar, pedirQuitar, cancelarQuitar, quitar,

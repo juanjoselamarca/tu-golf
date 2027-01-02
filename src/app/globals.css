@@ -711,6 +711,8 @@ html {
      the nav pads its bottom by this much, or the button covers its last line. */
   --bottom-nav-overhang: 0px;
 }
+/* «Nueva ronda» en dos pasos: el fondo del pie sigue debajo de la barra de la app, que es traslúcida. */
+.nueva-ronda-dos-pasos { --pie-bajo-la-barra: 0 var(--bottom-nav-height) 0 var(--bg); }
 /* «Nueva ronda» en dos pasos, teléfonos bajos (320 x 568): con la barra de la app, el pie ocupaba un tercio de la pantalla y
    los avisos quedaban lejos. El botón sigue sobre los 44 px. */
 @media (max-height: 640px) {

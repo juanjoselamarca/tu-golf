@@ -97,7 +97,7 @@ export function useAgregarJugadores({ nueva, puedeSumar }: { nueva: NuevaRonda; 
   const fichaDelInvitado: JugadorDelPaso2 | null = invitado && {
     id: invitado.clave, nombre: invitado.nombre, esCreador: false, conCuenta: false, genero: null,
     indice: invitado.indice, hcpManual: invitado.hcpManual ?? null,
-    hcp: nueva.hcpMostrado({ indice: invitado.indice, hcpManual: invitado.hcpManual ?? null, tees: elTee }),
+    hcp: nueva.hcpMostrado({ indice: invitado.indice, hcpManual: invitado.hcpManual ?? null, tees: elTee, genero: null }),
     tee: elTee, telefono: invitado.telefono ?? '',
   }
 

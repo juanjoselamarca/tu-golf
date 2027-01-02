@@ -56,7 +56,9 @@ vi.mock('../../hooks/useHandicapDeCancha', () => ({
     }
   },
 }))
-vi.mock('../../hooks/useCanchaDeLosEquipos', () => ({ useCanchaDeLosEquipos: () => () => ({ slope: 128, courseRating: 71.2, par: 72 }) }))
+vi.mock('../../hooks/useCanchaDeLosEquipos', () => ({
+  useCanchaDeLosEquipos: () => ({ datosDe: () => ({ slope: 128, courseRating: 71.2, par: 72 }), fallo: false, reintentar: vi.fn() }),
+}))
 vi.mock('@/lib/red/cliente-con-senal', () => ({ clienteConSenal: () => ({}) }))
 vi.mock('@/lib/data/skins-ronda-nueva', async importOriginal => ({
   ...(await importOriginal<object>()),
@@ -168,7 +170,7 @@ describe('equipos con jugadores', () => {
     expect(filas('Equipo 1')[1]).toBe('Agregar jugador')
     expect(cta().disabled).toBe(true)
     expect(cta().textContent).toBe('Falta un jugador')
-    expect(enElPie()).toContain('Completa el equipo.')
+    expect(enElPie()).toBe('')
     await agregar(/^Nico/)
     expect(quienes('Equipo 1')).toEqual(['Ana(', 'Nico'])
     expect(screen.getByText('Juega contra el par. Con un rival hay ganador.')).toBeTruthy()
@@ -202,7 +204,7 @@ describe('equipos con jugadores', () => {
     tocar('Agregar equipo rival')
     expect(filas('Equipo 2')).toEqual(['Agregar jugador', 'Agregar jugador'])
     expect(cta().textContent).toBe('Faltan 2 jugadores')
-    expect(enElPie()).toContain('Completa los equipos.')
+    expect(enElPie()).toBe('')
     await agregar(/^Max/, /^Tomás/)
     expect(filas('Equipo 2')).toHaveLength(2)
     expect(cta().disabled).toBe(false)
@@ -413,6 +415,23 @@ describe('Timba y Skins', () => {
     expect(aLaVista).toContain('M. Errázuriz')
     expect(aLaVista).not.toContain('Maximiliano')
     expect(tramo.querySelector('.sr-only')?.textContent).toContain('Maximiliano Undurraga')
+    ancho.mockRestore(); medida.mockRestore()
+  })
+
+  it('una sola regla para todas las parejas: si una línea no cabe, se acortan todas, y ninguna queda con «…»', async () => {
+    const [nico, pia, max] = red.creador.rondasRecientes![0].jugadores
+    red.creador.rondasRecientes![0].jugadores = [nico, { ...pia, nombre: 'María José Fernández-Larraín' }, { ...max, nombre: 'Tomás Muestra' }]
+    // 7 px por letra en la línea más larga: «M. Fernández-Larraín · T. Muestra» no cabe en 212, las demás sí.
+    const ancho = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(212)
+    const medida = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) { return 7 * Math.max(...(this.textContent ?? '').split('\n').map(l => l.length)) })
+    await alPaso2('Timba')
+    await agregar(/^Nico/, /^María/, /^Tomás/)
+    tocar('Sortear parejas')
+    const lineas = within(screen.getByRole('list', { name: 'Parejas' })).getAllByRole('listitem')
+      .flatMap(t => [...t.querySelector('.sr-only + [aria-hidden]')!.children].map(l => l.textContent!))
+    expect(lineas).toHaveLength(6)
+    expect([...new Set(lineas.flatMap(l => l.split(' · ')))].sort()).toEqual(['Ana', 'M. Fernández', 'Nico', 'T. Muestra'])
     ancho.mockRestore(); medida.mockRestore()
   })
 

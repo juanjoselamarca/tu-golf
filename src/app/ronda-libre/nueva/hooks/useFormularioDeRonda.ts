@@ -509,7 +509,7 @@ export function useFormularioDeRonda() {
     ? rivalesEnJuego.filter(r => !r.nombre.trim() && equipos.some(e => e.miembros.includes(r.id))).length
     : 0
   // Un varón con cuenta no hereda el rojo de la ronda (`teeDelRival`): hasta que elija su tee, no se puede crear.
-  // Ni el creador sin un tee que la cancha publique (`SIN_TEE_ELEGIDO`, `useTeesCoherentes`).
+  // Ni el creador sin un tee que la cancha publique.
   const sinTee = rivalesConNombre.filter(r => teeDelRival(r, tees) == null)
   const problemaDelFormulario = problemaPorNombresQueFaltan(sinNombreEnEquipos) ?? problemaPorTeesQueFaltan(sinTee, !tees)
   /** Tarjetas de rival agregadas sin nombre (no viajan a la ronda). */

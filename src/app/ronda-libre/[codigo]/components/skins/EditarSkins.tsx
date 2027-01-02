@@ -5,13 +5,14 @@ import { Button } from '@/components/ui/Button'
 import { AvisoCampo } from '@/components/ui/AvisoCampo'
 import { MENSAJE_HANDICAP_OPCIONAL_NO_ES_NUMERO, MENSAJE_HANDICAP_UN_DECIMAL, PLACEHOLDER_CAMPO_HANDICAP_ANGOSTO } from '@/golf/handicap-index-range'
 import { teeLabel } from '@/golf/courses/category-tee-options'
+import { teesParaEditar, teesParaElGenero } from '@/golf/courses/tee-solo-damas'
 import { teeAlCrear } from '@/golf/ronda-libre/tee-del-jugador'
 import { useCampoHandicap } from '@/hooks/useCampoHandicap'
 import { formatPesos } from '@/lib/format'
 import { nombreOJugadorN } from '@/lib/nombre-de-jugador'
 import type { CourseTee } from '@/lib/data/ronda-libre-nueva'
 import { input, inputNumerico, inputQueBloquea } from '../../../nueva/components/estilos'
-import { SelectorDeTeeDelJugador } from '../../../nueva/components/SelectorDeTeeDelJugador'
+import { hayTeeQueElegir, SelectorDeTeeDelJugador } from '../../../nueva/components/SelectorDeTeeDelJugador'
 import { TarjetaDeRival } from '../../../nueva/components/TarjetaDeRival'
 import {
   MENSAJE_EDITAR_INDICE, MENSAJE_EDITAR_TOPE, sePuedeQuitar, useEditarSkins, type EditorDelSkins, type FilaDelEditor, type JugadorDelSkinsAEditar,
@@ -52,7 +53,7 @@ export function EditarSkins(props: {
   onGuardado: () => void
 }) {
   const { visible, reservarLugar, franjaConTexto = true, teeGlobal, ...datos } = props
-  const editor = useEditarSkins(datos)
+  const editor = useEditarSkins({ ...datos, teeGlobal })
   return (
     <>
       {visible ? <BotonEditarSkins onAbrir={editor.abrir} /> : reservarLugar ? <FranjaJugadoresFijos conTexto={franjaConTexto} /> : null}
@@ -131,7 +132,7 @@ export function HojaEditarSkins({ editor, teeGlobal }: { editor: EditorDelSkins;
                         rival={f.rival}
                         indiceEnLista={i}
                         numeroEnPantalla={i + 1}
-                        tees={tees}
+                        tees={teesParaElGenero(tees, editor.generoDe(f))}
                         teeGlobal={teeGlobal}
                         hcp={null}
                         onCampo={(campo, valor) => editor.cambiarRival(f.clave, campo, valor)}
@@ -215,8 +216,9 @@ function FilaExistente({ fila, editor, tees, teeGlobal }: {
   const idIndice = `editar-skins-${fila.id}-indice`
   const nombre = nombreOJugadorN(fila.nombre, 1)
   const confirmando = editor.pidiendoQuitar === fila.clave
-  // Sin género conocido en el editor: hereda como al crear (`teeAlCrear`); el servidor frena a un varón con cuenta.
-  const tee = teeAlCrear(fila.tees, teeGlobal, null)?.toLowerCase() ?? null
+  const genero = editor.generoDe(fila)
+  const tee = teeAlCrear(fila.tees, teeGlobal, genero)?.toLowerCase() ?? null
+  const suyos = teesParaEditar(tees, genero, tee)
 
   return (
     <div style={{ padding: '12px 0', borderBottom: '1px solid var(--border)' }}>
@@ -244,9 +246,9 @@ function FilaExistente({ fila, editor, tees, teeGlobal }: {
           aria-describedby={campo.invalido || campo.dosDecimales ? `${idIndice}-error` : undefined}
           style={{ ...input, ...inputNumerico, ...(campo.bloquea ? inputQueBloquea : null) }}
         />
-        {tees.length > 1 ? (
+        {hayTeeQueElegir(suyos, tee) ? (
           <SelectorDeTeeDelJugador
-            tees={tees}
+            tees={suyos}
             valor={tee}
             onElegir={t => editor.cambiarExistente(fila.clave, { tees: t })}
             etiquetaAccesible={`Tee de ${nombre}`}

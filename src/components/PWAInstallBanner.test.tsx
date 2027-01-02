@@ -53,6 +53,13 @@ describe('PWAInstallBanner — no tapa el scorer', () => {
     expect(screen.queryByText('Golfers+ funciona mejor como app')).toBeNull()
   })
 
+  it('en «Nueva ronda» NO se auto-muestra a los 3 s: taparía el botón del pie', () => {
+    ruta.value = '/ronda-libre/nueva'
+    render(<PWAInstallBanner />)
+    act(() => { vi.advanceTimersByTime(3500) })
+    expect(screen.queryByText('Golfers+ funciona mejor como app')).toBeNull()
+  })
+
   it('fuera del scorer sí se auto-muestra (comportamiento previo)', () => {
     ruta.value = '/dashboard'
     render(<PWAInstallBanner />)

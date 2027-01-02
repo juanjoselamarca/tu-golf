@@ -8,6 +8,7 @@ import type { NuevaRonda } from '../../hooks/useNuevaRonda'
 import type { PasoDeJugadores } from '../../hooks/usePasoDeJugadores'
 import type { Navegacion } from '../../hooks/useVistaDeNuevaRonda'
 import { DiferenciaDeHandicap } from '../DiferenciaDeHandicap'
+import { AvisoDeDatosParciales } from '../pantalla/AvisosDeLaCancha'
 import { nombreDelJuego } from '../pantalla/juegos'
 import { nombresDeTees } from '../pantalla/nombre-de-tee'
 import { OpcionesEnFila } from '../pantalla/OpcionesEnFila'
@@ -55,6 +56,9 @@ export function PasoJugadores({ nueva, nav, paso2 }: { nueva: NuevaRonda; nav: N
           <span style={{ flex: 'none', width: 20, display: 'grid', placeItems: 'center' }}><Pencil size={18} strokeWidth={1.75} aria-hidden="true" /></span>
         </button>
       </div>
+
+      {/* Quien repite llega directo acá, sin pasar por la cancha. Que los tees no cargaron ya lo dice el pie. */}
+      <AvisoDeDatosParciales details={nueva.setup.details} />
 
       {nueva.conClub && (
         <div>

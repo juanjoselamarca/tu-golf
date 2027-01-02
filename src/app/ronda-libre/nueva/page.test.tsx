@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // Con el interruptor en «Apagada» (o sin respuesta) la pantalla de siempre no cambia en NADA: ni un nodo, ni un parpadeo.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { RondaReciente } from '@/lib/data/ronda-libre-nueva'
 import type { CreadorDeRonda } from './hooks/useCreadorDeRonda'
 import { TOPE_PARA_DECIDIR_MS } from './hooks/usePantallaDeNuevaRonda'
@@ -136,6 +136,40 @@ describe('la pantalla de siempre, con la cancha sin cargar', () => {
     red.cancha.conHoyos = false
     render(<NuevaRondaLibrePage />)
     expect(document.getElementById('nueva-ronda-cancha')!.textContent).toContain('Datos parciales')
+  })
+})
+
+describe('la pantalla de siempre, lo que los arreglos de la nueva no pueden cambiar', () => {
+  const botones = (nombre: RegExp) => screen.queryAllByRole('button', { name: nombre })
+  const tocar = (nombre: RegExp) => fireEvent.click(botones(nombre)[0])
+  const pie = () => document.getElementById('nueva-ronda-cta') as HTMLButtonElement
+  beforeEach(() => { red.pantalla.mockReturnValue(contesta('apagado')) })
+
+  it('«Cada uno»: con gente se conserva al cambiar de formato; sin nadie vuelve a «Yo, por todos» y se puede agregar', () => {
+    const { container } = render(<NuevaRondaLibrePage />)
+    const campo = () => container.querySelector<HTMLInputElement>('#jugador-2-nombre')
+    const cadaUno = () => botones(/^Cada uno/)[0]?.getAttribute('aria-pressed') ?? null
+    fireEvent.change(campo()!, { target: { value: 'Pedro' } })
+    tocar(/^Cada uno/)
+    expect(campo(), 'cada uno anota lo suyo: no se agrega a nadie').toBeNull()
+    tocar(/^Match Play/); tocar(/^Stroke Play/)
+    expect(cadaUno()).toBe('true')
+
+    tocar(/^Match Play/)
+    fireEvent.change(campo()!, { target: { value: '' } })
+    tocar(/^Stroke Play/)
+    expect(campo(), 'sin nadie la pregunta no se ve: el campo para agregar tampoco puede faltar').not.toBeNull()
+    expect(cadaUno()).toBeNull()
+    fireEvent.change(campo()!, { target: { value: 'Pía' } })
+    expect(cadaUno(), 'con gente vuelve la pregunta, en «Yo, por todos»').toBe('false')
+  })
+
+  it.each([
+    ['gross', 99, 'Índice fuera de rango', true], ['neto', 99, 'Índice fuera de rango', true], ['gross', null, 'Ir al hoyo 1', false], ['gross', 12.4, 'Ir al hoyo 1', false],
+  ])('en %s con índice %s el botón dice «%s»', (modo, indice, texto, frena) => {
+    red.creador = creador({ indice, rondasRecientes: [{ ...ULTIMA, modo_juego: modo }] })
+    render(<NuevaRondaLibrePage />)
+    expect([pie().textContent, pie().disabled]).toEqual([texto, frena])
   })
 })
 

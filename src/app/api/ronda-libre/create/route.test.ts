@@ -24,6 +24,8 @@ let fallaCongelado = false
 let adminRevienta = false
 /** Tees de la carta hermana (DAMAS) de una ficha VARONES sin tees propios. null = la base no devuelve nada. */
 let teesDeLaHermana: string[] | null = null
+/** Los tees que publica la ficha de la ronda (freno del neto sin tee). null = no responde nada. */
+let teesPublicados: string[] | 'lanza' | null = null
 
 /** Builder encadenable y "thenable" como el de PostgREST que registra cada escritura. */
 function builder(tabla: string, admin = false) {
@@ -32,6 +34,9 @@ function builder(tabla: string, admin = false) {
   let columnas = ''
   const resultado = () => {
     if (tabla === 'rondas_libres' && op === 'insert') return { data: { id: 'ronda-1' }, error: null }
+    if (teesPublicados && tabla === 'course_tees' && op === 'select' && columnas === 'nombre') {
+      return teesPublicados === 'lanza' ? { data: null, error: { message: 'timeout' } } : { data: teesPublicados.map(nombre => ({ nombre })), error: null }
+    }
     if (teesDeLaHermana && tabla === 'courses' && op === 'select' && columnas.includes('fedegolf_club_id')) {
       return { data: { id: FICHA_VARONES, nombre: 'C.G. X - X (VARONES)', fedegolf_club_id: 1 }, error: null }
     }
@@ -196,6 +201,7 @@ import { CONFIG_SKINS_POR_DEFECTO, type ConfigSkins } from '@/golf/formats/skins
 import { contextoDelSkinsGuardado } from '@/golf/ronda-libre/skins-congelado'
 import { evaluarRondaLibre } from '@/lib/data/course-aptitud'
 import { resolverCourseData } from '@/golf/core/course-handicap'
+import { captureError } from '@/lib/error-tracking'
 
 function req(body: unknown) {
   return new Request('http://test/api/ronda-libre/create', {
@@ -234,6 +240,7 @@ const escrituras = (tabla: string, op = 'insert') => llamadas.filter(l => l.tabl
 beforeEach(() => {
   llamadas = []
   teesDeLaHermana = null
+  teesPublicados = null
   fallaCongelado = false
   adminRevienta = false
   fallaEquipos = false
@@ -497,6 +504,51 @@ describe('POST /api/ronda-libre/create — cuenta elegida para un rival (perfil_
       const res = await POST(req(stroke([jugador('Juanjo', CREADOR_ID), jugador('Tomás')])))
       expect(res.status).toBe(200)
       expect(generosDePerfiles).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('neto en una carta que solo publica el Rojo de damas: un varón no tiene hándicap de cancha', () => {
+    const conTee = (j: object, tees: string | null) => ({ ...j, tees })
+    const enSoloRojo = (jugadores: unknown[], over: object = {}) => payload({
+      formato_juego: 'stroke_play', equipos: undefined, modo_juego: 'neto', course_id: FICHA_VARONES, tees: 'rojo', jugadores, ...over,
+    })
+    const ana = conTee(jugador('Ana', CREADOR_ID), 'rojo')
+    const nico = conTee(conCuenta('Nico', NICO_ID), 'blanco')
+    beforeEach(() => {
+      teesPublicados = ['rojo']
+      perfilesEnLaBase = [NICO_ID]
+      generosEnLaBase = { [CREADOR_ID]: 'F', [NICO_ID]: 'M' }
+    })
+
+    it('rival varón en la ronda de una dama: 400 que lo nombra, antes de crear nada', async () => {
+      const res = await POST(req(enSoloRojo([ana, nico])))
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toBe('Esta cancha no tiene tee de varones para Nico. Elige la cancha de varones o juega gross.')
+      expect(llamadas.filter(l => l.op === 'insert')).toHaveLength(0)
+    })
+    it('creador varón: también', async () => {
+      generosEnLaBase = { [CREADOR_ID]: 'M' }
+      const res = await POST(req(enSoloRojo([conTee(jugador('Juanjo', CREADOR_ID), 'blanco')], { tees: 'blanco' })))
+      expect(res.status).toBe(400)
+      expect((await res.json()).error).toContain('para ti.')
+    })
+    it('gross, sin índice, solo damas, invitado sin género y carta con otro tee: se crea', async () => {
+      const crea = async (body: unknown) => expect((await POST(req(body))).status).toBe(200)
+      await crea(enSoloRojo([ana, nico], { modo_juego: 'gross' }))
+      await crea(enSoloRojo([ana, { ...nico, handicap: null }]))
+      await crea(enSoloRojo([ana, conTee(jugador('Tomás'), 'rojo')]))
+      generosEnLaBase = { [CREADOR_ID]: 'F', [NICO_ID]: 'F' }
+      await crea(enSoloRojo([ana, conTee(nico, 'rojo')]))
+      generosEnLaBase = { [CREADOR_ID]: 'F', [NICO_ID]: 'M' }
+      teesPublicados = ['blanco', 'rojo']
+      generosDePerfiles.mockClear()
+      await crea(enSoloRojo([ana, nico]))
+      expect(generosDePerfiles).not.toHaveBeenCalled()
+    })
+    it('si los tees no se pueden leer no frena a nadie en el tee 1, y avisa', async () => {
+      teesPublicados = 'lanza'
+      expect((await POST(req(enSoloRojo([ana, nico])))).status).toBe(200)
+      expect(captureError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ context: 'ronda-libre.create.neto-sin-tee' }))
     })
   })
 

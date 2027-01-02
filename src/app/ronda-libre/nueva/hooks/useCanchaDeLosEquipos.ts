@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { CourseData } from '@/golf/core/course-handicap'
 import { hoyosDelHcpVisibleDelEquipo } from '@/golf/ronda-libre/hcp-del-equipo'
 import { canchaDeLosEquipos } from '@/lib/data/ronda-libre-equipos'
@@ -20,16 +20,26 @@ interface Args {
   tees: readonly (string | null)[]
 }
 
+export interface CanchaDeLosEquipos {
+  /** `undefined` = todavía no llegan; `null` = ese tee no tiene datos. */
+  datosDe: (tee: string | null) => CourseData | null | undefined
+  /** Se acabaron los reintentos: la lectura espera la señal o `reintentar`. */
+  fallo: boolean
+  reintentar: () => void
+}
+
 /**
  * Los datos de cancha de cada tee para el HCP de un equipo, leídos con la misma función que los usa al crear
- * (`canchaDeLosEquipos`): el número que se muestra es el que queda guardado. `null` = todavía no llegan o no hay.
+ * (`canchaDeLosEquipos`): el número que se muestra es el que queda guardado.
  */
-export function useCanchaDeLosEquipos({ activo, courseId, holes, hoyoInicio, recorridos, tees }: Args): (tee: string | null) => CourseData | null {
+export function useCanchaDeLosEquipos({ activo, courseId, holes, hoyoInicio, recorridos, tees }: Args): CanchaDeLosEquipos {
   const distintos = [...new Set(tees.flatMap(t => (t ? [t] : [])))].sort()
   const ronda = { courseId, holes, hoyoInicio, recorridos: [...recorridos] }
   const claveDeCancha = JSON.stringify(ronda)
   const clave = activo && courseId && distintos.length > 0 ? JSON.stringify([ronda, distintos]) : null
   const [leidos, setLeidos] = useState<{ cancha: string; porTee: ReadonlyMap<string, CourseData | null> }>({ cancha: '', porTee: new Map() })
+  const [claveCaida, setClaveCaida] = useState<string | null>(null)
+  const reanudar = useRef<() => void>(() => {})
 
   useEffect(() => {
     if (!clave) return
@@ -50,15 +60,19 @@ export function useCanchaDeLosEquipos({ activo, courseId, holes, hoyoInicio, rec
         if (intento < ESPERAS_MS.length) reloj = setTimeout(() => void leer(intento + 1), ESPERAS_MS[intento])
         else {
           detenido = true
+          setClaveCaida(clave)
           void captureError(err, { context: 'ronda-libre.nueva.cancha-de-los-equipos', level: 'warning', meta: { courseId: cancha.courseId, tees: pedidos } })
         }
       }
     }
-    const alVolver = () => {
-      if (!detenido || document.visibilityState !== 'visible') return
+    const otraVez = () => {
+      if (!detenido) return
       detenido = false
+      setClaveCaida(null)
       void leer(0)
     }
+    reanudar.current = otraVez
+    const alVolver = () => { if (document.visibilityState === 'visible') otraVez() }
     window.addEventListener('online', alVolver)
     document.addEventListener('visibilitychange', alVolver)
     void leer(0)
@@ -70,5 +84,9 @@ export function useCanchaDeLosEquipos({ activo, courseId, holes, hoyoInicio, rec
     }
   }, [clave])
 
-  return tee => (tee && leidos.cancha === claveDeCancha ? leidos.porTee.get(tee) ?? null : null)
+  return {
+    datosDe: tee => (tee && leidos.cancha === claveDeCancha ? leidos.porTee.get(tee) : undefined),
+    fallo: clave != null && claveCaida === clave,
+    reintentar: () => reanudar.current(),
+  }
 }

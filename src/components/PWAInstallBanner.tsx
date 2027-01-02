@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
-import { esRutaDeScoring, isEventRoute } from '@/lib/rutas'
+import { esRutaDeNuevaRonda, esRutaDeScoring, isEventRoute } from '@/lib/rutas'
 import { LOGO_GOLFERS } from '@/lib/constants'
 import { esIOS } from '@/lib/platform'
 import { BOTTOM_ANCHOR_ATTR } from '@/hooks/useBottomAnchors'
@@ -128,6 +128,8 @@ export function PWAInstallBanner() {
   // En el scorer el banner AUTOMÁTICO tapaba "Siguiente →" del marcador (prueba de fuego
   // Los Leones, 04-oct). Sólo un pedido explícito (`request`) se muestra ahí.
   if (!request && esRutaDeScoring(pathname)) return null
+  // Lo mismo con el botón fijo de «Nueva ronda» en iPhone.
+  if (!request && esRutaDeNuevaRonda(pathname)) return null
   if (!request && isEventRoute(pathname)) return null
 
   return (

@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest'
+import { problemaDelNetoSinTee, sinHcpPorTee } from './neto-sin-tee'
+
+const SOLO_ROJO = [{ nombre: 'rojo' }]
+const j = (nombre: string, genero: string | null, tees: string | null = 'blanco', conHandicap = true) => ({ nombre, genero, tees, conHandicap })
+
+describe('neto en una cancha sin tee para el jugador', () => {
+  it('un varón en una carta que solo publica el Rojo no tiene HCP; la dama y el género desconocido sí', () => {
+    expect(sinHcpPorTee(SOLO_ROJO, j('Nico', 'M'))).toBe(true)
+    expect(sinHcpPorTee(SOLO_ROJO, j('Ana', 'F', 'rojo'))).toBe(false)
+    expect(sinHcpPorTee(SOLO_ROJO, j('Tomás', null, 'rojo'))).toBe(false)
+  })
+  it('con otro tee publicado, sin tees publicados o con el Rojo elegido a mano, sigue como siempre', () => {
+    expect(sinHcpPorTee([{ nombre: 'blanco' }, ...SOLO_ROJO], j('Nico', 'M'))).toBe(false)
+    expect(sinHcpPorTee([], j('Nico', 'M'))).toBe(false)
+    expect(sinHcpPorTee(SOLO_ROJO, j('Nico', 'M', 'rojo'))).toBe(false)
+  })
+  it('nombra a todos los que no pueden, y al creador de tú', () => {
+    expect(problemaDelNetoSinTee(SOLO_ROJO, [j('Ana', 'F', 'rojo'), j('Nico', 'M')])).toEqual({
+      titulo: 'Sin tee de varones', detalle: 'Esta cancha no tiene tee de varones para Nico. Elige la cancha de varones o juega gross.',
+    })
+    expect(problemaDelNetoSinTee(SOLO_ROJO, [j('Juan', 'M'), j('Nico', 'M'), j('Max', 'M')])?.detalle).toContain('para ti, Nico y Max.')
+  })
+  it('quien no tiene hándicap juega gross: no frena', () => {
+    expect(problemaDelNetoSinTee(SOLO_ROJO, [j('Ana', 'F', 'rojo'), j('Nico', 'M', 'blanco', false)])).toBeNull()
+  })
+})

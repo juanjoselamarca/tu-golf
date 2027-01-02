@@ -1,8 +1,28 @@
 import { formatearHandicap } from '@/golf/handicap-index-range'
+import { indiceParaHcpEnElEquipo } from '@/golf/ronda-libre/hcp-del-equipo'
 import type { ProblemaDeLaRonda } from '@/golf/ronda-libre/validar-nueva-ronda'
 import { CARGANDO_LA_CANCHA } from './bloqueo-de-nueva-ronda'
+import type { CanchaDeLosEquipos } from './useCanchaDeLosEquipos'
 import type { IndiceParaHcp } from './useHandicapDeCancha'
 import type { ModoJuego } from '@/golf/core/rules'
+
+type InversaDelHcp = (hcp: number, tee: string | null | undefined) => IndiceParaHcp
+
+/**
+ * La inversa del HCP a mano cuando el equipo juega con un solo hándicap: se invierte con los datos de cancha con que se
+ * calcula ese hándicap. En un solo nueve de una cancha de recorridos no son los del HCP individual, y la fila decía un
+ * número y la cuenta del equipo otro. Sin esos datos no se inventa: se espera, o se ofrece reintentar.
+ */
+export function inversaParaElEquipo(individual: InversaDelHcp, { datosDe, fallo }: Pick<CanchaDeLosEquipos, 'datosDe' | 'fallo'>): InversaDelHcp {
+  return (hcp, tee) => {
+    const r = individual(hcp, tee)
+    if (r.estado === 'cargando' || r.estado === 'sin-dato') return r
+    const datos = datosDe(tee ?? null)
+    if (datos === undefined) return { estado: fallo ? 'sin-dato' : 'cargando' }
+    const indice = indiceParaHcpEnElEquipo(hcp, datos)
+    return indice == null ? { estado: 'fuera-de-rango' } : { estado: 'listo', indice }
+  }
+}
 
 /**
  * El HCP a mano que cuenta en la ronda: solo en neto. En gross no hay hándicap; lo escrito queda guardado en el

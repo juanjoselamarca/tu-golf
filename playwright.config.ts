@@ -57,6 +57,7 @@ export default defineConfig({
         'scorer-smoke.spec.ts',
         'crear-torneo-toques.spec.ts',
         'crear-ronda-toques.spec.ts',
+        'nueva-ronda-caminata.spec.ts',
         'nueva-ronda-completa.spec.ts',
         'nueva-ronda-equipos.spec.ts',
         'nueva-ronda-paso1.spec.ts',

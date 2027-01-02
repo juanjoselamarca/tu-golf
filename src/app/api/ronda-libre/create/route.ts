@@ -34,7 +34,7 @@ import { checkRateLimit, rateLimitHeaders } from '@/lib/rate-limit'
 import { MENSAJE_HANDICAP_UN_DECIMAL, tieneUnDecimalComoMaximo } from '@/golf/handicap-index-range'
 import { checkModoAccess } from '@/golf/billing/require-feature'
 import { esColumnaAusente } from '@/lib/data/pg-errors'
-import { filasDeJugadores, jugadorDeRondaSchema, perfilSugerido, verificarPerfilesSugeridos, verificarTeesDeLaRonda } from '@/lib/data/ronda-libre-jugadores-filas'
+import { filasDeJugadores, jugadorDeRondaSchema, perfilSugerido, verificarNetoConTee, verificarPerfilesSugeridos, verificarTeesDeLaRonda } from '@/lib/data/ronda-libre-jugadores-filas'
 import { skinsParaCrearRonda } from '@/lib/data/skins-ronda-nueva'
 import { fichaVigenteParaGuardar } from '@/lib/data/courses'
 
@@ -238,6 +238,14 @@ export async function POST(req: NextRequest) {
     })
     if (!teesDeLaRonda.ok) {
       return NextResponse.json({ error: teesDeLaRonda.error }, { status: 400 })
+    }
+    // Con equipos de club el neto sale del número del club: no hay hándicap de cancha de nadie.
+    const netoConTee = body.modo_juego !== 'neto' || club ? null : await verificarNetoConTee(supabase, body.jugadores, {
+      creadorId: user.id, perfilesValidos, teesDeLaRonda: body.tees, courseId: body.course_id, recorridos: body.recorridos ?? null,
+      context: 'ronda-libre.create.neto-sin-tee',
+    })
+    if (netoConTee) {
+      return NextResponse.json({ error: netoConTee.detalle }, { status: 400 })
     }
 
     // Gate de plan: neto de Match Play / Best Ball / Stableford es Pro. El

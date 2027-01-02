@@ -83,6 +83,17 @@ describe('ListaDeJugadores', () => {
       expect(abrirLaDePedro(genero)).toHaveLength(cuantos)
     })
 
+    it('con solo el Rojo, a un varón no se le pide un tee que no hay: se le avisa y nada frena', () => {
+      const SOLO_ROJO = [{ nombre: 'Rojo', genero: 'F' } as unknown as CourseTee]
+      render(<Lista tees={SOLO_ROJO} />)
+      act(() => ultimoForm!.agregarRival({ nombre: 'Pedro', handicap: 9, tees: 'blanco', genero: 'M' }))
+      expect(screen.queryByText('Blanco')).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: /^HCP de Pedro/ }))
+      expect(screen.queryByRole('group', { name: 'Tee de salida' })).toBeNull()
+      expect(screen.queryByText(/sin él no se crea/)).toBeNull()
+      expect(screen.getByRole('note').textContent).toContain('Datos parciales')
+    })
+
     it('si no cargó, una dama ve la fila y puede reintentar; un varón no', () => {
       const reintentar = vi.fn()
       render(<Lista rojoSinLeer reintentar={reintentar} />)

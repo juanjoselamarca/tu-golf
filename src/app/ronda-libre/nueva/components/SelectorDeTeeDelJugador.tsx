@@ -16,6 +16,12 @@ interface Props {
 }
 
 /**
+ * ¿Hay un tee que elegir? Con uno solo, únicamente si el jugador no lo tiene: no puede usar el de la ronda (el rojo para un
+ * varón) y tiene que elegirlo él, con «Elige tee».
+ */
+export const hayTeeQueElegir = (tees: readonly CourseTee[], valor: string | null) => tees.length > 1 || (tees.length === 1 && valor == null)
+
+/**
  * Tee propio de un jugador. Se oculta cuando la cancha publica un solo tee: sin
  * alternativa, el selector no aporta nada y ocupa una fila en pantalla chica.
  *
@@ -23,9 +29,7 @@ interface Props {
  * de él salen los golpes que ese jugador recibe.
  */
 export function SelectorDeTeeDelJugador({ tees, valor, onElegir, etiquetaAccesible }: Props) {
-  // Con un solo tee no hay nada que elegir… salvo que el jugador no pueda usar el que hay sin elegirlo él (el rojo para
-  // un varón): ahí el selector se muestra con «Elige tee».
-  if (tees.length === 0 || (tees.length === 1 && valor != null)) return null
+  if (!hayTeeQueElegir(tees, valor)) return null
 
   // En canchas de 27 hoyos llegan sólo los tees de la combinación elegida
   // ("blanco_roja_azul"): basta el color. Si hay colores repetidos (la

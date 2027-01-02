@@ -303,6 +303,14 @@ function consultaDeTees(supabase: ReturnType<typeof createClient>, courseId: str
 }
 
 /** Solo los tees (Editar un Skins: cada jugador elige el suyo). Lanza si la lectura falla: quien llama ofrece reintentar. */
+/**
+ * El género de las cuentas pedidas, para no ofrecerle a un varón el Rojo (es solo de damas). Opcional para quien lo usa:
+ * sin él se ofrecen todos los tees, como a un invitado.
+ */
+export function fetchGenerosDeCuentas(ids: readonly string[]): Promise<Map<string, string | null>> {
+  return leerGenerosDePerfilesCon(createClient(), ids)
+}
+
 export async function fetchTeesDeCancha(courseId: string): Promise<CourseTee[]> {
   const supabase = createClient()
   const { data, error } = await consultaDeTees(supabase, courseId)

@@ -3,12 +3,13 @@
 import { beforeEach, describe, expect, it, vi, afterEach } from 'vitest'
 import { act, cleanup, renderHook } from '@testing-library/react'
 
-const red = vi.hoisted(() => ({ refreshSession: vi.fn(), showError: vi.fn(), fetch: vi.fn() }))
-vi.mock('@/lib/supabase', () => ({ createClient: () => ({ auth: { refreshSession: red.refreshSession } }) }))
+const red = vi.hoisted(() => ({ getUser: vi.fn(), refreshSession: vi.fn(), showError: vi.fn(), fetch: vi.fn() }))
+vi.mock('@/lib/supabase', () => ({ createClient: () => ({ auth: { refreshSession: red.refreshSession, getUser: red.getUser } }) }))
 vi.mock('@/lib/analytics', () => ({ trackEvent: vi.fn(async () => {}) }))
 vi.mock('@/lib/error-tracking', () => ({ captureError: vi.fn() }))
 vi.mock('@/hooks/useToast', () => ({ useToast: () => ({ showError: red.showError }) }))
 
+import { AuthApiError, AuthRetryableFetchError } from '@supabase/supabase-js'
 import { jugadoresDeLaRonda, useCrearRonda, type Args } from './useCrearRonda'
 
 const ARGS: Args = {
@@ -46,6 +47,29 @@ describe('useCrearRonda — sesión vencida', () => {
     expect(red.fetch).toHaveBeenCalledTimes(envios)
     expect(red.showError.mock.calls.map(c => c[0])).toEqual(['Sesión expirada'])
     expect([result.current.creada, result.current.creando]).toEqual([null, false])
+  })
+
+  it.each([
+    ['sin señal', new AuthRetryableFetchError('Failed to fetch', 0)], ['con Auth caído', new AuthApiError('x', 503, undefined)],
+  ])('%s al renovar, no lo saca: avisa y deja reintentar con el mismo formulario', async (_, error) => {
+    red.fetch.mockResolvedValueOnce(vencida()).mockResolvedValueOnce(creada())
+    red.refreshSession.mockResolvedValue({ data: { session: null }, error })
+    const timers = vi.spyOn(globalThis, 'setTimeout')
+    const { result } = renderHook(() => useCrearRonda(ARGS))
+    await act(() => result.current.crear())
+    expect(red.showError.mock.calls).toEqual([['Error al crear la ronda', 'No pudimos contactar el servidor. Revisa tu conexión.']])
+    expect(timers.mock.calls.filter(([, ms]) => ms === 2000), 'redirección pendiente').toEqual([])
+    expect([result.current.creada, result.current.creando]).toEqual([null, false])
+    timers.mockRestore()
+    await act(() => result.current.crear())
+    expect(result.current.creada).toEqual({ codigo: 'ABCD' })
+  })
+
+  it('sin usuario en pantalla y sin señal para preguntar por él, tampoco lo saca', async () => {
+    red.getUser.mockResolvedValue({ data: { user: null }, error: new AuthRetryableFetchError('Failed to fetch', 0) })
+    const { result } = renderHook(() => useCrearRonda({ ...ARGS, userId: null }))
+    await act(() => result.current.crear())
+    expect(red.showError.mock.calls.map(c => c[1])).toEqual(['No pudimos contactar el servidor. Revisa tu conexión.'])
   })
 
   it('otro error no reenvía: podría crear dos', async () => {

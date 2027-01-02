@@ -50,6 +50,11 @@ const DICEN_QUE_FALTA_UN_INDICE: readonly string[] = [INDICE_REQUERIDO, TITULO_R
  * que falló, y su texto acompaña a «Reintentar».
  */
 export function ctaSinRepetir(cta: EstadoDelCta, avisos: readonly AvisoDeIndice[], reintentable = false): EstadoDelCta {
-  if (reintentable || !cta.problema || !DICEN_QUE_FALTA_UN_INDICE.includes(cta.problema.titulo) || !avisos.some(a => a.frena)) return cta
+  if (reintentable || !cta.problema || !DICEN_QUE_FALTA_UN_INDICE.includes(cta.problema.titulo)) return cta
+  if (!avisos.some(a => a.frena)) {
+    // Basta con el índice de uno cualquiera: cada fila ya muestra su cuadro «Índice» y el botón dice «Índice requerido». Queda el
+    // problema, sin detalle a la vista, para que el pie se lo diga al lector de pantalla.
+    return cta.problema.titulo === INDICE_REQUERIDO ? { ...cta, problema: { ...cta.problema, detalle: '' } } : cta
+  }
   return { ...cta, texto: INDICE_REQUERIDO, problema: null }
 }

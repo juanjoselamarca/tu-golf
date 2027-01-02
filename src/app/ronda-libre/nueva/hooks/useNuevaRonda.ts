@@ -6,16 +6,18 @@ import { esTeeRojo } from '@/golf/courses/tee-solo-damas'
 import { teeIgualODelMismoColor, teesDeLosRecorridos } from '@/golf/courses/tees-de-recorridos'
 import { HCP_PCT_DEFAULT } from '@/golf/core/playing-handicap'
 import type { FormatoJuego } from '@/golf/core/rules'
-import { isMatchPlayFormat } from '@/golf/formats'
+import { isMatchPlayFormat, isSharedBallFormat } from '@/golf/formats'
 import { admiteEquiposDeClub } from '@/golf/ronda-libre/equipos-de-club'
+import { problemaDelNetoSinTee, sinHcpPorTee } from '@/golf/ronda-libre/neto-sin-tee'
 import { completarNueves, esMultiRecorrido, formaDeLaRonda, nuevesQueFaltan, recorridosDeLaRonda } from '@/golf/ronda-libre/forma-de-la-ronda'
 import { CARGANDO_LA_CANCHA, primerBloqueo, primerBloqueoDelPaso1, problemaDeNueves, problemaDelJuegoConLaCancha, ROJO_SIN_LEER, TEES_SIN_CARGAR } from './bloqueo-de-nueva-ronda'
 import { destinoAlCrear } from './destino-al-crear'
 import { elegirFormatoDeLaRonda, elegirSkinsDeLaRonda, elegirTimbaDeLaRonda } from './elegir-el-juego'
-import { conHcpAMano, hcpManualDeLaRonda } from './hcp-a-mano'
+import { conHcpAMano, hcpManualDeLaRonda, inversaParaElEquipo } from './hcp-a-mano'
 import { jugadoresFrecuentes, jugadoresRecordados } from './sugerencias-de-jugador'
 import { textoDelCta, textoDelCtaDelPaso1 } from './texto-del-cta'
 import { configParaEnviar } from './timba-del-formulario'
+import { useCanchaDeLosEquipos } from './useCanchaDeLosEquipos'
 import { recordarUltimaCancha, useCreadorDeRonda } from './useCreadorDeRonda'
 import { jugadoresDeLaRonda, useCrearRonda } from './useCrearRonda'
 import { useEmbudoDeNuevaRonda } from './useEmbudoDeNuevaRonda'
@@ -103,20 +105,31 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
   })
 
   const jugadoresBase = jugadoresDeLaRonda({
-    creador: { nombre: creador.nombre, indice: creador.indice },
+    creador: { nombre: creador.nombre, indice: creador.indice, genero: creador.genero },
     teeGlobal: form.tees,
     // «Solo equipos»: el creador es la única tarjeta (los rivales escritos quedan guardados por si vuelve).
     rivales: club.soloEquipos ? [] : form.rivalesEnJuego,
   })
   const [teeACotizar, setTeeACotizar] = useState<string | null>(null)
-  const handicap = useHandicapDeCancha({
+  const teesEnJuego = [...jugadoresBase.map(j => j.tees), teeACotizar].flatMap(t => (t ? [t] : []))
+  const individual = useHandicapDeCancha({
     courseId: form.courseId,
     parTotal: setup.details?.par_total ?? null,
     holes: forma.holes,
     hoyoInicio: forma.hoyoInicio,
     recorridos,
-    teesEnJuego: [...jugadoresBase.map(j => j.tees), teeACotizar].flatMap(t => (t ? [t] : [])),
+    teesEnJuego,
   })
+  // Scramble y foursome en neto: el HCP del equipo tiene sus propios datos de cancha, y el HCP a mano se lee con esos mismos.
+  const conHcpDeEquipo = form.esFormatoDeEquipo && !club.soloEquipos && form.modo === 'neto' && isSharedBallFormat(form.formato)
+  const canchaDeLosEquipos = useCanchaDeLosEquipos({
+    activo: conHcpDeEquipo, courseId: form.courseId, holes: forma.holes, hoyoInicio: forma.hoyoInicio, recorridos, tees: teesEnJuego,
+  })
+  const handicap = !conHcpDeEquipo || !form.courseId ? individual : {
+    ...individual,
+    indiceParaHcp: inversaParaElEquipo(individual.indiceParaHcp, canchaDeLosEquipos),
+    reintentarCarga: () => { individual.reintentarCarga(); canchaDeLosEquipos.reintentar() },
+  }
   // «HCP a mano»: la única puerta del índice con que se juega. Todo lo que sigue lee estos jugadores. Solo en neto:
   // en gross no hay hándicap, y un HCP escrito antes de pasar a gross no puede cambiar el índice que se guarda.
   const hcpAMano = conHcpAMano(jugadoresBase, hcpManualDeLaRonda(form.modo, form.hcpManualDe), handicap.indiceParaHcp)
@@ -201,6 +214,9 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
     nueves,
     tees: sinLaCancha,
     formulario: problemaDelFormulario,
+    netoSinTee: form.modo === 'neto' && !club.soloEquipos
+      ? problemaDelNetoSinTee(tees, jugadores.map(j => ({ ...j, conHandicap: j.indicePropio != null || j.hcpManual != null })))
+      : null,
     hcpAMano: hcpAMano.problema,
     timba: problemaTimbaJugadores,
     skins: skins.problemaEnJugadores,
@@ -260,7 +276,8 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
 
   // La diferencia de hándicap del match: solo Match Play neto, con los dos jugadores en la ronda.
   const esMatchNeto = isMatchPlayFormat(form.formato) && form.modo === 'neto' && form.llevaElScoreDelGrupo && jugadores.length === 2
-  const hcpMostrado = (j: { indice: number | null; hcpManual?: number | null; tees: string | null }) => j.hcpManual ?? (j.tees ? handicap.hcpVisibleDe(j.indice, j.tees) : null)
+  const hcpMostrado = (j: { indice: number | null; hcpManual?: number | null; tees: string | null; genero: string | null }) =>
+    j.hcpManual ?? (j.tees && !sinHcpPorTee(tees, j) ? handicap.hcpVisibleDe(j.indice, j.tees) : null)
   const ladoDelMatch = (j: (typeof jugadores)[number]) => ({ nombre: j.nombre, golpes: handicap.golpesDe(j.indice, j.tees), hcp: hcpMostrado(j) })
 
   const teeDeHoy = (t: string) => teeIgualODelMismoColor(tees.map(x => x.nombre), t)
@@ -270,7 +287,7 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
   const skinsDeLaVista: JuegoParaLaVista<typeof skins> = skins
 
   return {
-    creador, form: formDeLaVista, setup, club: clubDeLaVista, timba: timbaDeLaVista, skins: skinsDeLaVista, repetir, handicap,
+    creador, form: formDeLaVista, setup, club: clubDeLaVista, timba: timbaDeLaVista, skins: skinsDeLaVista, repetir, handicap, canchaDeLosEquipos,
     forma, tees,
     /** Los nueves que se juegan, en orden y cortados al botón 18 / 9 (vacío en una cancha simple). */
     recorridos,
