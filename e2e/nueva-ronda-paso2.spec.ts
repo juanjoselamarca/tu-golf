@@ -200,7 +200,7 @@ test('en un teléfono bajo el pie ocupa poco y se llega a todo con scroll, sin n
   expect((await caja(cta(page))).height).toBeGreaterThanOrEqual(44)
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
   await expect(page.getByRole('note')).toHaveCount(1)
-  await expect(page.getByRole('note')).toContainText('Faltan 2 índices.')
+  await expect(page.getByRole('note')).toContainText('2 juegan gross.')
   const ultimo = await caja(boton(page, 'Cada uno la suya'))
   expect(ultimo.y + ultimo.height).toBeLessThanOrEqual((await caja(pie)).y)
 })
