@@ -50,7 +50,7 @@ function enteroDe(texto: string): number | null {
   return valor != null && Number.isInteger(valor) ? valor : null
 }
 
-function CampoIndice({ jugador, onIndice, onBloquea, enfocar }: {
+export function CampoIndice({ jugador, onIndice, onBloquea, enfocar }: {
   jugador: JugadorDelPaso2; onIndice: (i: number | null) => void; onBloquea: (b: boolean) => void; enfocar?: boolean
 }) {
   const campo = useCampoHandicap(jugador.indice, onIndice)

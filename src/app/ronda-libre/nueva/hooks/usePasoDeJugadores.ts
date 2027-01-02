@@ -1,5 +1,6 @@
 'use client'
 
+import { esIndiceDeHandicapValido } from '@/golf/handicap-index-range'
 import { ID_DEL_CREADOR } from './equipos-del-formulario'
 import { avisosDeIndice, ctaSinRepetir } from './avisos-de-indice'
 import type { Vista } from './navegacion-de-nueva-ronda'
@@ -25,6 +26,13 @@ export interface JugadorDelPaso2 {
   /** Solo los invitados: a quien tiene cuenta la ronda le llega en la app. */
   telefono: string | null
 }
+
+/**
+ * Su índice está fuera de rango y frena la ronda, también en gross. En neto, con un HCP a mano no se juega con él; en gross el
+ * HCP a mano no cuenta.
+ */
+export const tieneMalElIndice = ({ indice, hcpManual }: Pick<JugadorDelPaso2, 'indice' | 'hcpManual'>, neto: boolean): boolean =>
+  indice != null && !esIndiceDeHandicapValido(indice) && !(neto && hcpManual != null)
 
 /** Lo que cambia su ficha. Cada campo es opcional: se aplica solo el que viene. */
 export interface CambioDeJugador {

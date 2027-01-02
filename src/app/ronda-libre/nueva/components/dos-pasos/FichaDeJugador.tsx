@@ -3,10 +3,10 @@
 import { useState } from 'react'
 import { campoGrandeStyle, etiquetaPasoStyle } from '@/app/organizador/nuevo/pasos/estilos'
 import type { NuevaRonda } from '../../hooks/useNuevaRonda'
-import type { CambioDeJugador, JugadorDelPaso2 } from '../../hooks/usePasoDeJugadores'
+import { tieneMalElIndice, type CambioDeJugador, type JugadorDelPaso2 } from '../../hooks/usePasoDeJugadores'
 import { AvisosDeLaCancha } from '../pantalla/AvisosDeLaCancha'
 import { ErrorDelCampo } from './CampoConPlus'
-import { HandicapDeLaFicha } from './HandicapDeLaFicha'
+import { CampoIndice, HandicapDeLaFicha } from './HandicapDeLaFicha'
 import { ResultadoDeLaFicha } from './ResultadoDeLaFicha'
 import { leFaltaElRojo } from '../RojoNoCargo'
 import { TeeDeLaFicha } from './TeeDeLaFicha'
@@ -30,11 +30,15 @@ export function FichaDeJugador({ jugador, nueva, onCambio, onBloquea, enfocar }:
   // En gross el tee no cambia el score: se elige solo si falta (sin él la ronda no se crea).
   // Si faltaba al abrir la ficha se queda a la vista: que no desaparezca bajo el dedo al elegirlo.
   const [faltaba] = useState(jugador.tee == null)
+  // Lo mismo con un índice fuera de rango, que frena la ronda en cualquier modo.
+  const [indiceMalo] = useState(tieneMalElIndice(jugador, neto))
   const pideTee = faltaba || jugador.tee == null || (neto && (nueva.tees.length > 1 || leFaltaElRojo(nueva.setup, jugador.genero)))
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {!jugador.esCreador && !jugador.conCuenta && <CampoNombre nombre={jugador.nombre} onNombre={nombre => onCambio({ nombre })} onBloquea={onBloquea} />}
-      {neto && <HandicapDeLaFicha jugador={jugador} nueva={nueva} onCambio={onCambio} onBloquea={onBloquea} enfocar={enfocar} />}
+      {neto
+        ? <HandicapDeLaFicha jugador={jugador} nueva={nueva} onCambio={onCambio} onBloquea={onBloquea} enfocar={enfocar} />
+        : indiceMalo && <CampoIndice jugador={jugador} onIndice={indice => onCambio({ indice })} onBloquea={onBloquea} enfocar={enfocar} />}
       <AvisosDeLaCancha setup={{ ...nueva.setup, details: null }} />
       {pideTee && nueva.tees.length > 0 && <TeeDeLaFicha tees={nueva.tees} genero={jugador.genero} tee={jugador.tee} onTee={tee => onCambio({ tee })} setup={nueva.setup} />}
       {neto && <ResultadoDeLaFicha jugador={jugador} nueva={nueva} />}

@@ -524,6 +524,22 @@ describe('el índice', () => {
     expect(nombres()).toEqual(['Ana(tú)Índice 12.413Azul'])
   })
 
+  it('en gross, un índice fuera de rango se dice en la fila y se corrige en su ficha', async () => {
+    red.creador = creador({ indice: 99 })
+    await alPaso2(undefined, 'Gross')
+    expect((cta() as HTMLButtonElement).disabled).toBe(true)
+    expect(nombres()).toEqual(['Ana(tú)Revisa el índice'])
+    abrirDe('Ana')
+    expect(hay('HCP a mano')).toBe(false)
+    fireEvent.change((document.getElementById('ficha-indice') as HTMLInputElement), { target: { value: '9.9' } })
+    // El campo no desaparece bajo el dedo al quedar bien.
+    expect((document.getElementById('ficha-indice') as HTMLInputElement).value).toBe('9.9')
+    tocar('Listo', ficha())
+    await hojaCerrada()
+    expect(nombres()).toEqual(['Ana(tú)'])
+    expect((cta() as HTMLButtonElement).disabled).toBe(false)
+  })
+
   it('un HCP con decimales no vale', async () => {
     await alPaso2()
     abrirDe('Ana')
