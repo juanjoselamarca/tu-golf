@@ -12,6 +12,23 @@ describe('hcpDelEquipoParaMostrar', () => {
     expect(r).toEqual({ hcp: Math.round(ch(8.1, azul) * 0.35 + ch(24.3, rojo) * 0.15), porcentajes: [15, 35] })
   })
 
+  it.each([
+    { miembros: [20, 5, 12], porcentajes: [10, 30, 20] },
+    { miembros: [18, 25, 4, 11], porcentajes: [15, 10, 25, 20] },
+    { miembros: [9, 14, 9], porcentajes: [30, 10, 20] },
+    { miembros: [10, 10, 10, 10], porcentajes: [25, 20, 15, 10] },
+  ])('Scramble con $miembros: a cada uno el suyo ($porcentajes), y con ellos sale el HCP', ({ miembros, porcentajes }) => {
+    const r = hcpDelEquipoParaMostrar('scramble', miembros.map(indice => ({ indice, datos: azul })))
+    expect(r?.porcentajes).toEqual(porcentajes)
+    expect(r?.hcp).toBe(Math.round(miembros.reduce((s, i, j) => s + (ch(i, azul) * porcentajes[j]) / 100, 0)))
+  })
+
+  it('el orden lo da el HCP con el tee de cada uno, no el índice: una dama en Rojo y un varón en Azul', () => {
+    // 10 en Rojo es 12,1; 11 en Azul es 11,7: el más bajo es el de índice más alto.
+    const r = hcpDelEquipoParaMostrar('scramble', [{ indice: 10, datos: rojo }, { indice: 11, datos: azul }])
+    expect(r).toEqual({ hcp: Math.round(ch(11, azul) * 0.35 + ch(10, rojo) * 0.15), porcentajes: [15, 35] })
+  })
+
   it('Foursome: la mitad de la suma', () => {
     const r = hcpDelEquipoParaMostrar('foursome', [{ indice: 12.4, datos: azul }, { indice: 20, datos: azul }])
     expect(r).toEqual({ hcp: Math.round((ch(12.4, azul) + ch(20, azul)) / 2), porcentajes: [50, 50] })

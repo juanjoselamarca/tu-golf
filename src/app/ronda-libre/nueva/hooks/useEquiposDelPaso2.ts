@@ -2,10 +2,12 @@
 
 import { hcpDelEquipoParaMostrar, type HcpDelEquipo } from '@/golf/ronda-libre/hcp-del-equipo'
 import { nombreVisibleDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
+import { isSharedBallFormat } from '@/golf/formats'
 import { jugadoresPorEquipo, puedeSumarEquipo } from '@/golf/ronda-libre/plantilla-de-jugadores'
 import { EQUIPOS_INCOMPLETOS, FALTA_UN_COMPANERO } from '@/golf/ronda-libre/validar-nueva-ronda'
 import { sePuedeRepartir, sePuedenJuntar } from './equipos-del-formulario'
 import type { EstadoDelCta } from './texto-del-cta'
+import { useCanchaDeLosEquipos } from './useCanchaDeLosEquipos'
 import { useEstadoAlDia } from './useEstadoAlDia'
 import { FALTA_UN_NOMBRE } from './useFormularioDeRonda'
 import type { NuevaRonda } from './useNuevaRonda'
@@ -33,10 +35,14 @@ export function ctaConHuecos(cta: EstadoDelCta, equipos: readonly Pick<EquipoDel
 
 /** Los equipos del paso 2: quién va en cada uno, qué falta y su HCP. No reparte a nadie: eso es del formulario. */
 export function useEquiposDelPaso2(nueva: NuevaRonda, lista: readonly JugadorDelPaso2[]) {
-  const { form, handicap, jugadores } = nueva
+  const { form, forma, jugadores } = nueva
   const [enHoja, setEnHoja, leerEnHoja] = useEstadoAlDia<number | null>(null)
   /** En «Solo equipos» los jugadores no van a la ronda. */
   const hay = form.esFormatoDeEquipo && !nueva.club.soloEquipos
+  const datosDelTee = useCanchaDeLosEquipos({
+    activo: hay && form.modo === 'neto' && isSharedBallFormat(form.formato),
+    courseId: form.courseId, holes: forma.holes, hoyoInicio: forma.hoyoInicio, recorridos: nueva.recorridos, tees: jugadores.map(j => j.tees),
+  })
   const minimo = jugadoresPorEquipo(form.formato)?.min ?? 0
 
   const equipos: EquipoDelPaso2[] = !hay ? [] : form.equipos.map((e, i) => {
@@ -48,7 +54,7 @@ export function useEquiposDelPaso2(nueva: NuevaRonda, lista: readonly JugadorDel
       jugadores: suyos,
       huecos,
       hcp: form.modo === 'neto' && huecos === 0
-        ? hcpDelEquipoParaMostrar(form.formato, enJuego.map(j => ({ indice: j.indice, datos: handicap.datosParaMostrar(j.tees) })))
+        ? hcpDelEquipoParaMostrar(form.formato, enJuego.map(j => ({ indice: j.indice, datos: datosDelTee(j.tees) })))
         : null,
     }
   })

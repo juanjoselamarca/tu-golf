@@ -127,7 +127,7 @@ async function crear(page: Page, deVerdad: boolean, { conLink = false } = {}) {
     cuerpos.push(r.request().postDataJSON())
     return deVerdad ? r.fallback() : r.abort()
   })
-  await expect(cta(page)).toHaveText(/^Ir al hoyo 1$/, { timeout: 20_000 })
+  await expect(cta(page)).toHaveText(/^Ir al hoyo (1|10)$/, { timeout: 20_000 })
   await cta(page).dblclick() // Doble toque con guante: una sola ronda.
   if (conLink) {
     await expect(page.getByRole('heading', { name: 'Ronda creada' })).toBeVisible({ timeout: 30_000 })
@@ -146,6 +146,79 @@ async function ultimaRonda() {
   return data
 }
 
+const hcpDeLosEquipos = async (page: Page) =>
+  (await boton(page, /^HCP del equipo/).locator('b').allTextContents()).map(t => Number(t.replace('+', '-')))
+const guardados = (ronda: Awaited<ReturnType<typeof ultimaRonda>>) =>
+  [...ronda.ronda_equipos].sort((a, b) => a.nombre.localeCompare(b.nombre)).map(e => Number(e.handicap_equipo))
+
+/** El tee de alguien, desde su ficha. */
+async function ponerTee(page: Page, quien: string, tee: RegExp) {
+  await boton(page.getByRole('listitem').filter({ hasText: quien }), /.+/).click()
+  await boton(hoja(page), tee).click()
+  await boton(hoja(page), 'Listo').click()
+  await expect(hoja(page)).toHaveCount(0)
+}
+
+test.describe('el HCP de equipo que se ve es el que queda guardado', () => {
+  for (const mitad of ['1 al 9', '10 al 18']) test(`Scramble a 9 hoyos, del ${mitad}, con una dama en Rojo`, async ({ page }) => {
+    await abrir(page, 'dos-pasos', 'Scramble', 'Neto', async () => {
+      await boton(page, '9 hoyos').click()
+      await boton(page, mitad).click()
+    })
+    await llenarNueva(page, 4)
+    await ponerTee(page, INVITADOS[0], /^Rojo/)
+    await expect(boton(page, /^HCP del equipo/)).toHaveCount(2)
+    const mostrados = await hcpDeLosEquipos(page)
+    await crear(page, true)
+    expect(mostrados).toEqual(guardados(await ultimaRonda()))
+  })
+
+  for (const cuantos of [3, 4]) for (const hoyos of ['18 hoyos', '9 hoyos']) test(`Scramble con ${cuantos} en un equipo, ${hoyos}`, async ({ page }) => {
+    await abrir(page, 'dos-pasos', 'Scramble', 'Neto', () => boton(page, hoyos).click())
+    await llenarNueva(page, cuantos)
+    if (cuantos === 4) {
+      await boton(page, 'Cambiar equipos').click()
+      await boton(hoja(page), 'Juntar en un equipo').click()
+      await boton(hoja(page), 'Listo').click()
+      await expect(hoja(page)).toHaveCount(0)
+    }
+    await expect(filas(page, 'Equipo 1')).toHaveCount(cuantos)
+    await ponerTee(page, INVITADOS[1], /^Rojo/)
+    const hcp = boton(page, /^HCP del equipo/)
+    await expect(hcp).toHaveCount(1)
+    const mostrados = await hcpDeLosEquipos(page)
+    // A cada nombre su parte, del HCP más bajo al más alto.
+    await hcp.click()
+    const suParte = hoja(page).getByRole('listitem').filter({ hasText: /% de \+?\d+$/ })
+    await expect(suParte).toHaveCount(cuantos)
+    const partes = (await suParte.allTextContents()).map(t => {
+      const [, parte, suyo] = /(\d+) % de (\+?\d+)$/.exec(t) ?? ['', '', '']
+      return { parte: Number(parte), suyo: Number(suyo.replace('+', '-')) }
+    })
+    expect([...partes].sort((a, b) => a.suyo - b.suyo).map(x => x.parte)).toEqual(cuantos === 3 ? [30, 20, 10] : [25, 20, 15, 10])
+    await boton(hoja(page), 'Listo').click()
+    await expect(hoja(page)).toHaveCount(0)
+    await crear(page, true)
+    expect(mostrados).toEqual(guardados(await ultimaRonda()))
+  })
+
+  test('Scramble en un solo nueve de una cancha de recorridos', async ({ page }) => {
+    await abrir(page, 'dos-pasos', 'Scramble', 'Neto', async () => {
+      await boton(page, /^Cambiar la cancha/).click()
+      await page.getByLabel('Buscar cancha').fill('Rocas')
+      await page.locator('[data-vista="cancha"]').getByText('Club de Golf Rocas de Santo Domingo', { exact: true }).click()
+      await vista(page, 'paso1')
+      await boton(page, '9 hoyos').click()
+      await boton(page, /^Blanca/).click()
+    })
+    await llenarNueva(page, 2)
+    await expect(boton(page, /^HCP del equipo/)).toHaveCount(1)
+    const mostrados = await hcpDeLosEquipos(page)
+    await crear(page, true)
+    expect(mostrados).toEqual(guardados(await ultimaRonda()))
+  })
+})
+
 test.describe('el mismo cuerpo que la clásica, y se crea', () => {
   for (const [juego, formato] of [['Scramble', 'scramble'], ['Best Ball', 'best_ball'], ['Foursome', 'foursome']] as const) {
     for (const cuantos of [2, 4]) {
@@ -161,7 +234,7 @@ test.describe('el mismo cuerpo que la clásica, y se crea', () => {
         // El número del equipo se calcula igual que al crear: lo que se vio es lo que queda guardado.
         const hcp = boton(page, /^HCP del equipo/)
         await expect(hcp).toHaveCount(formato === 'best_ball' ? 0 : total)
-        const mostrados = (await hcp.locator('b').allTextContents()).map(t => Number(t.replace('+', '-')))
+        const mostrados = await hcpDeLosEquipos(page)
         const nueva = await crear(page, true)
 
         expect(nueva).toEqual(clasica)
@@ -169,10 +242,7 @@ test.describe('el mismo cuerpo que la clásica, y se crea', () => {
         expect(ronda).toMatchObject({ formato_juego: formato, modo_juego: 'neto', admin_mode: true })
         expect(ronda.ronda_libre_jugadores).toHaveLength(cuantos)
         expect(ronda.ronda_equipos).toHaveLength(total)
-        if (formato !== 'best_ball') {
-          const guardados = [...ronda.ronda_equipos].sort((a, b) => a.nombre.localeCompare(b.nombre)).map(e => Number(e.handicap_equipo))
-          expect(mostrados).toEqual(guardados)
-        }
+        if (formato !== 'best_ball') expect(mostrados).toEqual(guardados(ronda))
       })
     }
   }
@@ -240,6 +310,21 @@ test.describe('el mismo cuerpo que la clásica, y se crea', () => {
     await sortearIgual()
     await expect(filas(page, 'Parejas')).toHaveCount(3)
     await expect(filas(page, 'Parejas').first()).toContainText('1 al 6')
+    expect(await crear(page, true)).toEqual(clasica)
+  })
+
+  test('Timba con parejas fijas: el compañero elegido viaja igual', async ({ page }) => {
+    const armar = () => boton(page, /^La Subterránea/).click()
+    await abrir(page, 'clasica', 'Timba', 'Neto', armar)
+    await llenarClasica(page, 4)
+    await page.getByRole('radio', { name: INVITADOS[1] }).click()
+    const clasica = await crear(page, false)
+    expect(clasica).toMatchObject({ reglas_juego: { unidad: 'parejas_fijas', parejas: [[0, 2], [1, 3]] } })
+
+    await abrir(page, 'dos-pasos', 'Timba', 'Neto', armar)
+    await llenarNueva(page, 4)
+    await expect(cta(page)).toBeDisabled()
+    await boton(page, INVITADOS[1]).click()
     expect(await crear(page, true)).toEqual(clasica)
   })
 

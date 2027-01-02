@@ -39,6 +39,40 @@ export interface RondaNuevaParaEquipos {
 
 const SIN_HANDICAP: HandicapsDeEquipo = { completo: null, juego: null }
 
+/** Los hoyos con que se mide el HCP de equipo que se MUESTRA (`handicap_equipo`): 18 también en una ronda de 9. */
+export const hoyosDelHcpVisibleDelEquipo = (holes: number): number => Math.max(18, holes)
+
+/**
+ * FUENTE ÚNICA de los datos de cancha (slope, rating y par de un tee, en la escala de `hoyos`) del HCP de un equipo: la usan
+ * la creación, que lo graba, y la pantalla, que lo muestra antes. Una sola lectura de hoyos y una por tee y escala.
+ * `lanzarSiFalla` es para la pantalla: un corte de señal no puede mostrar un número que después se graba distinto.
+ */
+export function canchaDeLosEquipos(
+  supabase: SupabaseClient,
+  ronda: Omit<RondaNuevaParaEquipos, 'formato'>,
+  { lanzarSiFalla = false }: { lanzarSiFalla?: boolean } = {},
+): (tee: string, hoyos: number) => Promise<CourseData | null> {
+  const { courseId, recorridos } = ronda
+  if (!courseId) return async () => null
+  // Mismo catálogo y mismo par que la vista en vivo y el scorer (`parYSiDeLaRonda`).
+  let catalogo: Promise<HoyoDeCatalogoEnVivo[]> | null = null
+  const leerCatalogo = () => (catalogo ??= fetchHoyosDeLaRonda(
+    supabase, courseId, recorridos, 'numero, par, stroke_index, recorrido', { lanzarSiFalla },
+  ) as unknown as Promise<HoyoDeCatalogoEnVivo[]>)
+  // El de juego (los hoyos de la ronda) parte en su hoyo de salida; el completo (18) parte en el 1.
+  const inicioDe = (hoyos: number) => (hoyos === ronda.holes ? ronda.hoyoInicio : 1)
+  const cache = new Map<string, Promise<CourseData | null>>()
+  return (tee, hoyos) => {
+    const clave = `${tee}|${hoyos}`
+    const leido = cache.get(clave) ?? leerCatalogo().then(filas => resolverCourseData(
+      supabase, courseId, tee, hoyos, parYSiDeLaRonda(filas, hoyos, inicioDe(hoyos)).parTotal, recorridos,
+      { hoyoInicio: inicioDe(hoyos), ...(lanzarSiFalla && { lanzarSiFalla }) },
+    ))
+    cache.set(clave, leido)
+    return leido
+  }
+}
+
 /**
  * Los dos handicaps de cada equipo (mismo orden que `equipos`):
  * - `juego` (`handicap_equipo_juego`): sobre el course handicap de los hoyos de
@@ -59,27 +93,7 @@ export async function handicapsDeEquipoDeRondaNueva(
 ): Promise<HandicapsDeEquipo[]> {
   if (!isSharedBallFormat(ronda.formato)) return equipos.map(() => SIN_HANDICAP)
 
-  // Mismo catálogo y mismo par que la vista en vivo y el scorer (`parYSiDeLaRonda`).
-  const catalogo = ronda.courseId
-    ? ((await fetchHoyosDeLaRonda(supabase, ronda.courseId, ronda.recorridos, 'numero, par, stroke_index, recorrido')) as unknown as HoyoDeCatalogoEnVivo[])
-    : []
-  // El de juego (los hoyos de la ronda) parte en su hoyo de salida; el completo (18) parte en el 1.
-  const inicioDe = (hoyos: number) => (hoyos === ronda.holes ? ronda.hoyoInicio : 1)
-  const parDe = (hoyos: number) => parYSiDeLaRonda(catalogo, hoyos, inicioDe(hoyos)).parTotal
-
-  const cache = new Map<string, Promise<CourseData | null>>()
-  const courseData = (tee: string, hoyos: number): Promise<CourseData | null> => {
-    const clave = `${tee}|${hoyos}`
-    if (!cache.has(clave)) {
-      cache.set(
-        clave,
-        ronda.courseId
-          ? resolverCourseData(supabase, ronda.courseId, tee, hoyos, parDe(hoyos), ronda.recorridos, { hoyoInicio: inicioDe(hoyos) })
-          : Promise.resolve(null),
-      )
-    }
-    return cache.get(clave)!
-  }
+  const courseData = canchaDeLosEquipos(supabase, ronda)
 
   const equipoEn = async (miembros: readonly MiembroDeEquipoNuevo[], hoyos: number): Promise<number | null> => {
     // Sin el índice de alguno no hay hándicap de equipo: no se inventa un 0. (En neto la creación ya lo exige.)
@@ -95,7 +109,7 @@ export async function handicapsDeEquipoDeRondaNueva(
     equipos.map(async (miembros) => {
       const juego = await equipoEn(miembros, ronda.holes)
       if (juego == null) return SIN_HANDICAP
-      const completo = ronda.holes >= 18 ? juego : await equipoEn(miembros, 18)
+      const completo = hoyosDelHcpVisibleDelEquipo(ronda.holes) === ronda.holes ? juego : await equipoEn(miembros, hoyosDelHcpVisibleDelEquipo(ronda.holes))
       return { completo, juego }
     }),
   )

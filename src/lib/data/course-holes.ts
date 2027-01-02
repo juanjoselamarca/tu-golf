@@ -75,8 +75,9 @@ export async function fetchHoyosDeLaRonda(
   courseId: string,
   recorridos: string[] | null | undefined,
   columnas: string = COLUMNAS_HOYOS,
+  { lanzarSiFalla = false }: { lanzarSiFalla?: boolean } = {},
 ): Promise<HoyoDelCatalogo[]> {
-  const { hoyos } = await resolverHoyosDeLaRonda(supabase, courseId, recorridos, { columnas })
+  const { hoyos } = await resolverHoyosDeLaRonda(supabase, courseId, recorridos, { columnas, lanzarSiFalla })
   return hoyos
 }
 

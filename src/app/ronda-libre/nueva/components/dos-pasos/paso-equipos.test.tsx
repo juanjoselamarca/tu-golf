@@ -56,6 +56,7 @@ vi.mock('../../hooks/useHandicapDeCancha', () => ({
     }
   },
 }))
+vi.mock('../../hooks/useCanchaDeLosEquipos', () => ({ useCanchaDeLosEquipos: () => () => ({ slope: 128, courseRating: 71.2, par: 72 }) }))
 vi.mock('@/lib/red/cliente-con-senal', () => ({ clienteConSenal: () => ({}) }))
 vi.mock('@/lib/data/skins-ronda-nueva', async importOriginal => ({
   ...(await importOriginal<object>()),
@@ -238,6 +239,20 @@ describe('equipos con jugadores', () => {
     expect(textos[1]).toBe('Nico35 % de 9')
     expect(hoja.textContent).not.toMatch(/\d[.,]\d/)
     expect(textos[2]).toBe(`HCP del equipo${boton(/^HCP del equipo/, document.body).querySelector('b')?.textContent}`)
+  })
+
+  it('con tres en desorden, cada nombre lleva su parte: la mayor al HCP más bajo', async () => {
+    await alPaso2('Scramble')
+    await agregar(/^Nico/, /^Max/)
+    tocar(/^HCP del equipo/)
+    const suyas = within(screen.getByRole('dialog')).getAllByRole('listitem').slice(0, 3).map(l => {
+      const [, quien, parte, hcp] = /^(\D+?)(\d\d) % de (\d+)$/.exec(l.textContent ?? '') ?? []
+      return { quien, parte: Number(parte), hcp: Number(hcp) }
+    })
+    expect(suyas.map(x => x.quien)).toEqual(['Ana', 'Nico', 'Max'])
+    const delMasBajo = [...suyas].sort((a, b) => a.hcp - b.hcp)
+    expect(delMasBajo.map(x => x.hcp)).not.toEqual(suyas.map(x => x.hcp))
+    expect(delMasBajo.map(x => x.parte)).toEqual([30, 20, 10])
   })
 
   it('en Gross no hay HCP, y Best Ball no tiene uno de equipo', async () => {
