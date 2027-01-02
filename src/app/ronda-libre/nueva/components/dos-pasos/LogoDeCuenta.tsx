@@ -1,7 +1,7 @@
 /** El logo G+ de Golfers+ (`public/icon.svg`, recortado al círculo): marca a quien tiene cuenta. */
 export function LogoDeCuenta() {
   return (
-    <svg role="img" aria-label="Con cuenta en Golfers+" width={18} height={18} viewBox="22.5 22.5 135 135" style={{ flex: 'none', display: 'inline-block' }}>
+    <svg role="img" aria-label="Con cuenta en Golfers+" width={18} height={18} viewBox="22.5 22.5 135 135" style={{ flex: 'none', display: 'inline-block', borderRadius: '50%', boxShadow: '0 0 0 1px var(--border-md)' }}>
       <circle cx="90" cy="90" r="67.5" fill="#070d18" />
       <path
         fill="#edeae4"

@@ -9,8 +9,8 @@ const avisos = (formato: FormatoJuego, jugadores: Parameters<typeof avisosDeIndi
 
 describe('avisosDeIndice', () => {
   it('Stroke Play Neto: el que no tiene índice juega gross, y se nombra', () => {
-    expect(avisos('stroke_play', [ana, nico])).toEqual([{ id: 'r1', frena: false, texto: 'Nico juega gross: no tiene índice.' }])
-    expect(avisos('stroke_play', [{ ...ana, indice: null }, { ...nico, indice: 8 }])[0].texto).toBe('Juegas gross: no tienes índice.')
+    expect(avisos('stroke_play', [ana, nico])).toEqual([{ id: 'r1', frena: false, texto: 'Nico juega gross.' }])
+    expect(avisos('stroke_play', [{ ...ana, indice: null }, { ...nico, indice: 8 }])[0].texto).toBe('Juegas gross.')
   })
   it('Match Play Neto: frena por cada uno', () => {
     expect(avisos('match_play', [{ ...ana, indice: null }, nico])).toEqual([

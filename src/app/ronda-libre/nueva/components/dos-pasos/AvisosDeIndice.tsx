@@ -17,7 +17,7 @@ export function AvisosDeIndice({ avisos, onPonerIndice }: { avisos: readonly Avi
       }}
     >
       <AlertTriangle size={20} strokeWidth={1.75} aria-hidden="true" style={{ flex: 'none', color: a.frena ? 'var(--error-fg)' : 'var(--status-warn-fg)' }} />
-      <span style={{ flex: '1 1 120px', minWidth: 0, overflowWrap: 'anywhere', lineHeight: 1.35 }}>{a.texto}</span>
+      <span style={{ flex: '1 1 140px', minWidth: 0, overflowWrap: 'anywhere', lineHeight: 1.35 }}>{a.texto}</span>
       <button type="button" onClick={() => onPonerIndice(a.id)} style={{ ...botonDeTextoStyle, fontSize: FONT_SIZE.small }}>Poner índice</button>
     </div>
   ))

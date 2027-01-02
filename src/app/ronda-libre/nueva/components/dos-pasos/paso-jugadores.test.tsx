@@ -247,7 +247,7 @@ describe('el índice', () => {
   it('a un jugador con cuenta sin índice se le puede poner: el aviso abre su ficha y se va al ponerlo', async () => {
     await alPaso2()
     await agregar(/^Pía/)
-    expect(screen.getByRole('note').textContent).toContain('Pía juega gross: no tiene índice.')
+    expect(screen.getByRole('note').textContent).toContain('Pía juega gross.')
     tocar('Poner índice')
     escribir('Índice', '20.1')
     tocar('Listo', ficha())

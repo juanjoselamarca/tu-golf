@@ -29,6 +29,6 @@ export function avisosDeIndice<J extends Jugador>({ jugadores, ...ronda }: Pick<
     frena,
     texto: frena
       ? (j.esCreador ? 'Falta tu índice.' : `Falta el índice de ${j.nombre}.`)
-      : (j.esCreador ? 'Juegas gross: no tienes índice.' : `${j.nombre} juega gross: no tiene índice.`),
+      : (j.esCreador ? 'Juegas gross.' : `${j.nombre} juega gross.`),
   }))
 }

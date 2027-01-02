@@ -39,7 +39,7 @@ export function FilaParaElegir({ jugador, elegido, apagada, neto, nombreDelTee, 
       <span
         style={{
           flex: 'none', width: 26, height: 26, borderRadius: 8, display: 'grid', placeItems: 'center', color: 'var(--bg)',
-          border: elegido ? '2px solid var(--text)' : `2px solid ${apagada ? 'var(--border-md)' : 'var(--campo, var(--border-md))'}`,
+          border: elegido ? '2px solid var(--text)' : `2px solid ${apagada ? 'var(--border-md)' : 'var(--text-3)'}`,
           background: elegido ? 'var(--text)' : 'transparent',
         }}
       >

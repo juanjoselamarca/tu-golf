@@ -50,11 +50,15 @@ export function PasoJugadores({ nueva, nav, paso2 }: { nueva: NuevaRonda; nav: N
       {cabecera}
       {setup.error && <AvisosDeLaCancha setup={{ ...setup, details: null }} />}
 
-      <ul aria-label="Jugadores" style={{ margin: 0, padding: 0, borderTop: '1px solid var(--border)' }}>
-        {paso2.lista.map(j => (
-          <FilaDelJugador key={j.id} jugador={j} neto={neto} nombreDelTee={nombreDelTee(j.tee)} hayTees={tees.length > 0} onAbrir={() => abrirFicha(j.id)} />
-        ))}
-      </ul>
+      <div>
+        {/* El rótulo de la columna: queda sobre las cajas del HCP (72 px, más el lápiz y su espacio). */}
+        {neto && <div aria-hidden="true" style={{ width: 72, marginLeft: 'auto', marginRight: 32, paddingBottom: 4, textAlign: 'center', fontSize: FONT_SIZE.caption, fontWeight: 600, color: 'var(--text-2)' }}>HCP</div>}
+        <ul aria-label="Jugadores" style={{ margin: 0, padding: 0, borderTop: '1px solid var(--border)' }}>
+          {paso2.lista.map(j => (
+            <FilaDelJugador key={j.id} jugador={j} neto={neto} nombreDelTee={nombreDelTee(j.tee)} hayTees={tees.length > 0} onAbrir={() => abrirFicha(j.id)} />
+          ))}
+        </ul>
+      </div>
 
       <AvisosDeIndice avisos={paso2.avisos} onPonerIndice={abrirFicha} />
 
