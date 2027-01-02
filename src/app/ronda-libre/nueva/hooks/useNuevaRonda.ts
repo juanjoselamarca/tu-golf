@@ -188,7 +188,8 @@ export function useNuevaRonda() {
     porEquipos: form.esFormatoDeEquipo,
   })
   // Sin sus tees y sus nueves la ronda saldría con el HCP mal o sin `recorridos`: frena si fallaron y también mientras llegan.
-  const faltaElRojo = setup.rojoSinLeer && jugadores.some(j => esTeeRojo(j.tees))
+  // El rating del rojo no lo usa una ronda de solo equipos, que trae el HCP del club.
+  const faltaElRojo = setup.rojoSinLeer && !club.soloEquipos && jugadores.some(j => esTeeRojo(j.tees))
   const sinLaCancha = setup.error ? TEES_SIN_CARGAR
     : setup.cargando || (faltaElRojo && setup.releyendo) ? CARGANDO_LA_CANCHA
       : faltaElRojo ? ROJO_SIN_LEER : null

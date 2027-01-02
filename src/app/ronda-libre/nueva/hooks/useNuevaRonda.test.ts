@@ -186,6 +186,16 @@ describe('useNuevaRonda — qué aviso gana', () => {
     expect(p.v().cta.habilitado).toBe(true)
   })
 
+  it('en «Solo equipos» con el HCP del club, el rojo sin leer no frena: su rating no se usa', () => {
+    red.rojoSinLeer = true
+    const p = montar()
+    toques(p, n => n.repetir.repetir(ronda()), n => n.elegirFormato('scramble'), n => n.cambiarTeeDelCreador('rojo'))
+    expect(p.v().cta.texto).toBe('No cargó el tee Rojo')
+    toques(p, n => n.club.elegirSoloEquipos(true))
+    expect(p.v().cta.texto).not.toBe('No cargó el tee Rojo')
+    expect(p.v().reintentar).toBeUndefined()
+  })
+
   it('sin tees y sin índice, primero los tees: el índice se arregla escribiendo, los tees no', () => {
     red.errorDeTees = true
     red.creador = { ...red.creador, indice: null }
