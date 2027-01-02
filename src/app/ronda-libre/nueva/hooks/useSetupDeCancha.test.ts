@@ -220,14 +220,34 @@ describe('useSetupDeCancha — el plazo: «cargando» siempre termina', () => {
     const { result, rerender } = montar()
     await pasar(PLAZO_DE_LA_CANCHA_MS - 1000)
     rerender({ id: 'B' })
-    await pasar(PLAZO_DE_LA_CANCHA_MS - 1)
-    expect(result.current).toMatchObject({ cargando: true, error: false })
     await pedidas[1].llega(setupCon(['azul']))
+    // Vence el plazo de A con B ya cargada: si corriera, B quedaría «cargando» para siempre.
+    await pasar(PLAZO_DE_LA_CANCHA_MS)
+    expect(result.current).toMatchObject({ cargando: false, error: false })
+    expect(result.current.tees.map(t => t.nombre)).toEqual(['azul'])
     await pedidas[0].llega(setupCon(['viejo']))
     expect(result.current.tees.map(t => t.nombre)).toEqual(['azul'])
+    rerender({ id: 'C' })
+    await pasar(PLAZO_DE_LA_CANCHA_MS - 1)
+    expect(result.current).toMatchObject({ cargando: true, error: false })
     rerender({ id: null })
     await pasar(PLAZO_DE_LA_CANCHA_MS)
     expect(result.current).toMatchObject({ cargando: false, error: false })
+  })
+
+  it('el plazo de un intento viejo no corta el que está en curso, aunque la limpieza no lo haya apagado', async () => {
+    const pedidas = lecturas()
+    const { result } = montar()
+    await pasar(1000)
+    const sinApagar = vi.spyOn(globalThis, 'clearTimeout').mockImplementation(() => {})
+    // Falla antes de su plazo y se reintenta: el segundo tiene sus 12 s enteros, no los que le quedaban al primero.
+    await pedidas[0].falla()
+    act(() => result.current.reintentar())
+    await pasar(PLAZO_DE_LA_CANCHA_MS - 1)
+    sinApagar.mockRestore()
+    expect(result.current).toMatchObject({ cargando: true, error: false })
+    await pasar(1)
+    expect(result.current).toMatchObject({ cargando: false, error: true })
   })
 
   it('una cancha que no publica tees no es un error ni queda cargando', async () => {

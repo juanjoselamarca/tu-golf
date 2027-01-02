@@ -91,7 +91,8 @@ export function useSetupDeCancha({ courseId, nuevesRepetidos = null, hoyos = 18 
     }
     // No corta la lectura: si llega tarde, sirve igual.
     const plazo = setTimeout(() => {
-      if (falta()) sinCargar(new Error('La cancha no contestó a tiempo'), 'warning')
+      if (cancelado || !falta()) return
+      sinCargar(new Error('La cancha no contestó a tiempo'), 'warning')
     }, PLAZO_DE_LA_CANCHA_MS)
     fetchSetupDeCancha(courseId)
       .then(nuevo => {
