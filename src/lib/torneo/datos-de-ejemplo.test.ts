@@ -11,7 +11,8 @@ describe('datos de ejemplo — 12 «Jugador N», números que cuadran', () => {
     for (const j of js) {
       expect(j.name).toMatch(/^Jugador \d+$/)
       expect(j.scores_per_hole.reduce((a, b) => a + b, 0)).toBe(j.gross_total)
-      expect(j.net_total).toBe(j.gross_total - Math.round(j.handicap_index!))
+      expect(Number.isInteger(j.handicap_index)).toBe(true)
+      expect(j.net_total).toBe(j.gross_total - j.handicap_index!)
       expect(j.vs_par).toBe(j.net_total! - PAR)
       expect(j.thru).toBe(HOYOS_DEL_EJEMPLO)
     }

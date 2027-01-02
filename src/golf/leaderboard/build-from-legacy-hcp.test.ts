@@ -5,7 +5,7 @@
 //
 // Acá se fija el contrato del board (`buildLeaderboardFromLegacy`):
 //   1. los GOLPES salen del mismo motor que el scorer (`resolveScoringCourseHcp`),
-//   2. el ÍNDICE a la vista (`hcpDisplay`) NUNCA se toca — 12.0 se ve 12,
+//   2. el HCP a la vista (`hcpDisplay`) es el de cancha a 18, al 100 % y siempre entero,
 //   3. el gate `hcp_calc_mode` manda: los torneos que no son 'whs' quedan congelados.
 //
 // Los números de cancha son reales: C.G. Las Brisas de Santo Domingo Norte-Sur
@@ -165,35 +165,51 @@ describe('buildLeaderboardFromLegacy — golpes de handicap en 9 hoyos', () => {
   })
 })
 
-describe('buildLeaderboardFromLegacy — el ÍNDICE a la vista no se toca', () => {
-  it('9h con WHS: los golpes bajan a 6 pero la columna HCP sigue mostrando 12', () => {
+describe('buildLeaderboardFromLegacy — el HCP a la vista es el de cancha, entero', () => {
+  const visible = (p: DBPlayer, holes: number, hcp: LegacyHcpContext | null) =>
+    buildLeaderboardFromLegacy([p], ctxDe(holes, hcp), 1).players[0].hcpDisplay
+
+  it('9h con WHS: reparte 6 golpes y la columna HCP muestra 12, el de 18', () => {
     const { players } = buildLeaderboardFromLegacy([jugador('a', 12, 9)], ctxDe(9, hcpCtx()), 1)
     expect(players[0].hcpDisplay).toBe(12)
     expect(players[0].hcp).toBe(6) // el de scoring, el que reparte golpes
   })
 
-  it('hcpDisplay == índice inscrito en toda combinación de hoyos/gate/tee', () => {
-    const casos: Array<[number, LegacyHcpContext | null, string | null]> = [
-      [9,  hcpCtx(), null],
-      [9,  hcpCtx(), 'tee-dorado'],
-      [18, hcpCtx(), 'tee-azul'],
-      [9,  hcpCtx({ mode: 'raw' }), null],
-      [9,  null, null],
-    ]
-    for (const [holes, hcp, teeId] of casos) {
-      const { players } = buildLeaderboardFromLegacy(
-        [jugador('a', 12, holes, { teeId })],
-        ctxDe(holes, hcp),
-        1,
-      )
-      expect(players[0].hcpDisplay).toBe(12)
+  it('en 18 hoyos es el mismo número que reparte golpes, con el tee del jugador', () => {
+    for (const teeId of [null, 'tee-azul', 'tee-dorado']) {
+      const { players } = buildLeaderboardFromLegacy([jugador('a', 12.4, 18, { teeId })], ctxDe(18, hcpCtx()), 1)
+      expect(players[0].hcpDisplay).toBe(players[0].hcp)
+    }
+    expect(visible(jugador('a', 12, 18, { teeId: 'tee-azul' }), 18, hcpCtx())).toBe(14)
+    expect(visible(jugador('a', 12, 18, { teeId: 'tee-dorado' }), 18, hcpCtx())).toBe(8)
+  })
+
+  it('el mismo jugador ve el mismo HCP en 9 y en 18 hoyos', () => {
+    for (const teeId of [null, 'tee-azul', 'tee-dorado']) {
+      expect(visible(jugador('a', 12.4, 9, { teeId }), 9, hcpCtx())).toBe(visible(jugador('a', 12.4, 18, { teeId }), 18, hcpCtx()))
     }
   })
 
-  it('un inscrito sin tarjeta también muestra su índice, no el course handicap', () => {
-    const sinRonda = { ...jugador('b', 12, 0), rounds: [] }
-    const { players } = buildLeaderboardFromLegacy([sinRonda], ctxDe(9, hcpCtx()), 1)
-    expect(players[0].hcpDisplay).toBe(12)
+  it('nunca lleva decimal, en ningún modo ni sin datos de cancha', () => {
+    const ctxs = [hcpCtx(), hcpCtx({ mode: 'raw' }), hcpCtx({ mode: null }), hcpCtx({ course: null, courseTees: [] }), null]
+    for (const hcp of ctxs) for (const holes of [9, 18]) for (const indice of [12.4, 18.5, 0.3, -0.4, -2.5]) {
+      const v = visible(jugador('a', indice, holes), holes, hcp)
+      expect(Number.isInteger(v), `${indice} a ${holes}`).toBe(true)
+      expect(Object.is(v, -0)).toBe(false)
+    }
+    expect(visible(jugador('a', 12.4, 18), 18, null)).toBe(12)
+  })
+
+  it('un inscrito sin tarjeta muestra el mismo HCP que cuando sale a jugar', () => {
+    const sinRonda = { ...jugador('b', 12, 0, { teeId: 'tee-azul' }), rounds: [] }
+    expect(visible(sinRonda, 9, hcpCtx())).toBe(14)
+    expect(visible(jugador('b', 12, 9, { teeId: 'tee-azul' }), 9, hcpCtx())).toBe(14)
+  })
+
+  it('el porcentaje del torneo baja los golpes, no el HCP a la vista', () => {
+    const { players } = buildLeaderboardFromLegacy([jugador('a', 12, 18, { teeId: 'tee-azul' })], ctxDe(18, hcpCtx({ hcpPct: 85 })), 1)
+    expect(players[0].hcp).toBe(12)
+    expect(players[0].hcpDisplay).toBe(14)
   })
 })
 
@@ -314,8 +330,8 @@ describe('buildLeaderboardFromLegacy — handicap de juego al 85 %', () => {
         expect(board.hcp).toBe(scorer.courseHcp)
         expect(board.netTotal).toBe(scorer.neto)
         expect(board.netTotal).toBe((holes === 9 ? PAR_FRONT_9 : PAR_18) - esperado[holes][p.id])
-        // El índice a la vista no cambia con el %.
-        expect(board.hcpDisplay).toBe(12)
+        // El HCP a la vista es el de cancha a 18 y al 100 %: no cambia con el % ni con los hoyos.
+        expect(board.hcpDisplay).toBe(p.id === 'azul' ? 14 : 8)
       }
     }
   })

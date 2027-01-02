@@ -32,13 +32,9 @@ export interface LeaderboardEntry {
    * HCP. Nunca es el de scoring: en una vuelta de 9 hoyos mostrar la mitad (8 en
    * vez de 15) no significa nada para quien mira el board.
    *
-   * Qué es concretamente depende de qué guarda cada camino como "su" handicap:
-   *  - ronda libre → el course handicap COMPLETO (18h) del tee, porque ahí lo que
-   *    se guarda por jugador ya es un course handicap.
-   *  - torneo (`players`) → el ÍNDICE de inscripción, que es lo que muestran la
-   *    ficha del scorer y la lista de inscritos.
-   * En los dos casos el contrato es el mismo y es el que importa: este campo NO
-   * se mueve cuando cambia el reparto de golpes. Opcional: cae a `handicap`.
+   * En los dos caminos (ronda libre y torneo) es el hándicap de cancha del jugador: a 18 hoyos salvo en las copas de
+   * 9, al 100 % y siempre ENTERO. El decimal es del índice, que no va en una columna HCP (Juanjo, 1-ene). Opcional:
+   * cae a `handicap`.
    */
   hcpDisplay?: number
   grossTotal: number

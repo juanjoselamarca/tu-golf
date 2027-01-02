@@ -120,7 +120,8 @@ describe('GET /api/torneo/[slug]/live', () => {
   it('torneo LEGACY neto: completo para cualquiera (decisión 2 de #509) — HCP de inscripción y neto', async () => {
     const json = await (await pedir()).json()
     expect(json.tournament).toMatchObject({ modo: 'neto', caminoRondaLibre: false, vista: { sinNeto: false, soloBruto: false } })
-    expect(json.players[0].handicap_index).toBe(12.4)
+    // Inscrito con 12.4: la columna HCP lleva el hándicap entero, el decimal es del índice.
+    expect(json.players[0].handicap_index).toBe(12)
     expect(json.players[0].net_total).toBeDefined()
     expect(consultasAnon).not.toContain('profiles')
   })

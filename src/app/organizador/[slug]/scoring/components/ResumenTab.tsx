@@ -147,12 +147,12 @@ export function ResumenTab({ board, roster, hcpEditor, hcpCalcMode, modoJuego, p
                           playerId={row.id}
                           nombre={row.name}
                           inscrito={rosterPlayer?.handicap_at_registration ?? null}
-                          respaldo={falta ? `Falta ${presentacionHcp.enFrase}` : row.hcpDisplay != null ? presentacionHcp.formatear(row.hcpDisplay) : '--'}
+                          respaldo={falta ? `Falta ${presentacionHcp.enFrase}` : undefined}
                           falta={falta}
                           editor={hcpEditor}
                           hcpCalcMode={hcpCalcMode}
                         />
-                      ) : row.hcpDisplay != null ? presentacionHcp.formatear(row.hcpDisplay) : '--'}
+                      ) : '--'}
                     </td>
                     {!porGrupos && (<>
                     <td style={{ padding: '10px 12px', textAlign: 'center', color: 'var(--text)', fontWeight: 600 }}>

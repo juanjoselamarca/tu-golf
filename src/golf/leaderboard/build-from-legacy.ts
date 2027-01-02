@@ -6,8 +6,10 @@
 // playerId→index del ranking primario (para mostrar grupos).
 
 import { strokesRecibidosEnHoyo, puntosStablefordHoyo } from '@/golf/core/scoring'
-import { normalizedStrokeIndexByHole } from '@/golf/core/stroke-index'
-import { resolveScoringCourseHcp } from '@/golf/core/compute-player-course-hcp'
+import { normalizedStrokeIndexByHole, redondearHandicapWHS } from '@/golf/core/stroke-index'
+import { esModoHcpWhs, resolveScoringCourseHcp } from '@/golf/core/compute-player-course-hcp'
+import { hcpVisibleDelInscrito } from '@/golf/core/hcp-visible-del-inscrito'
+import { escalaDelHcpVisible } from '@/golf/torneo/hcp-visible-del-torneo'
 import { HCP_PCT_DEFAULT } from '@/golf/core/playing-handicap'
 import { handicapQueJuega } from '@/golf/core/rules'
 import { parDeLosHoyosJugados } from '@/golf/core/course-handicap'
@@ -94,6 +96,40 @@ function courseHcpDeEnRonda(p: DBPlayer, eng: RoundEngine): number {
   )
 }
 
+/**
+ * El HCP que se MUESTRA del jugador en la cancha de esa ronda: el hándicap de cancha, siempre entero (Juanjo, 1-ene:
+ * «el hándicap nunca es con decimal, el índice sí»). Misma fuente que la lista de inscritos (`hcpVisibleDelInscrito`):
+ * a 18 hoyos aunque la vuelta sea de 9, salvo las copas de 9, y al 100 %, sin el porcentaje del torneo. No reparte
+ * golpes: eso es `courseHcpDeEnRonda`. Fuera de WHS lo inscrito ya es el hándicap de cancha: solo se redondea.
+ * `null` = no tiene hándicap.
+ */
+function hcpVisibleEnRonda(p: DBPlayer, eng: RoundEngine, formatoJuego: string): number | null {
+  const inscrito = p.handicap_at_registration
+  if (inscrito == null) return null
+  const hcp = eng.ctx.hcp
+  const visible = hcp && esModoHcpWhs(hcp.mode)
+    ? hcpVisibleDelInscrito(
+        inscrito,
+        {
+          tee_id: p.tee_id ?? null,
+          categories: p.categories
+            ? { default_tee_color: p.categories.default_tee_color ?? null, gender: p.categories.gender ?? null }
+            : null,
+          genero: p.genero ?? null,
+        },
+        {
+          tees: hcp.tees,
+          courses: hcp.course,
+          escala: escalaDelHcpVisible({ hole_count: eng.totalHoyos, formato_juego: formatoJuego }),
+        },
+        hcp.courseTees,
+        eng.ctx.courseHoles,
+      )
+    : null
+  // Sin WHS, o sin cancha con qué medir: lo inscrito, entero. `+ 0` evita el «-0» de un plus cercano a cero.
+  return visible ?? redondearHandicapWHS(inscrito) + 0
+}
+
 export interface LegacyLeaderboardOutput {
   players: PlayerConHandicap[]
   playersByGross: PlayerConHandicap[]
@@ -141,9 +177,6 @@ export function buildLeaderboardFromLegacy(
     return eng
   }
   const courseHcpDe = (p: DBPlayer): number => courseHcpDeEnRonda(p, base)
-  /** El ÍNDICE del jugador, tal cual quedó inscrito. Es lo que se MUESTRA en la
-   *  columna HCP (12.0 sigue siendo 12.0) y nunca lo toca la corrección de golpes. */
-  const indiceDe = (p: DBPlayer): number => p.handicap_at_registration ?? 0
   /** null no es 0: sin hándicap compite solo en gross (`rankEntries`). */
   const sinIndice = (p: DBPlayer): boolean => p.handicap_at_registration == null
 
@@ -288,10 +321,9 @@ export function buildLeaderboardFromLegacy(
       cat: p.categories?.name ? `Cat. ${p.categories.name}` : 'General',
       handicap: hcp,
       ...(sinIndice(p) ? { sinIndice: true } : {}),
-      // La columna HCP del board sigue mostrando el ÍNDICE del jugador, igual que
-      // antes de este fix y que la ficha del scorer. Sólo cambian los GOLPES que
-      // se reparten (`handicap`), nunca el número a la vista.
-      hcpDisplay: indiceDe(p),
+      // Columna HCP: el hándicap de cancha, entero, en la cancha de la tarjeta que se muestra. No es el que reparte
+      // golpes (`handicap`), que en 9 hoyos o con porcentaje es otro.
+      hcpDisplay: hcpVisibleEnRonda(p, latest, formatoJuego) ?? undefined,
       grossTotal: cumulGross,
       netTotal: cumulNet,
       stablefordTotal: cumulPoints,
@@ -356,7 +388,7 @@ export function buildLeaderboardFromLegacy(
       cat:     p.categories?.name ? `Cat. ${p.categories.name}` : 'General',
       ...(sinIndice(p)
         ? { sinIndice: true as const, hcp: null, hcpDisplay: null }
-        : { hcp: courseHcpDe(p), hcpDisplay: indiceDe(p) }),
+        : { hcp: courseHcpDe(p), hcpDisplay: hcpVisibleEnRonda(p, base, formatoJuego) ?? undefined }),
       today:   0,
       total:   0,
       holes:   0,

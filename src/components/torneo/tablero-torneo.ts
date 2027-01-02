@@ -29,9 +29,8 @@ export const T = {
  */
 export function hcpAMostrar(p: Player): number | null {
   if (p.hcp == null) return null
-  // Se comparte el REDONDEO con los golpes de la tarjeta (courseHandicap en TournamentTabs), no el número: en un
-  // torneo hcpDisplay es el índice inscrito y p.hcp el hándicap de juego (con hcp_pct). Solo sin hcpDisplay se ve
-  // p.hcp, y entonces lo que se ve es lo que puntúa.
+  // No es el número que reparte golpes: hcpDisplay es el hándicap de cancha (a 18, al 100 %) y p.hcp el de juego (con
+  // hcp_pct, de 9 en una vuelta de 9). Solo sin hcpDisplay se ve p.hcp, y entonces lo que se ve es lo que puntúa.
   return redondearHandicapWHS(p.hcpDisplay ?? p.hcp)
 }
 
