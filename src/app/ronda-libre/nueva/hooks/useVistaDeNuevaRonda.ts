@@ -30,7 +30,7 @@ function urlDe({ vista }: EstadoDeNavegacion): string {
  *
  * - Abrir una vista o una hoja agrega una entrada con `pushState`, no con `router.push`: Next lo integra sin volver a
  *   pedir ni montar la página, y el formulario (que vive en memoria) no se pierde.
- * - Cada entrada lleva su vista, su hoja y la visita que la creó. Tras recargar quedan en el historial entradas de la
+ * - Cada entrada lleva su vista, su hoja y la visita que la creó; `?vista=` es solo el reflejo, nunca se lee. Tras recargar quedan en el historial entradas de la
  *   visita anterior, con un formulario que ya no existe: llegar a una de ellas muestra el paso 1, no un paso 2 vacío.
  * - `entrada: 'paso2'` deja el paso 1 debajo, para que «atrás» lleve a él.
  */
@@ -66,8 +66,9 @@ export function useVistaDeNuevaRonda({ entrada = 'paso1' }: { entrada?: 'paso1' 
       if (window.location.pathname !== ruta) return // Sale de «Nueva ronda»: la página se desmonta sola.
       volviendoHasta.current = 0
       const marca = (e.state as Record<string, Partial<Marca> | undefined> | null)?.[CLAVE]
-      // Sin marca (Next la pierde si refresca la ruta) queda la URL; con la de otra visita, el formulario ya no existe.
-      const vista = marca ? marca.visita === visita.current && marca.vista : new URLSearchParams(window.location.search).get(PARAMETRO)
+      // Solo se cree la marca de esta visita. Sin marca, `?vista=` no dice qué entradas hay debajo, y `volverA` saldría de
+      // la pantalla; con la de otra visita, el formulario ya no existe.
+      const vista = marca?.visita === visita.current && marca?.vista
       if (!esVista(vista)) return volverAlInicio()
       const hoja = esHoja(marca?.hoja) ? marca.hoja : null
       poner(previo => navegar(previo, { tipo: 'historial', a: { vista, hoja } }))

@@ -114,12 +114,20 @@ describe('useVistaDeNuevaRonda — entrar y recargar', () => {
     expect(p.v().vista).toBe('cancha')
   })
 
-  it('si Next pierde la marca de una entrada, manda su ?vista=', async () => {
+  it.each([
+    ['sin nada en el estado', null],
+    ['con lo de Next, pero sin la marca', { __NA: true }],
+  ])('una entrada %s muestra el paso 1 y no su ?vista=: «volver» no puede saltar a ciegas', async (_, sinMarca) => {
     const p = montar()
     abrir(p, 'paso2')
-    window.history.replaceState({ __NA: true }, '', url())
+    window.history.replaceState(sinMarca, '', `${RUTA}?vista=ficha`)
     abrir(p, 'agregar')
     await telefono(() => window.history.back())
+    expect([p.donde(), url()]).toEqual([['paso1', null], RUTA])
+    const ir = vi.spyOn(window.history, 'go')
+    act(() => p.v().volverA('paso1'))
+    expect(ir).not.toHaveBeenCalled()
+    abrir(p, 'paso2')
     expect(p.v().vista).toBe('paso2')
   })
 
