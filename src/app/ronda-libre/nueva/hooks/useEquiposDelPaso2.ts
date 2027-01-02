@@ -23,12 +23,12 @@ export interface EquipoDelPaso2 {
 
 const LE_FALTA_GENTE: readonly string[] = [FALTA_UN_NOMBRE, FALTA_UN_COMPANERO, EQUIPOS_INCOMPLETOS]
 
-/** El botón con lo que falta dicho como se resuelve en el paso 2: agregando a alguien, no escribiendo un nombre. */
+/** El botón con lo que falta dicho como se resuelve en el paso 2: agregando a alguien, no escribiendo un nombre. Sin detalle: el botón ya lo dice. */
 export function ctaConHuecos(cta: EstadoDelCta, equipos: readonly Pick<EquipoDelPaso2, 'huecos'>[]): EstadoDelCta {
   const faltan = equipos.reduce((n, e) => n + e.huecos, 0)
   if (faltan === 0 || !cta.problema || !LE_FALTA_GENTE.includes(cta.problema.titulo)) return cta
   const titulo = faltan === 1 ? 'Falta un jugador' : `Faltan ${faltan} jugadores`
-  return { ...cta, texto: titulo, problema: { titulo, detalle: equipos.length === 1 ? 'Completa el equipo.' : 'Completa los equipos.' } }
+  return { ...cta, texto: titulo, problema: { titulo, detalle: '' } }
 }
 
 /** Los equipos del paso 2: quién va en cada uno, qué falta y su HCP. No reparte a nadie: eso es del formulario. */
