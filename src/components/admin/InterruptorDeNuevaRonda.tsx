@@ -99,7 +99,9 @@ export function InterruptorDeNuevaRonda() {
         </p>
         {!pantallaHabilitada('todos') && (
           <p id="interruptor-nueva-ronda-nota" style={{ ...adminFonts.body, fontSize: FONT_SIZE.small, color: adminColors.gray, margin: 0 }}>
-            Para todos: falta completar la pantalla.
+            {puesto === 'todos'
+              ? '«Para todos» está guardado, pero hoy opera como «A pedido»: falta completar la pantalla.'
+              : 'Para todos: falta completar la pantalla.'}
           </p>
         )}
         {error && (

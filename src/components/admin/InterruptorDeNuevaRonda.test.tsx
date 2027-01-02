@@ -63,8 +63,11 @@ describe('InterruptorDeNuevaRonda', () => {
     red.mockImplementation(() => responder({ pantalla_nueva_ronda: 'todos' }))
     render(<InterruptorDeNuevaRonda />)
     await waitFor(() => expect(marcado()).toEqual(['Para todos']))
+    const guardado = '«Para todos» está guardado, pero hoy opera como «A pedido»: falta completar la pantalla.'
+    expect(screen.getByText(guardado)).toBeTruthy()
     fireEvent.click(boton('A pedido'))
     await waitFor(() => expect(marcado()).toEqual(['A pedido']))
+    expect(screen.queryByText(guardado)).toBeNull()
   })
 
   it('tocar el que ya está puesto no hace nada', async () => {
