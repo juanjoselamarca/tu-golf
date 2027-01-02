@@ -55,8 +55,6 @@ for (const modelo of ['iPhone SE', 'Pixel 7'] as const) {
       const vistas = new Set<string>()
       await page.route('**/api/ronda-libre/pantalla', r => r.fulfill({ json: { pantalla: 'a_pedido' } }))
       await page.route('**/api/ronda-libre/create', r => r.abort())
-      // Aviso de instalar la app ya cerrado: en iPhone sale solo a los 3 s y tapa media pantalla (en toda la app, no solo acá).
-      await page.addInitScript(() => localStorage.setItem('pwa-banner-dismissed', String(Date.now())))
       await page.goto('/ronda-libre/nueva?pantalla=dos-pasos')
       await alPaso1(page)
 
@@ -82,6 +80,8 @@ for (const modelo of ['iPhone SE', 'Pixel 7'] as const) {
         }
         await page.waitForTimeout(350) // La hoja termina de subir o bajar.
       }
+      // En iPhone el aviso de instalar la app sale solo a los 3 s: acá no, taparía el botón del pie.
+      await expect(page.locator('[data-bottom-anchor="pwa-install"]')).toHaveCount(0)
       expect(vistas.size, 'caminó por varias pantallas').toBeGreaterThan(5)
       expect(new URL(page.url()).pathname).toBe('/ronda-libre/nueva')
     })

@@ -41,6 +41,9 @@ export const RUTA_VINCULAR_FEDEGOLF = `/perfil?${PARAM_VINCULAR_FEDEGOLF.clave}=
 /** Anotar una ronda nueva (ronda libre). Lo usan los «Anotar una ronda» de Mi Golf. */
 export const RUTA_NUEVA_RONDA = '/ronda-libre/nueva'
 
+/** La pantalla de crear una ronda: su botón va fijo abajo, y nada que salga solo se le pone encima. */
+export const esRutaDeNuevaRonda = (pathname: string | null | undefined): boolean => pathname === RUTA_NUEVA_RONDA
+
 /** Las rondas del jugador para gestionarlas (editar, borrar, agregar): «Historial» de la pestaña Rondas de Mi Golf. */
 export const RUTA_HISTORIAL = '/perfil/historial'
 
