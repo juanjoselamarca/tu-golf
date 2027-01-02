@@ -83,6 +83,54 @@ describe('useVistaDeNuevaRonda — atrás', () => {
   })
 })
 
+describe('useVistaDeNuevaRonda — una hoja que la vista ya no puede mostrar', () => {
+  const montarCon = (inicial: boolean) => {
+    const { result, rerender } = renderHook(({ hay }) => useVistaDeNuevaRonda({ puedeMostrar: (_, h) => h !== 'salida' || hay }), { initialProps: { hay: inicial } })
+    return { v: () => result.current, donde: () => [result.current.vista, result.current.hoja], poner: (hay: boolean) => rerender({ hay }) }
+  }
+
+  it('«adelante» hacia ella no deja la pantalla muerta: se abre otra hoja y se sigue al paso 2', async () => {
+    const p = montarCon(true)
+    act(() => p.v().abrirHoja('salida'))
+    await telefono(() => window.history.back())
+    p.poner(false)
+    await telefono(() => window.history.forward())
+    await asentar() // y el «atrás» que da sola
+    expect(p.donde()).toEqual(['paso1', null])
+    act(() => p.v().abrirHoja('fecha'))
+    expect(p.donde()).toEqual(['paso1', 'fecha'])
+    await telefono(() => p.v().cerrar())
+    act(() => p.v().abrir('paso2'))
+    expect(p.v().vista).toBe('paso2')
+  })
+
+  it('no deja una entrada muerta: un solo «atrás» sale del paso 1, por más veces que se vaya «adelante»', async () => {
+    window.history.replaceState(null, '', '/dashboard')
+    window.history.pushState(null, '', RUTA)
+    const p = montarCon(true)
+    act(() => p.v().abrirHoja('salida'))
+    await telefono(() => window.history.back())
+    p.poner(false)
+    await telefono(() => window.history.forward())
+    await asentar() // y el «atrás» que da sola
+    await telefono(() => window.history.forward())
+    await asentar() // y el «atrás» que da sola
+    await telefono(() => window.history.back())
+    expect(url()).toBe('/dashboard')
+  })
+
+  it('si deja de corresponder mientras está abierta, se cierra; si vuelve a corresponder, «adelante» la reabre', async () => {
+    const p = montarCon(true)
+    act(() => p.v().abrirHoja('salida'))
+    await telefono(() => p.poner(false))
+    await asentar()
+    expect(p.donde()).toEqual(['paso1', null])
+    p.poner(true)
+    await telefono(() => window.history.forward())
+    expect(p.donde()).toEqual(['paso1', 'salida'])
+  })
+})
+
 describe('useVistaDeNuevaRonda — entrar y recargar', () => {
   it('al montar con ?vista= limpia la URL, sin agregar entradas ni tocar los demás parámetros', () => {
     window.history.replaceState(null, '', `${RUTA}?pantalla=dos-pasos&vista=agregar`)

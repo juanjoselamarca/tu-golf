@@ -12,6 +12,20 @@ const abrirMasReglas = () => fireEvent.click(screen.getByRole('button', { name: 
 
 const timba = timbaDePlantilla(PLANTILLAS_DEL_CATALOGO[0])
 
+describe('ElegirJuegoTimba — la frase', () => {
+  const veces = (compacta: boolean) => {
+    const { container } = render(<ElegirJuegoTimba timba={timba} onTimba={vi.fn()} modo="neto" holes={18} compacta={compacta} />)
+    return container.textContent?.split('Parejas que rotan cada 6 hoyos').length
+  }
+
+  it('compacta no repite la bajada; en la pantalla clásica queda como estaba', () => {
+    expect(veces(true)).toBe(2) // una vez: la frase
+    expect(screen.getByText('Toca lo subrayado para cambiarlo')).toBeTruthy()
+    cleanup()
+    expect(veces(false)).toBe(3)
+  })
+})
+
 describe('ElegirJuegoTimba — hándicap según el modo', () => {
   it('neto: el resumen nombra el hándicap y se puede elegir cómo se da', () => {
     const { container } = render(<ElegirJuegoTimba timba={timba} onTimba={vi.fn()} modo="neto" holes={18} />)

@@ -1,3 +1,5 @@
+import { TITULO_REVISA_EL_JUEGO, problemaDeLaRondaDeLaTimba } from '@/golf/ronda-libre/juego-de-ronda-nueva'
+import { TITULO_REVISA_EL_SKINS, problemasDeLaRondaDelSkins } from '@/golf/ronda-libre/skins-de-ronda-nueva'
 import type { ProblemaDeLaRonda } from '@/golf/ronda-libre/validar-nueva-ronda'
 
 /** En una cancha de recorridos, los nueves que falta elegir (`nuevesQueFaltan`). */
@@ -6,6 +8,19 @@ export function problemaDeNueves(faltan: number): ProblemaDeLaRonda | null {
   return faltan === 1
     ? { titulo: 'Falta un nueve', detalle: 'Toca el otro nueve que juegan.' }
     : { titulo: 'Faltan los nueves', detalle: 'Tócalos en el orden en que los juegan.' }
+}
+
+/**
+ * Lo que una Timba o un Skins le piden a la cancha y a los hoyos: se arregla solo en el paso 1. Son las mismas reglas que
+ * corren al crear; que se anote en un solo celular no se pregunta acá (lo fija elegir el juego y se ve en el paso 2).
+ */
+export function problemaDelJuegoConLaCancha(
+  juego: 'timba' | 'skins' | null, courseId: string | null, holes: number,
+): ProblemaDeLaRonda | null {
+  const ronda = { adminMode: true, courseId, holes }
+  const detalle = juego === 'timba' ? problemaDeLaRondaDeLaTimba(ronda) : juego === 'skins' ? problemasDeLaRondaDelSkins(ronda)[0] : null
+  if (!detalle) return null
+  return { titulo: juego === 'timba' ? TITULO_REVISA_EL_JUEGO : TITULO_REVISA_EL_SKINS, detalle, esError: true }
 }
 
 /** Todo lo que puede impedir crear la ronda, cada uno con su problema o `null`. */
@@ -26,4 +41,12 @@ export interface BloqueosDeLaRonda {
 /** El aviso que gana cuando faltan varias cosas: la pantalla muestra uno solo, y el orden es este. */
 export function primerBloqueo(b: BloqueosDeLaRonda): ProblemaDeLaRonda | null {
   return b.repetir ?? b.nueves ?? b.formulario ?? b.hcpAMano ?? b.timba ?? b.skins ?? b.validador
+}
+
+/**
+ * Lo que impide pasar a los jugadores: solo lo que se arregla en el paso 1. Nombres, tees, índices, HCP a mano, reglas del
+ * juego contra sus jugadores y el Skins repetido que espera el permiso frenan al crear (`primerBloqueo`), no acá.
+ */
+export function primerBloqueoDelPaso1(b: Pick<BloqueosDeLaRonda, 'nueves'> & { juegoConLaCancha: ProblemaDeLaRonda | null }): ProblemaDeLaRonda | null {
+  return b.nueves ?? b.juegoConLaCancha
 }

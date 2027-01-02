@@ -8,12 +8,12 @@ import type { FormatoJuego } from '@/golf/core/rules'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { admiteEquiposDeClub } from '@/golf/ronda-libre/equipos-de-club'
 import { completarNueves, esMultiRecorrido, formaDeLaRonda, nuevesQueFaltan, recorridosDeLaRonda } from '@/golf/ronda-libre/forma-de-la-ronda'
-import { primerBloqueo, problemaDeNueves } from './bloqueo-de-nueva-ronda'
+import { primerBloqueo, primerBloqueoDelPaso1, problemaDeNueves, problemaDelJuegoConLaCancha } from './bloqueo-de-nueva-ronda'
 import { destinoAlCrear } from './destino-al-crear'
 import { elegirFormatoDeLaRonda, elegirSkinsDeLaRonda, elegirTimbaDeLaRonda } from './elegir-el-juego'
 import { conHcpAMano, hcpManualDeLaRonda } from './hcp-a-mano'
 import { jugadoresFrecuentes, jugadoresRecordados } from './sugerencias-de-jugador'
-import { textoDelCta } from './texto-del-cta'
+import { textoDelCta, textoDelCtaDelPaso1 } from './texto-del-cta'
 import { configParaEnviar } from './timba-del-formulario'
 import { recordarUltimaCancha, useCreadorDeRonda } from './useCreadorDeRonda'
 import { jugadoresDeLaRonda, useCrearRonda } from './useCrearRonda'
@@ -176,9 +176,16 @@ export function useNuevaRonda() {
     drivesMinimoEquiposDeClub: club.drivesMinimoParaEnviar,
     datosDelEmbudo: embudo.datosDelEmbudo,
   })
+  const juego = timba.timba ? 'timba' as const : skins.skins ? 'skins' as const : null
+  const nueves = problemaDeNueves(nuevesQueFaltan(setup.loops, setup.recorridosElegidos, form.hoyosElegidos))
+  const ctaDelPaso1 = textoDelCtaDelPaso1({
+    hayCancha: !!form.cancha,
+    problema: primerBloqueoDelPaso1({ nueves, juegoConLaCancha: problemaDelJuegoConLaCancha(juego, form.courseId, forma.holes) }),
+    porEquipos: form.esFormatoDeEquipo,
+  })
   const problemaQueFrena = primerBloqueo({
     repetir: repetir.bloqueoDeCrear,
-    nueves: problemaDeNueves(nuevesQueFaltan(setup.loops, setup.recorridosElegidos, form.hoyosElegidos)),
+    nueves,
     formulario: problemaDelFormulario,
     hcpAMano: hcpAMano.problema,
     timba: problemaTimbaJugadores,
@@ -247,13 +254,15 @@ export function useNuevaRonda() {
   return {
     creador, form: formDeLaVista, setup, club: clubDeLaVista, timba: timbaDeLaVista, skins: skinsDeLaVista, repetir, handicap,
     forma, tees,
+    /** Los nueves que se juegan, en orden y cortados al botón 18 / 9 (vacío en una cancha simple). */
+    recorridos,
     /** Los que van a la ronda, en orden (el creador primero), con el HCP a mano ya aplicado: los mismos que se validan y viajan. */
     jugadores,
     /** El formato con que se valida y se crea: con Timba o Skins no es `form.formato` (ese es el individual de base). */
     formatoQueViaja,
     /** «Solo equipos» existe en este formato. */
     conClub: admiteEquiposDeClub(form.formato),
-    juego: timba.timba ? 'timba' as const : skins.skins ? 'skins' as const : null,
+    juego,
     jugadoresDeLaTimba,
     /** Los de rondas anteriores, para las sugerencias al escribir, con el tee que esta cancha ofrece. */
     recordados: jugadoresRecordados(creador.rondasRecientes, teeDeHoy),
@@ -272,6 +281,8 @@ export function useNuevaRonda() {
     moverAlEquipo: (id: string) => { repetir.descartar(); form.moverAlEquipo(id) },
 
     cta, creando, reintentar,
+    /** El botón del paso 1 de la pantalla de dos pasos: frena solo por lo que se arregla ahí. */
+    ctaDelPaso1,
     crear: () => { if (!repetir.esperandoPermiso) void crear() },
     creada, destino, empezar,
   }
