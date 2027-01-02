@@ -2,18 +2,22 @@
 
 import { AlertTriangle } from '@/components/icons'
 import type { EstadoDeCancha } from '../../hooks/useSetupDeCancha'
+import { CARGANDO_LA_CANCHA, TEES_SIN_CARGAR } from '../../hooks/bloqueo-de-nueva-ronda'
 import { BotonReintentar } from '../BotonReintentar'
 import { avisoQueFalta, avisoQueFrena } from '../estilos'
 
 /** Lo que hay que saber de la cancha elegida: que sus tees no cargaron (con «Reintentar») o que sus datos son parciales. */
-export function AvisosDeLaCancha({ setup }: { setup: Pick<EstadoDeCancha, 'error' | 'details' | 'reintentar'> }) {
+export function AvisosDeLaCancha({ setup }: { setup: Pick<EstadoDeCancha, 'error' | 'details' | 'reintentar' | 'reintentando'> }) {
   return (
     <>
-      {setup.error && (
-        // Sin los tees de la cancha no hay HCP ni tee que elegir: la ronda no sigue hasta cargarlos.
+      {(setup.error || setup.reintentando) && (
+        // Sin los tees de la cancha no hay HCP ni tee que elegir: la ronda no sigue hasta cargarlos. Mientras reintenta conserva
+        // su lugar: si se fuera, lo de abajo subiría y un segundo toque caería en los hoyos.
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div role="alert" style={{ ...avisoQueFrena, fontWeight: 600 }}>No pudimos cargar los tees.</div>
-          <BotonReintentar onReintentar={setup.reintentar} />
+          <div role="alert" style={{ ...(setup.error ? avisoQueFrena : avisoQueFalta), fontWeight: 600 }}>
+            {setup.error ? `${TEES_SIN_CARGAR.titulo}.` : CARGANDO_LA_CANCHA.titulo}
+          </div>
+          <BotonReintentar onReintentar={setup.reintentar} apagado={!setup.error} />
         </div>
       )}
       {setup.details && !setup.details.has_holes && (

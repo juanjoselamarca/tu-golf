@@ -6,7 +6,6 @@ import { ctaSinRepetir } from '../../hooks/avisos-de-indice'
 import type { NuevaRonda } from '../../hooks/useNuevaRonda'
 import type { PasoDeJugadores } from '../../hooks/usePasoDeJugadores'
 import type { Navegacion } from '../../hooks/useVistaDeNuevaRonda'
-import { BotonReintentar } from '../BotonReintentar'
 import { DiferenciaDeHandicap } from '../DiferenciaDeHandicap'
 import { secundario } from '../estilos'
 import { nombreDelJuego } from '../pantalla/juegos'
@@ -94,7 +93,7 @@ export function PasoJugadores({ nueva, nav, paso2 }: { nueva: NuevaRonda; nav: N
         cta={ctaSinRepetir(nueva.cta, paso2.avisos)}
         creando={nueva.creando}
         onCrear={nueva.crear}
-        extra={nueva.reintentar ? <BotonReintentar onReintentar={nueva.reintentar} /> : undefined}
+        onReintentar={nueva.reintentar}
       />
     </>
   )

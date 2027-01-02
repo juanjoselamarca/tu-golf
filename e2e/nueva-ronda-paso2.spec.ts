@@ -229,12 +229,12 @@ for (const modo of ['Neto', 'Gross'] as const) {
     await page.route(/\/rest\/v1\/course_tees/, r => (caidos ? r.abort() : r.fallback()))
     await page.route(CREAR, r => { intentos++; return r.abort() })
     await abrir(page, 'dos-pasos', 'Stroke Play', modo)
-    await expect(cta(page)).toHaveText('No pudimos cargar los tees') // Antes que el índice: los tees no los puede poner él.
+    await expect(cta(page)).toHaveText('No cargaron los tees') // Antes que el índice: los tees no los puede poner él.
     if (modo === 'Neto') {
       await boton(page, 'Poner índice').click()
       await llenar(page, { indice: '12.4' })
     }
-    await expect(cta(page)).toHaveText('No pudimos cargar los tees')
+    await expect(cta(page)).toHaveText('No cargaron los tees')
     await expect(cta(page)).toBeDisabled()
     await cta(page).dispatchEvent('click')
     caidos = false
@@ -244,6 +244,56 @@ for (const modo of ['Neto', 'Gross'] as const) {
     expect(intentos).toBe(0)
   })
 }
+
+for (const pantalla of ['dos-pasos', 'clasica'] as const) {
+  test(`con la señal lenta no se crea mientras cargan los tees, ni con un segundo toque en «Reintentar»; el botón no se mueve (${pantalla})`, async ({ page }) => {
+    let intentos = 0
+    // Las lecturas de los tees esperan a que el test las conteste.
+    let esperando: ((ok: boolean) => void)[] = []
+    const contestar = (ok: boolean) => { const todas = esperando; esperando = []; for (const c of todas) c(ok) }
+    let demorar = true
+    await page.route(/\/rest\/v1\/course_tees/, async r => {
+      const ok = demorar ? await new Promise<boolean>(c => { esperando.push(c) }) : true
+      await (ok ? r.fallback() : r.abort())
+    })
+    await page.route(CREAR, r => { intentos++; return r.abort() })
+    await abrir(page, pantalla, 'Stroke Play', 'Gross')
+    const frenado = async (texto: string) => {
+      await expect(cta(page)).toHaveText(texto)
+      await expect(cta(page)).toBeDisabled()
+      await cta(page).dispatchEvent('click')
+      return (await cta(page).boundingBox())!
+    }
+    await frenado('Cargando la cancha…') // La carga inicial.
+    await expect.poll(() => esperando.length).toBeGreaterThan(0)
+    contestar(false)
+    const conError = await frenado('No cargaron los tees')
+    const reintentar = (await boton(cta(page).locator('..'), 'Reintentar').boundingBox())!
+    const tocarAhi = () => page.mouse.click(reintentar.x + reintentar.width / 2, reintentar.y + reintentar.height / 2)
+    await tocarAhi()
+    expect(await frenado('Cargando la cancha…')).toEqual(conError)
+    await tocarAhi()
+    await expect.poll(() => esperando.length).toBeGreaterThan(0)
+    demorar = false
+    contestar(true)
+    await expect(cta(page)).toHaveText('Ir al hoyo 1')
+    expect(await cta(page).boundingBox()).toEqual(conError)
+    expect(intentos).toBe(0)
+  })
+}
+
+test('320 px con letra al 130 %: con los tees caídos el pie no tapa «Poner índice»', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.route(/\/rest\/v1\/course_tees/, r => r.abort())
+  await abrir(page, 'dos-pasos', 'Stroke Play', 'Neto')
+  await page.addStyleTag({ content: 'html,body,body *{-webkit-text-size-adjust:130%!important;text-size-adjust:130%!important}' })
+  await expect(cta(page)).toHaveText('No cargaron los tees')
+  const caja = async (l: Locator) => (await l.boundingBox())!
+  const pie = await caja(cta(page).locator('..'))
+  const poner = await caja(boton(page, 'Poner índice'))
+  expect(pie.height).toBeLessThanOrEqual(135)
+  expect(poner.y + poner.height).toBeLessThanOrEqual(pie.y)
+})
 
 test('«atrás» y «adelante» del navegador: nada se agrega dos veces ni queda trabado', async ({ page }) => {
   await abrir(page, 'dos-pasos', 'Match Play')

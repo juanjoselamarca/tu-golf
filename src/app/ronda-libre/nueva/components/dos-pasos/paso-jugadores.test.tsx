@@ -580,11 +580,13 @@ describe('los tees y los otros formatos', () => {
     red.tees = []
     await alPaso2(undefined, modo)
     expect(cta().disabled).toBe(true)
-    expect(cta().textContent).toBe('No pudimos cargar los tees')
+    expect(cta().textContent).toBe('No cargaron los tees')
     fireEvent.click(cta())
     expect(red.fetch).not.toHaveBeenCalled()
     tocar('Reintentar')
     expect(red.reintentar).toHaveBeenCalledTimes(1)
+    // Lo que aparece y desaparece va arriba del botón: pegado abajo, el botón no se mueve cuando se va «Reintentar».
+    expect(boton('Reintentar').compareDocumentPosition(cta()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('un formato de equipo no se puede crear todavía: se dice y se vuelve', async () => {

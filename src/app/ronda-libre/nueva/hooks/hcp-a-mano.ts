@@ -1,5 +1,6 @@
 import { formatearHandicap } from '@/golf/handicap-index-range'
 import type { ProblemaDeLaRonda } from '@/golf/ronda-libre/validar-nueva-ronda'
+import { CARGANDO_LA_CANCHA } from './bloqueo-de-nueva-ronda'
 import type { IndiceParaHcp } from './useHandicapDeCancha'
 import type { ModoJuego } from '@/golf/core/rules'
 
@@ -39,7 +40,7 @@ export function conHcpAMano<J extends { id: string; nombre: string; indice: numb
     if (!problema) {
       // Con su formateador en cada texto: un plus se lee «HCP +2», nunca «HCP -2».
       problema = r.estado === 'cargando'
-        ? { titulo: 'Cargando la cancha…', detalle: `Para usar el HCP ${formatearHandicap(hcp)} de ${j.nombre}.` }
+        ? { ...CARGANDO_LA_CANCHA, detalle: `Para usar el HCP ${formatearHandicap(hcp)} de ${j.nombre}.` }
         : r.estado === 'sin-dato'
           ? { titulo: 'No pudimos cargar la cancha', detalle: `Sin ella no se puede usar el HCP ${formatearHandicap(hcp)} de ${j.nombre}.` }
           : { titulo: `HCP ${formatearHandicap(hcp)} no existe con ese tee`, detalle: `Revisa el HCP de ${j.nombre}.`, esError: true }

@@ -34,7 +34,7 @@ export function FichaDeJugador({ jugador, nueva, onCambio, onBloquea, enfocar }:
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {!jugador.esCreador && !jugador.conCuenta && <CampoNombre nombre={jugador.nombre} onNombre={nombre => onCambio({ nombre })} onBloquea={onBloquea} />}
       {neto && <HandicapDeLaFicha jugador={jugador} nueva={nueva} onCambio={onCambio} onBloquea={onBloquea} enfocar={enfocar} />}
-      {nueva.setup.error && <AvisosDeLaCancha setup={{ ...nueva.setup, details: null }} />}
+      <AvisosDeLaCancha setup={{ ...nueva.setup, details: null }} />
       {pideTee && nueva.tees.length > 0 && <TeeDeLaFicha tees={nueva.tees} genero={jugador.genero} tee={jugador.tee} onTee={tee => onCambio({ tee })} />}
       {neto && <ResultadoDeLaFicha jugador={jugador} nueva={nueva} />}
       {jugador.telefono != null && (

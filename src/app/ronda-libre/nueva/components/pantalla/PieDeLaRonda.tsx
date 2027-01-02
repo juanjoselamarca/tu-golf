@@ -1,8 +1,11 @@
 'use client'
 
-import type { CSSProperties, ReactNode } from 'react'
+import type { CSSProperties } from 'react'
 import { botonDeOroStyle } from '@/app/organizador/nuevo/pasos/estilos'
+import { AlertTriangle } from '@/components/icons'
+import { CARGANDO_LA_CANCHA } from '../../hooks/bloqueo-de-nueva-ronda'
 import type { EstadoDelCta } from '../../hooks/texto-del-cta'
+import { BotonReintentar } from '../BotonReintentar'
 import { estiloDeAviso } from '../estilos'
 
 /** El pie pegado abajo de «Nueva ronda»: lo usan esta pantalla y las vistas de la de dos pasos. */
@@ -10,7 +13,7 @@ export const pieStyle: CSSProperties = {
   // Sobre la barra inferior de la app, como el pie de «Crear torneo» (`DraftFooter`): con bottom 0 la barra lo
   // tapaba y el botón solo se veía al llegar al final. Sin barra, el safe-area lo saca de la zona del gesto.
   position: 'sticky', bottom: 'var(--bottom-nav-height)', zIndex: 5, margin: '0 -16px',
-  // Abajo, además, lo que sobresale el botón redondo de «Jugar»: tapaba la línea que explica por qué no se puede.
+  // Abajo, además, lo que sobresale el botón redondo de «Jugar»: taparía el botón.
   // `--pie-aire` y `--pie-boton` los achica la pantalla de dos pasos en los teléfonos bajos (`.nueva-ronda-dos-pasos`, globals.css).
   padding: 'var(--pie-aire, 12px) 16px max(calc(var(--pie-aire, 12px) + var(--bottom-nav-overhang)), calc(12px + env(safe-area-inset-bottom, 0px) - var(--bottom-nav-height)))',
   background: 'var(--bg)', borderTop: '1px solid var(--border)',
@@ -24,11 +27,24 @@ export const botonDelPieStyle = (habilitado: boolean, creando: boolean): CSSProp
 /**
  * El botón de la pantalla, pegado abajo: dice adónde lleva («Ir al hoyo 10») o qué falta. El detalle del problema va en
  * un `role="status"` siempre montado (uno que aparece junto con su texto no siempre se anuncia).
+ *
+ * El detalle y «Reintentar» van en una fila ARRIBA del botón: el pie crece hacia arriba y el botón nunca cambia de lugar.
+ * Cargando, la fila conserva su alto: un segundo toque donde estaba «Reintentar» cae en ella y no en la pantalla de atrás.
  */
-export function PieDeLaRonda({ cta, creando, onCrear, extra }: { cta: EstadoDelCta; creando: boolean; onCrear: () => void; extra?: ReactNode }) {
+export function PieDeLaRonda({ cta, creando, onCrear, onReintentar }: {
+  cta: EstadoDelCta; creando: boolean; onCrear: () => void; onReintentar?: () => void
+}) {
   const detalle = cta.problema?.detalle ?? null
+  const conLugar = !!onReintentar || cta.problema?.titulo === CARGANDO_LA_CANCHA.titulo
   return (
     <div style={pieStyle}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6, minHeight: conLugar ? 48 : undefined }}>
+        {onReintentar && <AlertTriangle size={20} strokeWidth={1.75} aria-hidden="true" style={{ flex: 'none', color: 'var(--error-fg)' }} />}
+        <div id="nueva-ronda-aviso" role="status" style={{ ...estiloDeAviso(cta.problema), flex: 1, minWidth: 0, textAlign: onReintentar ? 'left' : 'center' }}>
+          {detalle}
+        </div>
+        {onReintentar && <BotonReintentar alLado onReintentar={onReintentar} />}
+      </div>
       <button
         id="nueva-ronda-cta"
         type="button"
@@ -39,10 +55,6 @@ export function PieDeLaRonda({ cta, creando, onCrear, extra }: { cta: EstadoDelC
       >
         {cta.texto}
       </button>
-      <div id="nueva-ronda-aviso" role="status" style={{ ...estiloDeAviso(cta.problema), textAlign: 'center' }}>
-        {detalle}
-      </div>
-      {extra}
     </div>
   )
 }

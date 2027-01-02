@@ -8,7 +8,7 @@ import type { FormatoJuego } from '@/golf/core/rules'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { admiteEquiposDeClub } from '@/golf/ronda-libre/equipos-de-club'
 import { completarNueves, esMultiRecorrido, formaDeLaRonda, nuevesQueFaltan, recorridosDeLaRonda } from '@/golf/ronda-libre/forma-de-la-ronda'
-import { primerBloqueo, primerBloqueoDelPaso1, problemaDeNueves, problemaDelJuegoConLaCancha, TEES_SIN_CARGAR } from './bloqueo-de-nueva-ronda'
+import { CARGANDO_LA_CANCHA, primerBloqueo, primerBloqueoDelPaso1, problemaDeNueves, problemaDelJuegoConLaCancha, TEES_SIN_CARGAR } from './bloqueo-de-nueva-ronda'
 import { destinoAlCrear } from './destino-al-crear'
 import { elegirFormatoDeLaRonda, elegirSkinsDeLaRonda, elegirTimbaDeLaRonda } from './elegir-el-juego'
 import { conHcpAMano, hcpManualDeLaRonda } from './hcp-a-mano'
@@ -185,10 +185,12 @@ export function useNuevaRonda() {
     problema: primerBloqueoDelPaso1({ nueves, juegoConLaCancha: problemaDelJuegoConLaCancha(juego, form.courseId, forma.holes) }),
     porEquipos: form.esFormatoDeEquipo,
   })
+  // Sin sus tees y sus nueves la ronda saldría con el HCP mal o sin `recorridos`: frena si fallaron y también mientras llegan.
+  const sinLaCancha = setup.error ? TEES_SIN_CARGAR : setup.cargando ? CARGANDO_LA_CANCHA : null
   const problemaQueFrena = primerBloqueo({
     repetir: repetir.bloqueoDeCrear,
     nueves,
-    tees: setup.error ? TEES_SIN_CARGAR : null,
+    tees: sinLaCancha,
     formulario: problemaDelFormulario,
     hcpAMano: hcpAMano.problema,
     timba: problemaTimbaJugadores,
@@ -294,7 +296,7 @@ export function useNuevaRonda() {
     cta, creando, reintentar,
     /** El botón del paso 1 de la pantalla de dos pasos: frena solo por lo que se arregla ahí. */
     ctaDelPaso1,
-    crear: () => { if (!repetir.esperandoPermiso) void crear() },
+    crear: () => { if (!repetir.esperandoPermiso && !sinLaCancha) void crear() },
     creada, destino, empezar,
   }
 }
