@@ -34,6 +34,10 @@ export function PasoJugadores({ nueva, nav, paso2 }: { nueva: NuevaRonda; nav: N
   const abrirFicha = (id: string) => { paso2.elegirFicha(id); nav.abrirHoja('ficha') }
   const agregar = () => { paso2.agregar.empezar(); nav.abrir('agregar') }
 
+  // Sin el HCP de los dos no hay ventaja: el cuadro de cada fila ya pide lo que falta.
+  const match = nueva.diferenciaDelMatch
+  const hayVentaja = match != null && [match.jugadorA, match.jugadorB].every(j => j.hcp != null && j.golpes != null)
+
   return (
     <>
       <div>
@@ -92,7 +96,7 @@ export function PasoJugadores({ nueva, nav, paso2 }: { nueva: NuevaRonda; nav: N
         <p style={{ margin: 0, fontSize: FONT_SIZE.small, lineHeight: 1.4, color: 'var(--text-2)' }}>Los demás se unen con el enlace, después de crear la ronda.</p>
       )}
 
-      {nueva.diferenciaDelMatch && <DiferenciaDeHandicap hoyos={forma.holes} {...nueva.diferenciaDelMatch} />}
+      {match && hayVentaja && <DiferenciaDeHandicap hoyos={forma.holes} {...match} />}
 
       {paso2.eligeTarjeta && (
         <Seccion id="nueva-ronda-tarjeta" titulo="Tarjeta">

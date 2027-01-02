@@ -626,6 +626,8 @@ describe('Match Play', () => {
     expect(screen.queryByRole('note')).toBeNull()
     expect([cta().textContent, enElPie()]).toEqual(['Índice requerido', ''])
     expect(nombres()[1]).toMatch(/^PíaÍndice/)
+    // Sin los dos HCP no hay ventaja que mostrar, y su tarjeta no vuelve a pedir el índice.
+    expect(document.body.textContent).not.toContain('Diferencia de hándicap')
     fireEvent.click(cta())
     expect(red.fetch).not.toHaveBeenCalled()
   })
