@@ -1,74 +1,78 @@
 'use client'
 
-import { Pencil, Plus } from '@/components/icons'
+import { Pencil } from '@/components/icons'
 import { FONT_SIZE } from '@/lib/font-size'
-import { ctaSinRepetir } from '../../hooks/avisos-de-indice'
 import type { NuevaRonda } from '../../hooks/useNuevaRonda'
 import type { PasoDeJugadores } from '../../hooks/usePasoDeJugadores'
 import type { Navegacion } from '../../hooks/useVistaDeNuevaRonda'
 import { DiferenciaDeHandicap } from '../DiferenciaDeHandicap'
-import { secundario } from '../estilos'
 import { nombreDelJuego } from '../pantalla/juegos'
 import { nombresDeTees } from '../pantalla/nombre-de-tee'
 import { OpcionesEnFila } from '../pantalla/OpcionesEnFila'
 import { PieDeLaRonda } from '../pantalla/PieDeLaRonda'
 import { Seccion } from '../pantalla/Seccion'
 import { AvisosDeIndice } from './AvisosDeIndice'
+import { BotonDeSumar } from './BotonDeSumar'
 import { CabeceraDeVista } from './CabeceraDeVista'
-import { FilaDelJugador } from './FilaDelJugador'
+import { EquiposDelPaso2 } from './EquiposDelPaso2'
 import { HojaDeFicha } from './HojaDeFicha'
-import { JuegoSinPaso2 } from './JuegoSinPaso2'
+import { ListaDelPaso2, RotuloDelHcp } from './ListaDelPaso2'
+import { ParejasDelPaso2 } from './ParejasDelPaso2'
+import { SoloEquipos } from './SoloEquipos'
 
-/** Paso 2: con quién, con qué índice y desde qué tee. Su botón crea la ronda. */
+/** Paso 2: con quién (y en qué equipo), con qué índice y desde qué tee. Su botón crea la ronda. */
 export function PasoJugadores({ nueva, nav, paso2 }: { nueva: NuevaRonda; nav: Navegacion; paso2: PasoDeJugadores }) {
-  const { form, forma, tees } = nueva
+  const { form, forma, tees, club } = nueva
   const neto = form.modo === 'neto'
   const nombreDelTee = nombresDeTees(tees)
   const abrirFicha = (id: string) => { paso2.elegirFicha(id); nav.abrirHoja('ficha') }
-
-  const cabecera = (
-    <div>
-      <CabeceraDeVista titulo={form.esFormatoDeEquipo ? 'Equipos' : 'Jugadores'} onVolver={nav.cerrar} />
-      <button
-        type="button"
-        onClick={nav.cerrar}
-        style={{
-          appearance: 'none', width: '100%', minHeight: 44, padding: 0, border: 0, background: 'transparent', color: 'var(--text-2)',
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontFamily: 'inherit', fontSize: FONT_SIZE.body, textAlign: 'left', cursor: 'pointer',
-        }}
-      >
-        {forma.holes} hoyos, {nombreDelJuego(nueva.juego ?? form.formato)}, {neto ? 'Neto' : 'Gross'}
-        <span style={{ flex: 'none', width: 20, display: 'grid', placeItems: 'center' }}><Pencil size={18} strokeWidth={1.75} aria-hidden="true" /></span>
-      </button>
-    </div>
-  )
-  if (!paso2.disponible) return <>{cabecera}<JuegoSinPaso2 onCambiar={nav.cerrar} /></>
+  const agregar = () => { paso2.agregar.empezar(); nav.abrir('agregar') }
 
   return (
     <>
-      {cabecera}
       <div>
-        {/* El rótulo de la columna: queda sobre las cajas del HCP (72 px, más el lápiz y su espacio). */}
-        {neto && <div aria-hidden="true" style={{ width: 72, marginLeft: 'auto', marginRight: 32, paddingBottom: 4, textAlign: 'center', fontSize: FONT_SIZE.caption, fontWeight: 600, color: 'var(--text-2)' }}>HCP</div>}
-        <ul aria-label="Jugadores" style={{ margin: 0, padding: 0, borderTop: '1px solid var(--border)' }}>
-          {paso2.lista.map(j => (
-            <FilaDelJugador key={j.id} jugador={j} neto={neto} nombreDelTee={nombreDelTee(j.tee)} hayTees={tees.length > 0} onAbrir={() => abrirFicha(j.id)} />
-          ))}
-        </ul>
+        <CabeceraDeVista titulo={form.esFormatoDeEquipo ? 'Equipos' : 'Jugadores'} onVolver={nav.cerrar} />
+        <button
+          type="button"
+          onClick={nav.cerrar}
+          style={{
+            appearance: 'none', width: '100%', minHeight: 44, padding: 0, border: 0, background: 'transparent', color: 'var(--text-2)',
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, fontFamily: 'inherit', fontSize: FONT_SIZE.body, textAlign: 'left', cursor: 'pointer',
+          }}
+        >
+          {forma.holes} hoyos, {nombreDelJuego(nueva.juego ?? form.formato)}, {neto ? 'Neto' : 'Gross'}
+          <span style={{ flex: 'none', width: 20, display: 'grid', placeItems: 'center' }}><Pencil size={18} strokeWidth={1.75} aria-hidden="true" /></span>
+        </button>
       </div>
+
+      {nueva.conClub && (
+        <div>
+          <span id="nueva-ronda-solo-equipos" className="sr-only">Jugadores</span>
+          <OpcionesEnFila<'jugadores' | 'equipos'>
+            tituloId="nueva-ronda-solo-equipos"
+            compacta
+            opciones={[{ valor: 'jugadores', texto: 'Con jugadores' }, { valor: 'equipos', texto: 'Solo equipos' }]}
+            valor={club.soloEquipos ? 'equipos' : 'jugadores'}
+            onElegir={v => club.elegirSoloEquipos(v === 'equipos')}
+          />
+        </div>
+      )}
+
+      {club.soloEquipos && <SoloEquipos nueva={nueva} />}
+      {paso2.porEquipos.hay && (
+        <EquiposDelPaso2 nueva={nueva} nav={nav} paso2={paso2} nombreDelTee={nombreDelTee} onAbrirFicha={abrirFicha} onAgregar={agregar} />
+      )}
+      {!form.esFormatoDeEquipo && (
+        <div>
+          {neto && <RotuloDelHcp />}
+          <ListaDelPaso2 etiqueta="Jugadores" jugadores={paso2.lista} neto={neto} hayTees={tees.length > 0} nombreDelTee={nombreDelTee} onAbrir={abrirFicha} onAgregar={agregar} />
+        </div>
+      )}
 
       <AvisosDeIndice avisos={paso2.avisos} onPonerIndice={abrirFicha} />
 
-      {paso2.agregar.cupo > 0 && (
-        <button
-          type="button"
-          onClick={() => { paso2.agregar.empezar(); nav.abrir('agregar') }}
-          style={{ ...secundario, flex: 'none', width: '100%', minHeight: 48, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, color: 'var(--text)', fontWeight: 600 }}
-        >
-          <Plus size={20} strokeWidth={1.75} aria-hidden="true" />
-          Agregar jugador
-        </button>
-      )}
+      {!form.esFormatoDeEquipo && paso2.agregar.cupo > 0 && <BotonDeSumar texto="Agregar jugador" onSumar={agregar} />}
+      <ParejasDelPaso2 nueva={nueva} />
       {paso2.cadaUnoLaSuya && (
         <p style={{ margin: 0, fontSize: FONT_SIZE.small, lineHeight: 1.4, color: 'var(--text-2)' }}>Los demás se unen con el enlace, después de crear la ronda.</p>
       )}
@@ -90,7 +94,7 @@ export function PasoJugadores({ nueva, nav, paso2 }: { nueva: NuevaRonda; nav: N
       <HojaDeFicha nueva={nueva} nav={nav} paso2={paso2} />
       <div style={{ flex: '1 0 0' }} />
       <PieDeLaRonda
-        cta={ctaSinRepetir(nueva.cta, paso2.avisos)}
+        cta={paso2.cta}
         creando={nueva.creando}
         onCrear={nueva.crear}
         onReintentar={nueva.reintentar}

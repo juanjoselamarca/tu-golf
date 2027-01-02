@@ -7,7 +7,7 @@ import { problemaPorNombresQueFaltan } from './useFormularioDeRonda'
 import { problemaDeLaTimbaEnJugadores, problemaParaCrearLaTimba } from './useTimbaDeLaRonda'
 import {
   configParaEnviar, conCompanero, conConfig, parejasFijas, problemaDeLaTimba, sortear, sorteoVigente,
-  timbaDePlantilla, tramosDelSorteo,
+  timbaDePlantilla, tramosDelSorteo, type TimbaDelFormulario,
 } from './timba-del-formulario'
 
 const CUATRO = ['creador', 'r1', 'r2', 'r3']
@@ -89,6 +89,17 @@ describe('Timba en el asistente', () => {
     expect(problemaParaCrearLaTimba(t, jug(CUATRO), 18, 'gross', 'c1', false)).toEqual({ titulo: TITULO_REVISA_EL_JUEGO, detalle: MENSAJE_TIMBA_UN_CELULAR })
     expect(problemaDeLaTimbaEnJugadores(t, jug(CUATRO), 18, 'gross', 'c1', false)).toEqual({ titulo: TITULO_REVISA_EL_JUEGO, detalle: MENSAJE_TIMBA_UN_CELULAR })
     expect(problemaDeLaTimbaEnJugadores(t, jug(CUATRO), 18, 'gross', 'c1', true)).toBeNull()
+  })
+
+  it('si lo único que falta son las parejas, el título dice qué hacer; con otro problema, «Revisa el juego»', () => {
+    const titulo = (t: TimbaDelFormulario, ids: string[], courseId: string | null = 'c1') =>
+      problemaParaCrearLaTimba(t, jug(ids), 18, 'gross', courseId, true)?.titulo
+    const col = timbaDePlantilla('colombiana')
+    expect(titulo(col, CUATRO)).toBe('Falta sortear')
+    expect(titulo(timbaDePlantilla('subterranea'), CUATRO)).toBe('Falta tu pareja')
+    expect(titulo(sortear(col, CUATRO), CUATRO)).toBeUndefined()
+    expect(titulo(col, CUATRO.slice(0, 3))).toBe(TITULO_REVISA_EL_JUEGO)
+    expect(titulo(col, CUATRO, null)).toBe(TITULO_REVISA_EL_JUEGO)
   })
 
   it('una fila de jugador sin nombre avisa eso, no "es para 4" (el usuario ve 4 tarjetas)', () => {

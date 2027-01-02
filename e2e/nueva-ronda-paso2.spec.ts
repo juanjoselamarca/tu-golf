@@ -145,9 +145,10 @@ test('Match Play con 2: la crea, con el mismo cuerpo que la clásica', async ({ 
   await boton(page, 'Agregar 1 jugador').click()
   await vista(page, 'paso2')
   await expect(boton(page, 'Agregar jugador')).toHaveCount(0)
-  // Sin índice no se crea, y los dos avisos tienen su camino.
-  await expect(page.getByRole('note')).toHaveCount(2)
-  await boton(page, 'Poner índice').first().click()
+  // Sin índice no se crea, y un solo aviso lleva a uno y después al otro.
+  await expect(page.getByRole('note')).toHaveCount(1)
+  await expect(page.getByRole('note')).toContainText('Faltan 2 índices.')
+  await boton(page, 'Poner índice').click()
   await llenar(page, { indice: '12.4' })
   await boton(page, 'Poner índice').click()
   await llenar(page, { indice: '20' })
@@ -198,7 +199,8 @@ test('en un teléfono bajo el pie ocupa poco y se llega a todo con scroll, sin n
   expect((await caja(pie)).height).toBeLessThanOrEqual(84)
   expect((await caja(cta(page))).height).toBeGreaterThanOrEqual(44)
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-  await expect(page.getByRole('note')).toHaveCount(2)
+  await expect(page.getByRole('note')).toHaveCount(1)
+  await expect(page.getByRole('note')).toContainText('2 juegan gross.')
   const ultimo = await caja(boton(page, 'Cada uno la suya'))
   expect(ultimo.y + ultimo.height).toBeLessThanOrEqual((await caja(pie)).y)
 })
@@ -302,7 +304,9 @@ test('la pantalla de siempre a 320 px con letra al 130 %: un solo «Reintentar»
   await abrir(page, 'clasica', 'Stroke Play', 'Neto')
   await page.addStyleTag({ content: 'html,body,body *{-webkit-text-size-adjust:130%!important;text-size-adjust:130%!important}' })
   await expect(cta(page)).toHaveText('No cargaron los tees')
-  await expect(page.getByText('No cargaron los tees')).toHaveCount(1)
+  // A la vista una sola vez (el botón); la otra es del aviso para el lector de pantalla.
+  await expect(page.locator(':not(.sr-only)').filter({ hasText: /^No cargaron los tees$/ })).toHaveCount(1)
+  await expect(page.getByRole('status').filter({ hasText: 'No cargaron los tees. Reintenta' })).toHaveCount(1)
   await expect(boton(page, 'Reintentar')).toHaveCount(1)
   for (const y of [0, 100_000]) {
     await page.evaluate(alto => window.scrollTo(0, alto), y)
@@ -362,15 +366,4 @@ test('«adelante» hacia la hoja de salida que ya no corresponde no traba el pas
   await expect(hoja(page)).toHaveCount(0)
   await boton(page, 'Elegir jugadores').click()
   await vista(page, 'paso2')
-})
-
-test('Scramble todavía no se crea desde acá: se dice y se vuelve', async ({ page }) => {
-  await abrir(page, 'dos-pasos', 'Stroke Play')
-  await page.goBack()
-  await boton(page, 'Scramble').click()
-  await boton(page, 'Elegir equipos').click()
-  await vista(page, 'paso2')
-  await expect(cta(page)).toHaveCount(0)
-  await boton(page, 'Cambiar formato').click()
-  await vista(page, 'paso1')
 })

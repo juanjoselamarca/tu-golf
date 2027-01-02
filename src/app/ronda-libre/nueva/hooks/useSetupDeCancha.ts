@@ -36,6 +36,8 @@ export interface EstadoDeCancha extends SetupDeCancha {
   reintentar: () => void
   /** Cargando por un «Reintentar»: su aviso conserva el lugar, para que nada suba bajo el dedo. */
   reintentando: boolean
+  /** Se está volviendo a leer el rojo de damas que no llegó (`rojoSinLeer`): lo demás sigue vigente y a la vista. */
+  releyendo: boolean
 }
 
 /** Con mala señal una lectura puede no contestar nunca: pasado este plazo se ofrece «Reintentar». */
@@ -46,6 +48,7 @@ interface Cargado {
   courseId: string
   setup: SetupDeCancha
   error: boolean
+  releyendo?: boolean
 }
 
 /**
@@ -77,13 +80,18 @@ export function useSetupDeCancha({ courseId, nuevesRepetidos = null, hoyos = 18 
   const [canchaVista, setCanchaVista] = useState(courseId)
   if (courseId !== canchaVista) {
     setCanchaVista(courseId)
+    // También lo cargado: al volver a una cancha se lee de nuevo, y lo de antes no puede pasar por listo mientras tanto.
+    setCargado(null)
     setReintentada(false)
   }
-  /** La cancha que se está leyendo, entre todos sus intentos: el primero que llega la deja `listo` y los demás sobran. */
-  const lectura = useRef<{ courseId: string; listo: boolean } | null>(null)
+  /**
+   * La cancha que se está leyendo, entre todos sus intentos: el primero que llega completo la deja `listo` y los demás sobran.
+   * `parcial`: llegó todo menos el rojo de damas; lo que siga no puede tapar lo que ya está.
+   */
+  const lectura = useRef<{ courseId: string; listo: boolean; parcial: boolean } | null>(null)
 
   useEffect(() => {
-    if (lectura.current?.courseId !== courseId) lectura.current = courseId ? { courseId, listo: false } : null
+    if (lectura.current?.courseId !== courseId) lectura.current = courseId ? { courseId, listo: false, parcial: false } : null
     if (!courseId) return
 
     // «Reintentar» reemplaza el plazo y el fallo de este intento, pero no su respuesta: con señal lenta, descartarla en cada
@@ -92,6 +100,10 @@ export function useSetupDeCancha({ courseId, nuevesRepetidos = null, hoyos = 18 
     const falta = () => lectura.current?.courseId === courseId && !lectura.current.listo
     const sinCargar = (err: unknown, level: 'error' | 'warning') => {
       captureError(err, { context: 'ronda-libre.nueva.setup-cancha', level, meta: { courseId } })
+      if (lectura.current?.parcial) {
+        setCargado(c => (c ? { ...c, releyendo: false } : c))
+        return
+      }
       setCargado({ courseId, setup: SETUP_DE_CANCHA_VACIO, error: true })
       setRecorridosElegidos([])
     }
@@ -103,10 +115,13 @@ export function useSetupDeCancha({ courseId, nuevesRepetidos = null, hoyos = 18 
     fetchSetupDeCancha(courseId)
       .then(nuevo => {
         if (!falta() || !lectura.current) return
-        lectura.current.listo = true
+        const yaEstaba = lectura.current.parcial
+        lectura.current.listo = !nuevo.rojoSinLeer
+        lectura.current.parcial = !lectura.current.listo
         clearTimeout(plazo)
         setCargado({ courseId, setup: nuevo, error: false })
-        setRecorridosElegidos(nuevesAlLlegar(nuevo.loops.map(l => l.recorrido), courseId, repetidos.current, hoyosRef.current))
+        // Releer el rojo no toca los nueves que ya se eligieron.
+        if (!yaEstaba) setRecorridosElegidos(nuevesAlLlegar(nuevo.loops.map(l => l.recorrido), courseId, repetidos.current, hoyosRef.current))
       })
       .catch(err => {
         if (cancelado || !falta()) return
@@ -137,8 +152,12 @@ export function useSetupDeCancha({ courseId, nuevesRepetidos = null, hoyos = 18 
   const reintentar = useCallback(() => {
     // Llegó justo antes del toque: ya no hay nada que reintentar.
     if (lectura.current?.listo) return
-    setCargado(null)
-    setReintentada(true)
+    if (lectura.current?.parcial) {
+      setCargado(c => (c ? { ...c, releyendo: true } : c))
+    } else {
+      setCargado(null)
+      setReintentada(true)
+    }
     setIntento(n => n + 1)
   }, [])
 
@@ -152,6 +171,7 @@ export function useSetupDeCancha({ courseId, nuevesRepetidos = null, hoyos = 18 
     error: vigente && cargado.error,
     reintentar,
     reintentando: cargando && reintentada,
+    releyendo: vigente && !!cargado.releyendo,
   }
 }
 

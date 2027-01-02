@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import type { ModoJuego } from '@/golf/core/rules'
+import type { ConfigJuego } from '@/golf/formats/personalizado'
 import {
   MENSAJE_TIMBA_UN_CELULAR, TITULO_REVISA_EL_JUEGO, prepararJuegoDeRondaNueva,
 } from '@/golf/ronda-libre/juego-de-ronda-nueva'
@@ -32,8 +33,13 @@ export function problemaParaCrearLaTimba(
     adminMode,
     nuevoId: () => '',
   })
-  return r.ok ? null : { titulo: TITULO_REVISA_EL_JUEGO, detalle: r.error }
+  if (r.ok) return null
+  const soloFaltanLasParejas = adminMode && !!courseId && !problemaDeLaTimba(timba, jugadores, holes, modo, { conParejas: false })
+  return { titulo: soloFaltanLasParejas ? TITULO_SIN_PAREJAS[timba.config.unidad] ?? TITULO_REVISA_EL_JUEGO : TITULO_REVISA_EL_JUEGO, detalle: r.error }
 }
+
+/** Con todo lo demás listo, el título dice lo que falta tocar. */
+const TITULO_SIN_PAREJAS: Partial<Record<ConfigJuego['unidad'], string>> = { parejas_rotativas: 'Falta sortear', parejas_fijas: 'Falta tu pareja' }
 
 /** Lo que frena mientras se arma la lista de jugadores: todo menos las parejas, que se eligen en la sección de la Timba. */
 export function problemaDeLaTimbaEnJugadores(

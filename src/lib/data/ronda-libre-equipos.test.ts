@@ -128,7 +128,7 @@ describe('handicapsDeEquipoDeRondaNueva', () => {
     )
     // 30/20/10: 1,5 + 2,4 + 2 = 5,9 → 6 · 25/20/15/10: 0 + 2 + 3 + 3 = 8
     expect(res).toEqual([{ completo: 6, juego: 6 }, { completo: 8, juego: 8 }])
-    expect(fetchHoyosDeLaRonda).toHaveBeenCalledWith(supabase, 'c1', ['Norte'], 'numero, par, stroke_index, recorrido')
+    expect(fetchHoyosDeLaRonda).toHaveBeenCalledWith(supabase, 'c1', ['Norte'], 'numero, par, stroke_index, recorrido', { lanzarSiFalla: false })
   })
 
   it('best ball: ambos null y no consulta nada', async () => {

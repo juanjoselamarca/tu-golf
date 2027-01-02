@@ -2,13 +2,14 @@
 
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { esTeeRojo } from '@/golf/courses/tee-solo-damas'
 import { teeIgualODelMismoColor, teesDeLosRecorridos } from '@/golf/courses/tees-de-recorridos'
 import { HCP_PCT_DEFAULT } from '@/golf/core/playing-handicap'
 import type { FormatoJuego } from '@/golf/core/rules'
 import { isMatchPlayFormat } from '@/golf/formats'
 import { admiteEquiposDeClub } from '@/golf/ronda-libre/equipos-de-club'
 import { completarNueves, esMultiRecorrido, formaDeLaRonda, nuevesQueFaltan, recorridosDeLaRonda } from '@/golf/ronda-libre/forma-de-la-ronda'
-import { CARGANDO_LA_CANCHA, primerBloqueo, primerBloqueoDelPaso1, problemaDeNueves, problemaDelJuegoConLaCancha, TEES_SIN_CARGAR } from './bloqueo-de-nueva-ronda'
+import { CARGANDO_LA_CANCHA, primerBloqueo, primerBloqueoDelPaso1, problemaDeNueves, problemaDelJuegoConLaCancha, ROJO_SIN_LEER, TEES_SIN_CARGAR } from './bloqueo-de-nueva-ronda'
 import { destinoAlCrear } from './destino-al-crear'
 import { elegirFormatoDeLaRonda, elegirSkinsDeLaRonda, elegirTimbaDeLaRonda } from './elegir-el-juego'
 import { conHcpAMano, hcpManualDeLaRonda } from './hcp-a-mano'
@@ -37,7 +38,7 @@ import { problemaDeLaTimbaEnJugadores, problemaParaCrearLaTimba, useTimbaDeLaRon
  */
 type AccionAcopladaDelFormulario =
   | 'elegirFormato' | 'setModo' | 'elegirCancha' | 'limpiarCancha' | 'elegirHoyos' | 'setTees'
-  | 'agregarEquipoRival' | 'quitarEquipo' | 'moverAlEquipo' | 'repetirRonda' | 'precargarUltimaRonda'
+  | 'agregarEquipoRival' | 'quitarEquipo' | 'moverAlEquipo' | 'juntarEquipos' | 'repartirEquipos' | 'repetirRonda' | 'precargarUltimaRonda'
 export type FormularioParaLaVista = Omit<FormularioDeRonda, AccionAcopladaDelFormulario>
 /** Timba y Skins se eligen y se sueltan con `elegirTimba`, `elegirSkins` y `elegirFormato`. */
 type JuegoParaLaVista<J> = Omit<J, 'elegir' | 'soltar'>
@@ -69,6 +70,7 @@ export function useNuevaRonda() {
   useTeesCoherentes({
     tees: setup.tees,
     recorridos,
+    rojoSinLeer: setup.rojoSinLeer,
     teeGlobal: form.tees,
     generoDelCreador: creador.genero,
     onTeeGlobal: form.setTees,
@@ -186,7 +188,11 @@ export function useNuevaRonda() {
     porEquipos: form.esFormatoDeEquipo,
   })
   // Sin sus tees y sus nueves la ronda saldría con el HCP mal o sin `recorridos`: frena si fallaron y también mientras llegan.
-  const sinLaCancha = setup.error ? TEES_SIN_CARGAR : setup.cargando ? CARGANDO_LA_CANCHA : null
+  // El rating del rojo no lo usa una ronda de solo equipos, que trae el HCP del club.
+  const faltaElRojo = setup.rojoSinLeer && !club.soloEquipos && jugadores.some(j => esTeeRojo(j.tees))
+  const sinLaCancha = setup.error ? TEES_SIN_CARGAR
+    : setup.cargando || (faltaElRojo && setup.releyendo) ? CARGANDO_LA_CANCHA
+      : faltaElRojo ? ROJO_SIN_LEER : null
   const problemaQueFrena = primerBloqueo({
     repetir: repetir.bloqueoDeCrear,
     nueves,
@@ -198,7 +204,7 @@ export function useNuevaRonda() {
     validador: problema,
   })
   const cta = textoDelCta({ hayCancha: !!form.cancha, creando, problema: problemaQueFrena, hoyoInicio: forma.hoyoInicio })
-  const reintentar = problemaQueFrena === TEES_SIN_CARGAR
+  const reintentar = problemaQueFrena === TEES_SIN_CARGAR || problemaQueFrena === ROJO_SIN_LEER
     ? setup.reintentar
     : problemaQueFrena != null && problemaQueFrena === hcpAMano.problema && hcpAMano.reintentable
       ? handicap.reintentarCarga
@@ -292,6 +298,8 @@ export function useNuevaRonda() {
     agregarEquipo: () => { repetir.descartar(); form.agregarEquipoRival() },
     quitarEquipo: (i: number) => { repetir.descartar(); form.quitarEquipo(i) },
     moverAlEquipo: (id: string) => { repetir.descartar(); form.moverAlEquipo(id) },
+    juntarEquipos: () => { repetir.descartar(); form.juntarEquipos() },
+    repartirEquipos: () => { repetir.descartar(); form.repartirEquipos() },
 
     cta, creando, reintentar,
     /** El botón del paso 1 de la pantalla de dos pasos: frena solo por lo que se arregla ahí. */

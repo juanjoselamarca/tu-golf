@@ -40,7 +40,8 @@ const VISTAS: Record<Vista, (p: PropsDeVista) => React.ReactNode> = {
 export function NuevaRondaDosPasos({ nueva }: { nueva: NuevaRonda }) {
   const paso2 = usePasoDeJugadores(nueva)
   const nav = useVistaDeNuevaRonda({
-    puedeMostrar: (v, h) => puedeMostrar({ ...nueva, hayFicha: paso2.hayFicha }, v, h),
+    puedeMostrar: (v, h) =>
+      puedeMostrar({ ...nueva, hayFicha: paso2.hayFicha, hayEquipos: paso2.porEquipos.hay, hayHcpDelEquipo: paso2.porEquipos.hayHcp }, v, h),
     puedeEstar: paso2.puedeEstar,
   })
   const { vista } = nav

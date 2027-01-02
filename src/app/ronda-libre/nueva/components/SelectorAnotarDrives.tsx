@@ -63,7 +63,7 @@ function textoDelMinimo(minimo: number): string | null {
 }
 
 /** − 4 +: el mínimo por jugador, de 0 al tope de los hoyos. Botones de 48px: se usa con una mano y con guante. */
-function MinimoDeDrives({ minimo, maximo, onMinimo }: { minimo: number; maximo: number; onMinimo: (n: number) => void }) {
+export function MinimoDeDrives({ minimo, maximo, onMinimo }: { minimo: number; maximo: number; onMinimo: (n: number) => void }) {
   const boton = (habilitado: boolean) => ({
     width: '48px', height: '48px', flexShrink: 0, borderRadius: '12px',
     border: `1px solid ${habilitado ? colores.inputBorde : colores.borde}`,

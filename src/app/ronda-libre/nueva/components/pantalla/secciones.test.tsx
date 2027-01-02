@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { ID_DEL_CREADOR, type RivalDelCreador } from '../../hooks/useFormularioDeRonda'
 import { LineaDeFecha } from './LineaDeFecha'
+import { ArreglarEquipos } from './ArreglarEquipos'
 import { SeccionEquipos } from './SeccionEquipos'
 import { SeccionHoyos } from './SeccionHoyos'
 import { SeccionJuego } from './SeccionJuego'
@@ -173,6 +174,42 @@ describe('SeccionEquipos', () => {
       />,
     )
     expect(screen.getByText('Juega contra el par. Con un rival hay ganador.')).toBeTruthy()
+  })
+})
+
+describe('ArreglarEquipos', () => {
+  const LARGO = 'Maximiliano Undurraga Errázuriz'
+  const hoja = (enColumnas: boolean) => render(
+    <ArreglarEquipos
+      {...(enColumnas && { enColumnas: true })}
+      formato="best_ball"
+      equipos={[{ nombre: '', miembros: [ID_DEL_CREADOR, 'r1'] }, { nombre: '', miembros: ['r2', 'r3'] }]}
+      rivales={[rival('r1', 'Pedro'), rival('r2', 'Carla'), rival('r3', LARGO)]}
+      nombreDelCreador="Ana"
+      onAgregarEquipo={vi.fn()} onQuitarEquipo={vi.fn()} onRenombrarEquipo={vi.fn()} onMoverAlEquipo={vi.fn()}
+    />,
+  )
+
+  it('la clásica no cambia: la frase a la vista, «Quitar» junto al nombre del equipo', () => {
+    hoja(false)
+    const cambiar = screen.getByRole('button', { name: `Cambiar con ${LARGO}` })
+    expect(cambiar.textContent).toBe(`Cambiar con ${LARGO}`)
+    expect(cambiar.parentElement?.children).toHaveLength(2)
+    expect(screen.getByText('Ana').parentElement?.children).toHaveLength(1)
+    expect(screen.getByText(LARGO).style.textOverflow).toBe('')
+    expect(screen.getAllByRole('button', { name: 'Quitar' })).toHaveLength(1)
+  })
+
+  it('en columnas: todas las filas iguales, mover es un ícono con la frase para el lector, y «Quitar» no angosta un equipo', () => {
+    hoja(true)
+    const cambiar = screen.getByRole('button', { name: `Pedro: Cambiar con ${LARGO}` })
+    expect(cambiar.textContent).toBe('')
+    expect(cambiar.querySelector('svg')).toBeTruthy()
+    for (const nombre of ['Ana', 'Pedro', 'Carla', LARGO]) {
+      const [texto, columna, ...resto] = [...(screen.getByText(nombre).parentElement?.children ?? [])] as HTMLElement[]
+      expect([texto.style.textOverflow, columna.style.width, columna.style.height, resto.length]).toEqual(['ellipsis', '44px', '44px', 0])
+    }
+    expect(screen.queryByRole('button', { name: /^Quitar/ })).toBeNull()
   })
 })
 
