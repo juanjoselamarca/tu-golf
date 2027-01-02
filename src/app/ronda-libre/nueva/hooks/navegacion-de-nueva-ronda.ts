@@ -61,10 +61,21 @@ export function alVolver({ vista, hoja }: EstadoDeNavegacion): EstadoDeNavegacio
 }
 
 /** Cuántos «atrás» hay hasta `destino`; 0 si ya se está ahí o si no queda en el camino de vuelta. */
-export function pasosHasta(estado: EstadoDeNavegacion, destino: Vista): number {
+export function pasosHasta(estado: EstadoDeNavegacion, destino: EstadoDeNavegacion): number {
   let pasos = 0
   for (let e: EstadoDeNavegacion | null = estado; e; e = alVolver(e), pasos++) {
-    if (e.vista === destino && !e.hoja) return pasos
+    if (e.vista === destino.vista && e.hoja === destino.hoja) return pasos
   }
   return 0
+}
+
+/** Lo que se puede dibujar de `estado` ahora: él mismo o, si su hoja o su vista ya no corresponden, lo primero de abajo que sí. */
+export function loQueCorresponde(
+  estado: EstadoDeNavegacion,
+  { puedeMostrar, puedeEstar }: { puedeMostrar: (vista: Vista, hoja: Hoja) => boolean; puedeEstar: (vista: Vista) => boolean },
+): EstadoDeNavegacion {
+  const va = (e: EstadoDeNavegacion) => puedeEstar(e.vista) && (e.hoja === null || puedeMostrar(e.vista, e.hoja))
+  let e = estado
+  for (let abajo = alVolver(e); abajo && !va(e); abajo = alVolver(e)) e = abajo
+  return e
 }

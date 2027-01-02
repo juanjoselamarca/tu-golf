@@ -1,8 +1,8 @@
 'use client'
 
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import {
-  alVolver, esHoja, esVista, INICIO, navegar, pasosHasta,
+  alVolver, esHoja, esVista, INICIO, loQueCorresponde, navegar, pasosHasta,
   type AccionDeNavegacion, type EstadoDeNavegacion, type Hoja, type Vista,
 } from './navegacion-de-nueva-ronda'
 import { useEstadoAlDia } from './useEstadoAlDia'
@@ -37,21 +37,27 @@ function urlDe({ vista }: EstadoDeNavegacion): string {
  * - `puedeMostrar` dice si la vista puede dibujar una hoja con lo elegido ahora. «Adelante» puede caer en la entrada de una que
  *   ya no: se vuelve sola a la de abajo, que es la misma vista sin hoja. Reescribir la entrada no sirve: quedarían dos iguales
  *   seguidas, y el próximo «atrás» no haría nada.
+ *   `puedeEstar` dice lo mismo de una vista entera (agregar jugadores cuando ya no caben). Lo que no corresponde tampoco se abre.
  * - `entrada: 'paso2'` deja el paso 1 debajo, para que «atrás» lleve a él.
  */
-export function useVistaDeNuevaRonda({ entrada = 'paso1', puedeMostrar = siempre }: {
+export function useVistaDeNuevaRonda({ entrada = 'paso1', puedeMostrar = siempre, puedeEstar = siempre }: {
   entrada?: 'paso1' | 'paso2'
   puedeMostrar?: (vista: Vista, hoja: Hoja) => boolean
+  puedeEstar?: (vista: Vista) => boolean
 } = {}) {
   const [estado, poner, leer] = useEstadoAlDia<EstadoDeNavegacion>(INICIO)
   const visita = useRef<string | null>(null)
   const volviendoHasta = useRef(0)
+  const corresponde = useRef({ puedeMostrar, puedeEstar })
+  useLayoutEffect(() => { corresponde.current = { puedeMostrar, puedeEstar } })
 
   const mover = useCallback((accion: AccionDeNavegacion) => {
     if (Date.now() < volviendoHasta.current) return
     const antes = leer()
     const ahora = navegar(antes, accion)
     if (ahora === antes) return
+    // Una entrada que se cerraría sola al dibujarla no se anota: el toque no haría nada y «adelante» volvería a caer en ella.
+    if (pasosHasta(ahora, loQueCorresponde(ahora, corresponde.current)) > 0) return
     window.history.pushState({ [CLAVE]: { ...ahora, visita: visita.current } }, '', urlDe(ahora))
     poner(ahora)
   }, [leer, poner])
@@ -92,21 +98,21 @@ export function useVistaDeNuevaRonda({ entrada = 'paso1', puedeMostrar = siempre
     window.history.go(-pasos)
   }, [])
 
-  const puedeAbrir = (hoja: Hoja) => puedeMostrar(estado.vista, hoja)
-  const hojaQueNoVa = estado.hoja !== null && !puedeAbrir(estado.hoja)
-  useEffect(() => { if (hojaQueNoVa) retroceder(1) }, [hojaQueNoVa, retroceder])
+  const visible = loQueCorresponde(estado, { puedeMostrar, puedeEstar })
+  const sobran = pasosHasta(estado, visible)
+  useEffect(() => { retroceder(sobran) }, [sobran, retroceder])
 
   return {
-    vista: estado.vista,
-    hoja: hojaQueNoVa ? null : estado.hoja,
+    vista: visible.vista,
+    hoja: visible.hoja,
     /** ¿Esta vista puede mostrar esa hoja ahora? Lo que la abre se dibuja solo si puede. */
-    puedeAbrir,
+    puedeAbrir: (hoja: Hoja) => puedeMostrar(visible.vista, hoja),
     abrir: useCallback((vista: Vista) => mover({ tipo: 'abrir', vista }), [mover]),
     abrirHoja: useCallback((hoja: Hoja) => mover({ tipo: 'abrir-hoja', hoja }), [mover]),
     /** Cierra la hoja abierta o, sin hoja, vuelve a la vista anterior. En el paso 1 no hace nada: de ahí sale un enlace. */
     cerrar: useCallback(() => retroceder(alVolver(leer()) ? 1 : 0), [leer, retroceder]),
     /** Vuelve varias vistas de una vez: «Listo» de la Timba al paso 1, el invitado confirmado a la lista. */
-    volverA: useCallback((vista: Vista) => retroceder(pasosHasta(leer(), vista)), [leer, retroceder]),
+    volverA: useCallback((vista: Vista) => retroceder(pasosHasta(leer(), { vista, hoja: null })), [leer, retroceder]),
   }
 }
 

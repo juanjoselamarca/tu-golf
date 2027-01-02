@@ -187,3 +187,38 @@ describe('useVistaDeNuevaRonda — entrar y recargar', () => {
     expect(url()).toBe('/dashboard?vista=algo')
   })
 })
+
+describe('useVistaDeNuevaRonda — lo que no corresponde', () => {
+  const montarSin = (cerrada: { hoja?: string; vista?: string }) => {
+    const reglas = { puedeMostrar: (_: string, h: string) => h !== cerrada.hoja, puedeEstar: (v: string) => v !== cerrada.vista }
+    const { result, rerender } = renderHook(() => useVistaDeNuevaRonda(reglas))
+    return { v: () => result.current, donde: () => [result.current.vista, result.current.hoja], rerender }
+  }
+
+  it('abrir una hoja o una vista que no se puede dibujar no agrega una entrada', () => {
+    const p = montarSin({ hoja: 'salida', vista: 'paso2' })
+    const antes = window.history.length
+    act(() => p.v().abrirHoja('salida'))
+    act(() => p.v().abrir('paso2'))
+    expect([p.donde(), window.history.length]).toEqual([['paso1', null], antes])
+  })
+
+  it('«adelante» hacia una vista que ya no corresponde vuelve a la de abajo, sin dejarla a la vista', async () => {
+    const cerrada: { vista?: string } = {}
+    const p = montarSin(cerrada)
+    act(() => p.v().abrir('paso2'))
+    act(() => p.v().abrir('agregar'))
+    await telefono(() => window.history.back())
+    cerrada.vista = 'agregar'
+    p.rerender()
+    await telefono(() => window.history.forward())
+    expect(p.donde()).toEqual(['paso2', null])
+    await asentar() // y el «atrás» que da sola
+    cerrada.vista = undefined
+    p.rerender()
+    act(() => p.v().abrir('agregar'))
+    expect(p.v().vista).toBe('agregar')
+    await telefono(() => p.v().volverA('paso1'))
+    expect(p.donde()).toEqual(['paso1', null])
+  })
+})
