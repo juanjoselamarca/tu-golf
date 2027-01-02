@@ -257,6 +257,23 @@ describe('agregar: cuentas e invitados', () => {
     expect(nombres()).toEqual([expect.stringMatching(/^Ana.*13Rojo$/), expect.stringMatching(/^Hugo.*—/)])
   })
 
+  it('con «No cargaron los tees» tampoco se pide un índice; leída la carta, vuelve', async () => {
+    red.carta.mockRejectedValue(new Error('sin señal'))
+    Object.assign(red, { tees: [tee('Rojo')] })
+    red.creador = creador({ genero: 'F', indice: null, rondasRecientes: [ronda([jugador('Hugo', { genero: 'M', perfilId: 'p-hugo', handicap: 9, tees: 'azul' })], { tees: 'rojo' })] })
+    await alPaso2()
+    await agregar(/^Hugo/)
+    await waitFor(() => expect(cta().textContent).toBe('No cargaron los tees'))
+    expect(hay('Poner índice')).toBe(false)
+    expect(document.body.textContent).not.toContain('Juegas gross')
+    cleanup()
+    window.history.replaceState(null, '', '/ronda-libre/nueva')
+    Object.assign(red, { tees: [tee('Azul'), tee('Rojo')] })
+    await alPaso2()
+    await agregar(/^Hugo/)
+    expect(hay('Poner índice')).toBe(true)
+  })
+
   it('con el freno de la carta de damas no se pide un índice, que no lo destraba; con otra cancha vuelve', async () => {
     Object.assign(red, { tees: [tee('Rojo')] })
     red.creador = creador({ genero: 'F', indice: null, rondasRecientes: [ronda([jugador('Hugo', { genero: 'M', perfilId: 'p-hugo', handicap: null, tees: 'azul' })], { tees: 'rojo' })] })

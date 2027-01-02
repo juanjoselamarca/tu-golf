@@ -4,6 +4,7 @@ import { esIndiceDeHandicapValido } from '@/golf/handicap-index-range'
 import { TITULO_CARTA_DE_DAMAS } from '@/golf/ronda-libre/neto-sin-tee'
 import { ID_DEL_CREADOR } from './equipos-del-formulario'
 import { avisosDeIndice, ctaSinRepetir, frenaElIndice } from './avisos-de-indice'
+import { TEES_SIN_CARGAR } from './bloqueo-de-nueva-ronda'
 import { dondeSeResuelve } from './donde-se-resuelve'
 import type { Vista } from './navegacion-de-nueva-ronda'
 import { useAgregarJugadores } from './useAgregarJugadores'
@@ -94,9 +95,10 @@ export function usePasoDeJugadores(nueva: NuevaRonda) {
 
   const agregar = useAgregarJugadores({ nueva, puedeSumar })
   const porEquipos = useEquiposDelPaso2(nueva, lista)
-  // Con alguien sin tee en la carta, poner un índice no destraba nada: el botón dice lo que sí.
+  // Con alguien sin tee en la carta, o sin los tees, poner un índice no destraba nada: el botón dice lo que sí.
   const ronda = { formato: nueva.formatoQueViaja, modo: form.modo, jugadores: jugadores.map(j => ({ ...j, sinHcp: nueva.sinHcp(j) })) }
-  const avisos = soloEquipos || nueva.cta.problema?.titulo === TITULO_CARTA_DE_DAMAS ? [] : avisosDeIndice(ronda)
+  const frenaLaCarta = nueva.cta.problema === TEES_SIN_CARGAR || nueva.cta.problema?.titulo === TITULO_CARTA_DE_DAMAS
+  const avisos = soloEquipos || frenaLaCarta ? [] : avisosDeIndice(ronda)
   const conHuecos = ctaConHuecos(nueva.cta, porEquipos.equipos)
   const cta = ctaSinRepetir(conHuecos, !soloEquipos && frenaElIndice(ronda), nueva.reintentar != null)
 
