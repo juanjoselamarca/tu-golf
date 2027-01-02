@@ -250,6 +250,30 @@ describe('useSetupDeCancha — el plazo: «cargando» siempre termina', () => {
     expect(result.current).toMatchObject({ cargando: false, error: true })
   })
 
+  it('volver a una cancha que se había reintentado es una carga normal, sin el aviso de «Reintentar»', async () => {
+    const pedidas = lecturas()
+    const { result, rerender } = montar()
+    await pedidas[0].falla()
+    act(() => result.current.reintentar())
+    expect(result.current.reintentando).toBe(true)
+    await pedidas[1].llega(setupCon(['azul']))
+    rerender({ id: 'B' })
+    await pedidas[2].llega(setupCon(['blanco']))
+    rerender({ id: 'A' })
+    expect(result.current).toMatchObject({ cargando: true, reintentando: false })
+  })
+
+  it('tampoco si se cambió de cancha con el reintento todavía en curso', async () => {
+    const pedidas = lecturas()
+    const { result, rerender } = montar()
+    await pedidas[0].falla()
+    act(() => result.current.reintentar())
+    rerender({ id: 'B' })
+    expect(result.current.reintentando).toBe(false)
+    rerender({ id: 'A' })
+    expect(result.current).toMatchObject({ cargando: true, reintentando: false })
+  })
+
   it('una cancha que no publica tees no es un error ni queda cargando', async () => {
     const pedidas = lecturas()
     const { result } = montar()

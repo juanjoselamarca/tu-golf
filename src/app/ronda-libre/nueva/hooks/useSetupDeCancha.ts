@@ -72,7 +72,13 @@ export function useSetupDeCancha({ courseId, nuevesRepetidos = null, hoyos = 18 
   }, [nuevesRepetidos, hoyos])
   const [recorridosElegidos, setRecorridosElegidos] = useState<string[]>([])
   const [intento, setIntento] = useState(0)
-  const [reintentada, setReintentada] = useState<string | null>(null)
+  const [reintentada, setReintentada] = useState(false)
+  // Otra cancha empieza de cero: al volver a la que se había reintentado, su carga es una normal.
+  const [canchaVista, setCanchaVista] = useState(courseId)
+  if (courseId !== canchaVista) {
+    setCanchaVista(courseId)
+    setReintentada(false)
+  }
   /** La cancha que se está leyendo, entre todos sus intentos: el primero que llega la deja `listo` y los demás sobran. */
   const lectura = useRef<{ courseId: string; listo: boolean } | null>(null)
 
@@ -132,9 +138,9 @@ export function useSetupDeCancha({ courseId, nuevesRepetidos = null, hoyos = 18 
     // Llegó justo antes del toque: ya no hay nada que reintentar.
     if (lectura.current?.listo) return
     setCargado(null)
-    setReintentada(courseId)
+    setReintentada(true)
     setIntento(n => n + 1)
-  }, [courseId])
+  }, [])
 
   const vigente = courseId !== null && cargado?.courseId === courseId
   const cargando = courseId !== null && !vigente
@@ -145,7 +151,7 @@ export function useSetupDeCancha({ courseId, nuevesRepetidos = null, hoyos = 18 
     cargando,
     error: vigente && cargado.error,
     reintentar,
-    reintentando: cargando && reintentada === courseId,
+    reintentando: cargando && reintentada,
   }
 }
 
