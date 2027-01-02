@@ -82,6 +82,25 @@ describe('useSetupDeCancha', () => {
     expect(result.current.cargando).toBe(false)
   })
 
+  it('tampoco la ficha: el club de la cancha anterior no se ve mientras carga la nueva, ni si la nueva falla', async () => {
+    const conFicha = (name: string): SetupDeCancha => ({ ...setupCon(['azul']), details: { has_holes: true, ficha: { nombre: name } } as unknown as SetupDeCancha['details'] })
+    fetchSetupDeCancha.mockResolvedValueOnce(conFicha('C.G. Los Leones'))
+    const vistos: (string | null | undefined)[] = []
+    const { result, rerender } = renderHook(({ id }) => {
+      const setup = useSetupDeCancha({ courseId: id })
+      vistos.push(setup.details?.ficha?.nombre)
+      return setup
+    }, { initialProps: { id: 'A' as string | null } })
+    await waitFor(() => expect(result.current.details?.ficha?.nombre).toBe('C.G. Los Leones'))
+
+    vistos.length = 0
+    fetchSetupDeCancha.mockRejectedValueOnce(new Error('sin señal'))
+    rerender({ id: 'B' })
+    await waitFor(() => expect(result.current.error).toBe(true))
+    expect(result.current.details).toBeNull()
+    expect(vistos.filter(Boolean)).toEqual([])
+  })
+
   it('una respuesta tardía de la cancha anterior no se cuela', async () => {
     let resolverA: (s: SetupDeCancha) => void = () => {}
     fetchSetupDeCancha.mockReturnValueOnce(new Promise<SetupDeCancha>(r => { resolverA = r }))
