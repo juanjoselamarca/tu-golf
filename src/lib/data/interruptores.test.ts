@@ -1,11 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { PantallaDeNuevaRonda } from '@/lib/interruptores'
 
 const base = vi.hoisted(() => ({
   lectura: { data: null as unknown, error: null as unknown }, escritura: { error: null as unknown },
-  sinCliente: false, revienta: false, pasos: [] as unknown[][],
+  sinCliente: false, revienta: false, completa: true, pasos: [] as unknown[][],
 }))
 const captureError = vi.hoisted(() => vi.fn(async () => undefined))
 vi.mock('@/lib/error-tracking', () => ({ captureError }))
+// La guarda es la de verdad; acá solo se pone si la pantalla de dos pasos está completa, valga lo que valga hoy la constante.
+vi.mock('@/lib/interruptores', async original => {
+  const real = await original<typeof import('@/lib/interruptores')>()
+  return { ...real, pantallaHabilitada: (valor: PantallaDeNuevaRonda) => real.pantallaHabilitada(valor, base.completa) }
+})
 vi.mock('@/lib/supabaseAdmin', () => ({
   createAdminClient: () => {
     if (base.sinCliente) throw new Error('falta la service role')
@@ -33,6 +39,7 @@ beforeEach(() => {
   base.escritura = { error: null }
   base.sinCliente = false
   base.revienta = false
+  base.completa = true
   base.pasos = []
   captureError.mockClear()
 })
@@ -43,6 +50,13 @@ describe('pantallaDeNuevaRonda — falla cerrado', () => {
     expect(await pantallaDeNuevaRonda()).toBe(valor)
     expect(base.pasos).toEqual([['interruptores', 'valor', 'clave', 'pantalla_nueva_ronda']])
   })
+
+  it.each([['todos', 'a_pedido'], ['a_pedido', 'a_pedido'], ['apagado', 'apagado']])(
+    'con la pantalla sin completar, «%s» se abre como «%s»', async (valor, abierta) => {
+      base.completa = false
+      base.lectura = { data: { valor }, error: null }
+      expect(await pantallaDeNuevaRonda()).toBe(abierta)
+    })
 
   it.each([
     ['la fila falta', { data: null, error: null }],

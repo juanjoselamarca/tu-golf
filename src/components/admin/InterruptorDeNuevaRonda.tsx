@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { adminCard, adminColors, adminFonts } from '@/components/admin/admin-tokens'
 import { FONT_SIZE } from '@/lib/font-size'
 import {
-  CLAVE_PANTALLA_NUEVA_RONDA, esValorDeInterruptor, VALORES_DE_LA_PANTALLA, type PantallaDeNuevaRonda,
+  CLAVE_PANTALLA_NUEVA_RONDA, esValorDeInterruptor, pantallaHabilitada, VALORES_DE_LA_PANTALLA, type PantallaDeNuevaRonda,
 } from '@/lib/interruptores'
 
 const RUTA = '/api/admin/interruptores'
@@ -65,12 +65,14 @@ export function InterruptorDeNuevaRonda() {
         <div role="group" aria-labelledby="interruptor-nueva-ronda" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           {VALORES_DE_LA_PANTALLA.map(valor => {
             const elegido = valor === puesto
+            const habilitado = pantallaHabilitada(valor)
             return (
               <button
                 key={valor}
                 type="button"
                 aria-pressed={elegido}
-                disabled={ocupado || puesto === null}
+                disabled={ocupado || puesto === null || !habilitado}
+                aria-describedby={habilitado ? undefined : 'interruptor-nueva-ronda-nota'}
                 onClick={() => cambiar(valor)}
                 style={{
                   ...adminFonts.body,
@@ -83,8 +85,8 @@ export function InterruptorDeNuevaRonda() {
                   background: elegido ? adminColors.gold : 'transparent',
                   border: `1px solid ${elegido ? adminColors.gold : adminColors.border}`,
                   borderRadius: 8,
-                  cursor: ocupado ? 'wait' : 'pointer',
-                  opacity: ocupado ? 0.6 : 1,
+                  cursor: ocupado ? 'wait' : habilitado ? 'pointer' : 'not-allowed',
+                  opacity: ocupado || !habilitado ? 0.6 : 1,
                 }}
               >
                 {TEXTO[valor]}
@@ -95,6 +97,11 @@ export function InterruptorDeNuevaRonda() {
         <p style={{ ...adminFonts.body, fontSize: FONT_SIZE.small, color: adminColors.gray, margin: 0 }}>
           A pedido: solo con ?pantalla=dos-pasos en el enlace.
         </p>
+        {!pantallaHabilitada('todos') && (
+          <p id="interruptor-nueva-ronda-nota" style={{ ...adminFonts.body, fontSize: FONT_SIZE.small, color: adminColors.gray, margin: 0 }}>
+            Para todos: falta completar la pantalla.
+          </p>
+        )}
         {error && (
           <p role="alert" style={{ ...adminFonts.body, fontSize: FONT_SIZE.small, color: adminColors.red, margin: 0 }}>{error}</p>
         )}

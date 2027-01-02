@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import {
-  CLAVE_PANTALLA_NUEVA_RONDA, esClaveDeInterruptor, esValorDeInterruptor, pantallaOApagado, VALORES_DE_LA_PANTALLA,
+  CLAVE_PANTALLA_NUEVA_RONDA, DOS_PASOS_COMPLETA, esClaveDeInterruptor, esValorDeInterruptor, pantallaHabilitada, pantallaOApagado,
+  VALORES_DE_LA_PANTALLA,
 } from './interruptores'
 
 describe('interruptores — la lista canónica', () => {
@@ -22,6 +23,17 @@ describe('interruptores — la lista canónica', () => {
 
   it('un valor conocido se respeta', () => {
     expect(VALORES_DE_LA_PANTALLA.map(pantallaOApagado)).toEqual(['apagado', 'a_pedido', 'todos'])
+  })
+})
+
+describe('pantallaHabilitada — «todos» espera a que la pantalla esté completa', () => {
+  it('sin completar deja todo menos «todos»; completa, todo', () => {
+    expect(VALORES_DE_LA_PANTALLA.filter(v => pantallaHabilitada(v, false))).toEqual(['apagado', 'a_pedido'])
+    expect(VALORES_DE_LA_PANTALLA.filter(v => pantallaHabilitada(v, true))).toEqual(['apagado', 'a_pedido', 'todos'])
+  })
+
+  it('por defecto manda la constante', () => {
+    expect(pantallaHabilitada('todos')).toBe(DOS_PASOS_COMPLETA)
   })
 })
 

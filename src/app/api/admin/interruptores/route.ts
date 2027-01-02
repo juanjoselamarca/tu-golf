@@ -6,7 +6,9 @@ import { HEADERS_PRIVADO_NO_STORE } from '@/lib/api-response'
 import { guardarInterruptor, leerInterruptor } from '@/lib/data/interruptores'
 import { esTablaAusente, type ErrorPg } from '@/lib/data/pg-errors'
 import { captureError } from '@/lib/error-tracking'
-import { CLAVE_PANTALLA_NUEVA_RONDA, esClaveDeInterruptor, esValorDeInterruptor, pantallaOApagado } from '@/lib/interruptores'
+import {
+  CLAVE_PANTALLA_NUEVA_RONDA, esClaveDeInterruptor, esValorDeInterruptor, pantallaHabilitada, pantallaOApagado,
+} from '@/lib/interruptores'
 
 // Interruptores de runtime (`src/lib/interruptores.ts`), solo admin. GET: los valores puestos. POST { clave, valor }.
 
@@ -46,6 +48,9 @@ export async function POST(request: Request) {
   const valor = body?.valor
   if (!esClaveDeInterruptor(clave) || !esValorDeInterruptor(clave, valor)) {
     return NextResponse.json({ error: 'Interruptor o valor desconocido' }, { status: 400 })
+  }
+  if (clave === CLAVE_PANTALLA_NUEVA_RONDA && !pantallaHabilitada(valor)) {
+    return NextResponse.json({ error: 'La pantalla de dos pasos no está completa: aún no se puede abrir para todos.' }, { status: 400 })
   }
 
   try {

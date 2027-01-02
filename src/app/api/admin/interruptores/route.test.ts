@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import type { PantallaDeNuevaRonda } from '@/lib/interruptores'
 
-const m = vi.hoisted(() => ({ usuario: null as { id: string } | null, rol: 'user', leer: vi.fn(), guardar: vi.fn(), inserts: [] as unknown[] }))
+const m = vi.hoisted(() => ({ usuario: null as { id: string } | null, rol: 'user', completa: true, leer: vi.fn(), guardar: vi.fn(), inserts: [] as unknown[] }))
 // El guard es el de verdad (`isAdmin`): acá solo se pone quién tiene la sesión y su rol en `profiles`.
 vi.mock('@/utils/supabase/server', () => ({
   createClient: async () => ({
@@ -13,6 +14,11 @@ vi.mock('@/lib/supabaseAdmin', () => ({
 }))
 const captureError = vi.hoisted(() => vi.fn())
 vi.mock('@/lib/error-tracking', () => ({ captureError }))
+// La guarda es la de verdad; acá solo se pone si la pantalla de dos pasos está completa, valga lo que valga hoy la constante.
+vi.mock('@/lib/interruptores', async original => {
+  const real = await original<typeof import('@/lib/interruptores')>()
+  return { ...real, pantallaHabilitada: (valor: PantallaDeNuevaRonda) => real.pantallaHabilitada(valor, m.completa) }
+})
 vi.mock('@/lib/data/interruptores', () => ({ leerInterruptor: m.leer, guardarInterruptor: m.guardar }))
 
 import { GET, POST } from './route'
@@ -25,6 +31,7 @@ const PEDIDO = { clave: 'pantalla_nueva_ronda', valor: 'a_pedido' }
 beforeEach(() => {
   m.usuario = { id: 'admin-1' }
   m.rol = 'admin'
+  m.completa = true
   m.inserts.length = 0
   m.leer.mockReset().mockResolvedValue('todos')
   m.guardar.mockReset().mockResolvedValue(undefined)
@@ -64,6 +71,21 @@ describe('POST /api/admin/interruptores', () => {
   ])('%s: 400 y no cambia nada', async (_, body) => {
     expect((await post(body)).status).toBe(400)
     expect(m.guardar).not.toHaveBeenCalled()
+  })
+
+  it('«todos» con la pantalla sin completar: 400, dice por qué y no cambia nada', async () => {
+    m.completa = false
+    const res = await post({ ...PEDIDO, valor: 'todos' })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toEqual({ error: 'La pantalla de dos pasos no está completa: aún no se puede abrir para todos.' })
+    expect(m.guardar).not.toHaveBeenCalled()
+    expect(m.inserts).toEqual([])
+    expect((await post(PEDIDO)).status).toBe(200)
+  })
+
+  it('«todos» con la pantalla completa: se guarda', async () => {
+    expect((await post({ ...PEDIDO, valor: 'todos' })).status).toBe(200)
+    expect(m.guardar.mock.calls).toEqual([['pantalla_nueva_ronda', 'todos']])
   })
 
   it('si la base no lo guarda: 500 y reportado', async () => {

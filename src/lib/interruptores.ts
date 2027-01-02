@@ -25,6 +25,17 @@ export function esValorDeInterruptor<C extends ClaveDeInterruptor>(clave: C, val
   return (INTERRUPTORES[clave] as readonly unknown[]).includes(valor)
 }
 
+/**
+ * Si la pantalla de dos pasos ya sirve para crear una ronda completa. Mientras sea `false`, `todos` no opera: el servidor
+ * lo trata como `a_pedido` y el panel no deja elegirlo. La pone en `true` la etapa que complete la pantalla.
+ */
+export const DOS_PASOS_COMPLETA: boolean = false
+
+/** Si ese valor puede operar hoy. Única guarda de `todos`: la usan la lectura del servidor, la API de admin y el panel. */
+export function pantallaHabilitada(valor: PantallaDeNuevaRonda, completa = DOS_PASOS_COMPLETA): boolean {
+  return completa || valor !== 'todos'
+}
+
 /** Falla cerrado: lo que no sea un valor conocido (sin fila, otro tipo, un valor viejo) es `apagado`. */
 export function pantallaOApagado(valor: unknown): PantallaDeNuevaRonda {
   return esValorDeInterruptor(CLAVE_PANTALLA_NUEVA_RONDA, valor) ? valor : 'apagado'
