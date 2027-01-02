@@ -234,6 +234,19 @@ describe('agregar: cuentas e invitados', () => {
     expect(nombres()[1]).not.toMatch(/Blanco|Elige tee/)
   })
 
+  it('si la ficha de varones no se pudo leer, el paso 2 muestra el freno limpio: ni error de cancha ni «Reintentar»', async () => {
+    Object.assign(red, { tees: [tee('Rojo')] })
+    red.creador = creador({ genero: 'F', rondasRecientes: [ronda([jugador('Hugo', { genero: 'M', perfilId: 'p-hugo', tees: 'azul' })], { tees: 'rojo' })] })
+    await alPaso2()
+    await agregar(/^Hugo/)
+    await waitFor(() => expect(cta().textContent).toBe('Carta de damas'))
+    expect(cta().disabled).toBe(true)
+    expect(enElPie()).toContain('Hugo no tiene tee en esta carta. Vuelve a elegir la cancha o juega Gross.')
+    expect(hay('Reintentar')).toBe(false)
+    expect(document.body.textContent).not.toMatch(/No carg|Cargando/)
+    expect(nombres()).toEqual([expect.stringMatching(/^Ana.*13Rojo$/), expect.stringMatching(/^Hugo.*—/)])
+  })
+
   it('si el Rojo no cargó, el selector de tee de una dama lo dice con «Reintentar»; a un varón no', async () => {
     Object.assign(red, { rojoSinLeer: true, tees: [tee('Azul')] })
     await alPaso2()
