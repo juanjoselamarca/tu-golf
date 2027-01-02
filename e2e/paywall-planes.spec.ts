@@ -114,8 +114,10 @@ test.describe('Página /planes — pricing', () => {
     await expect(page.getByText('Ahorra 42%')).toBeVisible()
 
     // Click en toggle para cambiar a mensual
-    const toggle = page.getByRole('switch', { name: /[Cc]ambiar a plan mensual/i })
+    const toggle = page.getByRole('switch', { name: 'Plan anual' })
+    await expect(toggle).toBeChecked()
     await toggle.click()
+    await expect(toggle).not.toBeChecked()
 
     // Ahora muestra precio mensual: $4.990
     await expect(page.getByText('$4.990')).toBeVisible()
@@ -124,8 +126,8 @@ test.describe('Página /planes — pricing', () => {
     await expect(page.getByText('Ahorra 42%')).not.toBeVisible()
 
     // Click de vuelta para verificar reversibilidad
-    const toggleBack = page.getByRole('switch', { name: /[Cc]ambiar a plan anual/i })
-    await toggleBack.click()
+    await toggle.click()
+    await expect(toggle).toBeChecked()
 
     await expect(page.getByText('$34.990')).toBeVisible()
     await expect(page.getByText('Ahorra 42%')).toBeVisible()

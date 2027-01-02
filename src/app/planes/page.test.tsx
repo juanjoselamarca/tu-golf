@@ -60,11 +60,12 @@ describe('/planes · mensual / anual', () => {
   it('es el interruptor compartido y cambia el precio de Pro', () => {
     acceso = { tier: 'free', allowed: false, loading: false, signedIn: true }
     render(<PlanesPage />)
-    const perilla = screen.getByRole('switch')
+    const perilla = screen.getByRole('switch', { name: 'Plan anual' })
     expect(perilla.getAttribute('aria-checked')).toBe('true')
     expect(tarjeta('Pro').getByText('$34.990')).toBeTruthy()
     fireEvent.click(perilla)
     expect(perilla.getAttribute('aria-checked')).toBe('false')
+    expect(perilla.getAttribute('aria-label')).toBe('Plan anual')
     expect(tarjeta('Pro').getByText('$4.990')).toBeTruthy()
   })
 })

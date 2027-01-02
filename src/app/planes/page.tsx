@@ -61,7 +61,6 @@ const VOLVER_STYLE: CSSProperties = {
   letterSpacing: '0.01em',
   display: 'inline-flex',
   alignItems: 'center',
-  gap: 6,
   minHeight: 44,
 }
 
@@ -200,7 +199,7 @@ export default function PlanesPage() {
           <Toggle
             checked={yearly}
             onChange={setYearly}
-            ariaLabel={yearly ? 'Cambiar a plan mensual' : 'Cambiar a plan anual'}
+            ariaLabel="Plan anual"
           />
           <span
             style={{
