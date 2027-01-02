@@ -4,6 +4,7 @@ import { X } from '@/components/icons'
 import { campoGrandeStyle } from '@/app/organizador/nuevo/pasos/estilos'
 import { NOMBRE_JUGADOR_DE_DRIVE_MAX } from '@/golf/formats/drives-scramble'
 import { esHandicapDeClubValido, handicapDeClubDesdeTexto, handicapDeClubMaximo, type QuienAnota } from '@/golf/ronda-libre/equipos-de-club'
+import { formatearHandicap } from '@/golf/handicap-index-range'
 import { NOMBRE_EQUIPO_MAX, nombreDeEquipo, nombreVisibleDeEquipo } from '@/golf/ronda-libre/nombre-de-equipo'
 import { FONT_SIZE } from '@/lib/font-size'
 import type { NuevaRonda } from '../../hooks/useNuevaRonda'
@@ -60,7 +61,7 @@ export function SoloEquipos({ nueva }: { nueva: NuevaRonda }) {
                       autoComplete="off"
                       enterKeyHint="done"
                       value={e.handicap}
-                      placeholder={`0–${handicapDeClubMaximo(forma.holes)}`}
+                      placeholder={`0–${formatearHandicap(handicapDeClubMaximo(forma.holes))}`}
                       aria-invalid={invalido || undefined}
                       aria-describedby={invalido ? 'nueva-ronda-aviso' : undefined}
                       onChange={ev => club.escribirHandicap(i, ev.target.value)}
