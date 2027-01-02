@@ -83,4 +83,35 @@ describe.each(['clasica', 'dos-pasos'] as const)('ningún tee cambia por la red 
     await p.tocar(n => n.repetir.repetir(ronda('azul')))
     expect([p.v().form.courseId, p.tees]).toEqual(['varones', ['azul']])
   })
+
+  const fichaDeVarones = (como: (id: string) => Promise<SetupDeCancha>) => () => red.setup.mockImplementation((id: string) => (id === 'varones' ? como(id) : Promise.resolve(FICHAS[id])))
+  describe.each([
+    ['la búsqueda falla', () => red.carta.mockImplementation(sinSenal)],
+    ['la búsqueda no contesta', () => red.carta.mockImplementation(nunca)],
+    ['sus tees fallan', fichaDeVarones(sinSenal)],
+    ['sus tees no contestan', fichaDeVarones(nunca)],
+  ])('%s', (_, cae) => {
+    it.each([
+      ['el rival varón sin tee sigue en «Elige tee»', 'rojo,elige', () => ronda('rojo', [nico(null)]), 'F'],
+      ['el rival varón con el suyo lo conserva', 'rojo,azul', () => ronda('rojo', [nico('azul')]), 'F'],
+      ['el creador varón conserva el suyo', 'azul', () => ronda('azul'), 'M'],
+    ] as const)('%s', async (_caso, tees, laRonda, genero) => {
+      red.creador = { ...red.creador, genero }
+      cae()
+      const p = await montar(variante)
+      await p.tocar(n => n.repetir.repetir(laRonda()))
+      await esperar(PLAZO_DE_LA_CANCHA_MS * 2)
+      expect([p.v().form.courseId, p.v().setup.cargando, p.tees]).toEqual(['damas', false, [tees]])
+    })
+  })
+  it('la que llega tarde tampoco cambia ninguno', async () => {
+    let llega: (id: string) => void = () => {}
+    red.carta.mockImplementation(() => new Promise<string>(r => { llega = r }))
+    const p = await montar(variante)
+    await p.tocar(n => n.repetir.repetir(ronda('rojo', [nico(null), { ...nico('azul'), nombre: 'Max', perfilId: 'p2' }])))
+    await esperar(PLAZO_DE_LA_CANCHA_MS)
+    await act(async () => llega('varones'))
+    await esperar()
+    expect([p.v().form.courseId, p.tees]).toEqual(['varones', ['rojo,elige,azul']])
+  })
 })

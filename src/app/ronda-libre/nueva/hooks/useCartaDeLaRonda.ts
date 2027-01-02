@@ -19,6 +19,16 @@ interface Busqueda {
   vencida: boolean
 }
 
+export interface CartaDeLaRonda {
+  form: FormularioDeRonda
+  setup: EstadoDeCancha
+  /**
+   * La ficha de varones no se pudo leer (falló o no llegó a tiempo): `setup` es el de la carta de damas, que no dice nada de los tees
+   * de un varón. No es lo mismo que una cancha sin esa ficha, y por eso nadie cambia de tee con esto.
+   */
+  varonesSinLeer: boolean
+}
+
 /**
  * La ficha con que se juega la cancha elegida, y su setup. Es la elegida, salvo una carta de damas que solo publica el
  * Rojo con un varón en la ronda: ahí es la de varones (`laCartaDeVaronesSirve`), donde él tiene tee y la dama su mismo
@@ -29,7 +39,7 @@ interface Busqueda {
  * sumar o quitar a un jugador en la cancha no depende de la señal. Si no se pudo leer queda la elegida con su freno
  * (`problemaDelNetoSinTee`), nunca un error de cancha. Una cancha normal no lee nada de más.
  */
-export function useCartaDeLaRonda(form: FormularioDeRonda, hayVaron: boolean): { form: FormularioDeRonda; setup: EstadoDeCancha } {
+export function useCartaDeLaRonda(form: FormularioDeRonda, hayVaron: boolean): CartaDeLaRonda {
   const elegida = useSetupDeCancha({ courseId: form.courseId, nuevesRepetidos: form.nuevesRepetidos, hoyos: form.hoyosElegidos })
   const soloRojo = sinTeesParaElGenero(elegida.tees, 'M')
   const [busqueda, setBusqueda] = useState<Busqueda | null>(null)
@@ -83,16 +93,18 @@ export function useCartaDeLaRonda(form: FormularioDeRonda, hayVaron: boolean): {
     return () => clearTimeout(plazo)
   }, [courseId, intentoVigente])
 
-  if (!soloRojo || !hayVaron) return { form, setup: elegida }
+  if (!soloRojo || !hayVaron) return { form, setup: elegida, varonesSinLeer: false }
   if (idDeVarones && !deVarones.cargando && !deVarones.error) {
     // Una sola elección de nueves para las dos fichas: sumar o quitar a un jugador no la cambia.
     const mismosNueves = elegida.loops.map(l => l.recorrido).join('|') === deVarones.loops.map(l => l.recorrido).join('|')
     return {
       form: { ...form, courseId: idDeVarones, cancha: stripGenderMarker(form.cancha), nuevesRepetidos },
       setup: mismosNueves ? { ...deVarones, recorridosElegidos: elegida.recorridosElegidos, setRecorridosElegidos: elegida.setRecorridosElegidos } : deVarones,
+      varonesSinLeer: false,
     }
   }
-  const noVino = !!vigente && (vigente.vencida || vigente.estado === 'no-hay' || vigente.estado === 'fallo' || deVarones.error)
+  const noHay = vigente?.estado === 'no-hay'
+  const varonesSinLeer = !!vigente && !noHay && (vigente.vencida || vigente.estado === 'fallo' || deVarones.error)
   // Mientras llega no se crea ni se corrige el tee de nadie, pero lo cargado sigue a la vista.
-  return { form, setup: noVino ? elegida : { ...elegida, cargando: true } }
+  return { form, setup: noHay || varonesSinLeer ? elegida : { ...elegida, cargando: true }, varonesSinLeer }
 }

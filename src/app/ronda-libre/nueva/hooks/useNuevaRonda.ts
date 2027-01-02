@@ -58,7 +58,7 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
   const creador = useCreadorDeRonda()
   const formulario = useFormularioDeRonda()
   const hayVaron = [creador.genero, ...formulario.rivalesEnJuego.map(r => r.genero)].some(g => teeNoExisteParaElGenero('rojo', g))
-  const { form, setup } = useCartaDeLaRonda(formulario, hayVaron)
+  const { form, setup, varonesSinLeer } = useCartaDeLaRonda(formulario, hayVaron)
   const [seVioElPaso2, setSeVioElPaso2] = useState(false)
   const embudo = useEmbudoDeNuevaRonda({
     userId: creador.userId, variante, lista: creador.cargado, enPaso2: seVioElPaso2, tieneRecientes: creador.rondasLeidas ? creador.rondasRecientes.length > 0 : null,
@@ -75,8 +75,9 @@ export function useNuevaRonda(variante: VarianteDeNuevaRonda | null = 'clasica')
   // Sólo los rivales que van a la ronda: en "cada uno en su celular" los que el usuario haya escrito quedan guardados
   // pero no viajan ni se validan.
   useTeesCoherentes({
-    // Cargando puede tener los tees de la carta de damas a la vista (`useCartaDeLaRonda`): no son los del varón.
-    tees: setup.cargando ? SETUP_DE_CANCHA_VACIO.tees : setup.tees,
+    // Cargando, o sin poder leer la ficha de varones, a la vista están los tees de la carta de damas (`useCartaDeLaRonda`): no son
+    // los del varón. Ningún tee cambia sin un gesto del usuario por efecto de la red (useNuevaRonda.tees-y-red.test.ts).
+    tees: setup.cargando || varonesSinLeer ? SETUP_DE_CANCHA_VACIO.tees : setup.tees,
     recorridos,
     rojoSinLeer: setup.rojoSinLeer,
     teeGlobal: form.tees,
