@@ -141,10 +141,17 @@ function sumT(st: HS[]): Tot {
 // SHARED COMPONENTS
 // ═══════════════════════════════════════════════════════════
 
-function StrokeDots({ count, tam = K.dotSize }: { count: number; tam?: number }) {
+function StrokeDots({ count, rotulos = false, enNumero = false }: { count: number; rotulos?: boolean; enNumero?: boolean }) {
+  // Hándicap plus: no recibe, devuelve. Se dice con «+1», el golpe que se le suma en ese hoyo.
+  if (count < 0 && rotulos) return <span role="img" aria-label={`Devuelve ${count === -1 ? '1 palo' : `${-count} palos`}`} style={{ fontSize: 13, fontWeight: 600, color: K.ts }}>+{-count}</span>
   if (count <= 0) return null
+  const dice = count === 1 ? '1 palo' : `${count} palos`
+  // Con tres palos en un hoyo los puntos se tocan con los del lado a 320 px: toda la fila va en números.
+  if (enNumero) return <span role="img" aria-label={dice} style={{ fontSize: 13, fontWeight: 600, color: K.ts }}>{count}</span>
+  // Con rótulos es el dato de la fila: más grande.
+  const tam = !rotulos ? K.dotSize : count > 1 ? 6 : 8
   return (
-    <span role="img" aria-label={count === 1 ? '1 palo' : `${count} palos`} style={{ display: 'inline-flex', gap: 2, alignItems: 'center' }}>
+    <span role="img" aria-label={dice} style={{ display: 'inline-flex', gap: 2, alignItems: 'center' }}>
       {Array.from({ length: count }, (_, i) => (
         <span key={i} style={{ width: tam, height: tam, borderRadius: '50%', background: K.dotColor, display: 'inline-block' }} />
       ))}
@@ -274,10 +281,10 @@ const MobileHalf = memo(function MobileHalf({ label, st, tot, modo, fmt, ext, le
       )}
 
       {/* DOTS */}
-      {isN && (!rotulos || st.some(s => s.strokes > 0)) && (
+      {isN && (!rotulos || st.some(s => s.strokes !== 0)) && (
         <GR cols={cols} h={rotulos ? 24 : 16} bg={K.bgS} bb={false}>
           {rot('Palos')}
-          {st.map(s => <Cell key={s.hole.numero}><StrokeDots count={s.strokes} tam={rotulos ? 6 : undefined} /></Cell>)}
+          {st.map(s => <Cell key={s.hole.numero}><StrokeDots count={s.strokes} rotulos={rotulos} enNumero={rotulos && st.some(x => x.strokes > 2)} /></Cell>)}
           {relleno}
           <TotCell><TX t="" sz={0} c="transparent" /></TotCell>
         </GR>
