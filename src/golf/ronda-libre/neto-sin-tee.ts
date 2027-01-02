@@ -22,11 +22,13 @@ export function problemaDelNetoSinTee(
   tees: readonly { nombre: string }[],
   /** El creador primero. `conHandicap`: con índice o HCP a mano; sin él juega gross y no frena. */
   jugadores: readonly { nombre: string; genero?: string | null; tees: string | null; conHandicap: boolean }[],
+  /** Ronda ya creada: ni la cancha ni el modo se pueden cambiar, así que no se ofrecen. */
+  yaCreada = false,
 ): ProblemaDeLaRonda | null {
   const quienes = jugadores.flatMap((j, i) => (j.conHandicap && sinHcpPorTee(tees, j) ? [i === 0 ? 'ti' : j.nombre.trim()] : []))
   if (quienes.length === 0) return null
   return {
     titulo: 'Sin tee de varones',
-    detalle: `Esta cancha no tiene tee de varones para ${new Intl.ListFormat('es').format(quienes)}. Elige la cancha de varones o juega gross.`,
+    detalle: `Esta cancha no tiene tee de varones para ${new Intl.ListFormat('es').format(quienes)}.${yaCreada ? '' : ' Elige la cancha de varones o juega gross.'}`,
   }
 }

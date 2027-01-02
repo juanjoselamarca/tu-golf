@@ -225,7 +225,7 @@ describe('prepararEdicionDelSkins: neto en una carta que solo publica el Rojo de
       { ronda: r, creadorId: CREADOR, pedido, jugadoresActuales: [{ id: ids[0], user_id: CREADOR }] },
     )
     const r = await con(ronda)
-    expect(r).toMatchObject({ ok: false, status: 400, error: expect.stringContaining('no tiene tee de varones para Nico.') })
+    expect(r).toMatchObject({ ok: false, status: 400, error: 'Esta cancha no tiene tee de varones para Nico.' })
     const gross = await con({ ...ronda, modo_juego: 'gross' })
     expect(gross.ok ? '' : gross.error).not.toContain('tee de varones')
   })

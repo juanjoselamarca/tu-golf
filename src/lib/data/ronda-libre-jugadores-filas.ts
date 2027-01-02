@@ -189,7 +189,7 @@ export async function verificarTeesDeLaRonda(jugadores: readonly JugadorDeRonda[
 export async function verificarNetoConTee(
   supabase: SupabaseClient,
   jugadores: readonly JugadorDeRonda[],
-  ctx: QuienesSon & { courseId: string | null; recorridos: string[] | null },
+  ctx: QuienesSon & { courseId: string | null; recorridos: string[] | null; yaCreada?: boolean },
 ): Promise<ProblemaDeLaRonda | null> {
   if (!ctx.courseId) return null
   try {
@@ -201,7 +201,7 @@ export async function verificarNetoConTee(
     const generos = await generosDePerfiles(cuentas.filter((c): c is string => c != null))
     return problemaDelNetoSinTee(tees, jugadores.map((j, i) => ({
       nombre: j.nombre, tees: j.tees || ctx.teesDeLaRonda, conHandicap: j.handicap != null, genero: generos.get(cuentas[i] ?? '') ?? null,
-    })))
+    })), ctx.yaCreada)
   } catch (err) {
     void captureError(err, { context: ctx.context, userId: ctx.creadorId, level: 'warning' })
     return null
