@@ -26,6 +26,9 @@ export function juegaConHcp(formato: FormatoJuego, { indice, hcpAMano }: { indic
   return indice != null || hcpAMano != null || !admiteJugadorSinIndice(formato)
 }
 
+/** El título del freno: mientras esté, ningún índice destraba la ronda y la pantalla no los pide. */
+export const TITULO_CARTA_DE_DAMAS = 'Carta de damas'
+
 /** «Solo equipos» no pasa por acá: juega con el HCP del club. */
 export function problemaDelNetoSinTee(
   tees: readonly { nombre: string }[],
@@ -45,5 +48,5 @@ export function problemaDelNetoSinTee(
   const quePasa = soloElCreador
     ? 'No tienes tee en esta carta.'
     : `${new Intl.ListFormat('es').format(quienes)} no ${quienes.length > 1 ? 'tienen' : 'tiene'} tee en esta carta.`
-  return { titulo: 'Carta de damas', detalle: yaCreada ? quePasa : soloElCreador ? queHacer : `${quePasa} ${queHacer}` }
+  return { titulo: TITULO_CARTA_DE_DAMAS, detalle: yaCreada ? quePasa : soloElCreador ? queHacer : `${quePasa} ${queHacer}` }
 }

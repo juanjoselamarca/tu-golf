@@ -1,6 +1,7 @@
 'use client'
 
 import { esIndiceDeHandicapValido } from '@/golf/handicap-index-range'
+import { TITULO_CARTA_DE_DAMAS } from '@/golf/ronda-libre/neto-sin-tee'
 import { ID_DEL_CREADOR } from './equipos-del-formulario'
 import { avisosDeIndice, ctaSinRepetir } from './avisos-de-indice'
 import type { Vista } from './navegacion-de-nueva-ronda'
@@ -90,7 +91,8 @@ export function usePasoDeJugadores(nueva: NuevaRonda) {
 
   const agregar = useAgregarJugadores({ nueva, puedeSumar })
   const porEquipos = useEquiposDelPaso2(nueva, lista)
-  const avisos = soloEquipos ? [] : avisosDeIndice({ formato: nueva.formatoQueViaja, modo: form.modo, jugadores })
+  // Con alguien sin tee en la carta, poner un índice no destraba nada: el botón dice lo que sí.
+  const avisos = soloEquipos || nueva.cta.problema?.titulo === TITULO_CARTA_DE_DAMAS ? [] : avisosDeIndice({ formato: nueva.formatoQueViaja, modo: form.modo, jugadores })
 
   return {
     lista, cadaUnoLaSuya, agregar, porEquipos, avisos,

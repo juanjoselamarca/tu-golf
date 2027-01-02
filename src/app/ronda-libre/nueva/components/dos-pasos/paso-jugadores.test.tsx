@@ -247,6 +247,22 @@ describe('agregar: cuentas e invitados', () => {
     expect(nombres()).toEqual([expect.stringMatching(/^Ana.*13Rojo$/), expect.stringMatching(/^Hugo.*—/)])
   })
 
+  it('con el freno de la carta de damas no se pide un índice, que no lo destraba; con otra cancha vuelve', async () => {
+    Object.assign(red, { tees: [tee('Rojo')] })
+    red.creador = creador({ genero: 'F', indice: null, rondasRecientes: [ronda([jugador('Hugo', { genero: 'M', perfilId: 'p-hugo', handicap: null, tees: 'azul' })], { tees: 'rojo' })] })
+    await alPaso2('Match Play')
+    await agregar(/^Hugo/)
+    await waitFor(() => expect(cta().textContent).toBe('Carta de damas'))
+    expect(hay('Poner índice')).toBe(false)
+    expect(document.body.textContent).not.toMatch(/índices?\./)
+    cleanup()
+    Object.assign(red, { tees: [tee('Azul'), tee('Rojo')] })
+    await alPaso2('Match Play')
+    await agregar(/^Hugo/)
+    expect(hay('Poner índice')).toBe(true)
+    expect(document.body.textContent).toContain('Faltan 2 índices.')
+  })
+
   it('si el Rojo no cargó, el selector de tee de una dama lo dice con «Reintentar»; a un varón no', async () => {
     Object.assign(red, { rojoSinLeer: true, tees: [tee('Azul')] })
     await alPaso2()
