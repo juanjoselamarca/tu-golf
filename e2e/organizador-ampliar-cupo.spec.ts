@@ -5,12 +5,12 @@ import { CUPO_MAXIMO, MENSAJE_CUPO_INVALIDO } from '../src/lib/torneo/cupo-maxim
 import {
   adminClient,
   DEFAULT_COURSE_ID,
+  DEFAULT_COURSE_NAME,
   createEphemeralUserConCredenciales,
   deleteEphemeralUser,
   sinError,
   sufijo,
 } from './helpers/ronda-fixture'
-import { proBloqueadoEsperado } from './helpers/organizador-editor'
 
 /**
  * El organizador amplía el cupo de un torneo lleno (política «bloquear + ampliar»): la otra mitad de la puerta que
@@ -34,7 +34,7 @@ import { proBloqueadoEsperado } from './helpers/organizador-editor'
  * organizador (efímero, nuevo en cada corrida) y 1 con el otro usuario.
  */
 
-interface Torneo { id: string; slug: string; nombre: string }
+interface Torneo { id: string; slug: string }
 
 let organizador = { id: '', email: '', password: '' }
 let ajeno = { id: '', email: '', password: '' }
@@ -47,13 +47,12 @@ const INSCRITOS = ['E2E Cupo Uno', 'E2E Cupo Dos']
 
 async function crearTorneoLleno(): Promise<Torneo> {
   const slug = `e2e-cupo-${sufijo()}`
-  const nombre = `E2E Cupo ${slug.slice(-8)}`
   const t = await sinError('insert tournaments', adminClient().from('tournaments').insert({
-    name: nombre,
+    name: `E2E Cupo ${slug.slice(-8)}`,
     slug,
     organizer_id: organizador.id,
     course_id: DEFAULT_COURSE_ID,
-    course_name: 'Los Leones',
+    course_name: DEFAULT_COURSE_NAME,
     date_start: new Date().toISOString().slice(0, 10),
     format: 'stroke_play',
     hole_count: 18,
@@ -66,7 +65,7 @@ async function crearTorneoLleno(): Promise<Torneo> {
       tournament_id: id, pending_user_id: randomUUID(), player_name, handicap_at_registration: 10, status: 'approved',
     })),
   ))
-  return { id, slug, nombre }
+  return { id, slug }
 }
 
 async function cupoEnBase(): Promise<number | null> {
@@ -75,10 +74,12 @@ async function cupoEnBase(): Promise<number | null> {
   return (t as { max_players: number | null }).max_players
 }
 
+/** Nombres de TODAS las filas del torneo, en cualquier estado: un rechazo no puede dejar una fila escondida. */
 async function nombresEnBase(): Promise<string[]> {
-  const filas = await sinError('select players', adminClient().from('players')
-    .select('player_name').eq('tournament_id', torneo.id).eq('status', 'approved'))
-  return ((filas ?? []) as Array<{ player_name: string }>).map(f => f.player_name).sort()
+  const filas = (await sinError('select players', adminClient().from('players')
+    .select('player_name, status').eq('tournament_id', torneo.id)) ?? []) as Array<{ player_name: string; status: string }>
+  expect(filas.filter(f => f.status !== 'approved'), 'todas las filas ocupan cupo (approved)').toEqual([])
+  return filas.map(f => f.player_name).sort()
 }
 
 /** PATCH directo del cupo con la sesión de `quien` (la puerta real, sin pasar por la pantalla). */
@@ -147,9 +148,10 @@ test.describe('Organizador: ampliar el cupo de un torneo lleno', () => {
   })
 
   test('organizador free: ve la invitación a Pro en vez del editor, y el PATCH directo no cambia el cupo', async () => {
-    const esperado = proBloqueadoEsperado('tournament-quota')
-    test.skip('skip' in esperado, 'skip' in esperado ? esperado.skip : '')
-    test.skip('bloqueado' in esperado && !esperado.bloqueado, 'paywall apagado en esta app: el cupo no está detrás de Pro')
+    // El organizador es efímero y nace free: lo único que decide si el cupo está cerrado es el paywall de la app probada.
+    const paywall = process.env.E2E_PAYWALL_ENABLED
+    test.skip(paywall !== 'true' && paywall !== 'false', "E2E_PAYWALL_ENABLED no declarado ('true' | 'false')")
+    test.skip(paywall === 'false', 'paywall apagado en esta app: el cupo no está detrás de Pro')
 
     const fila = await abrirBases()
     await expect(fila, 'la fila dice el cupo vigente').toContainText(`Cupo ${INSCRITOS.length}`)
@@ -266,5 +268,18 @@ test.describe('Organizador: ampliar el cupo de un torneo lleno', () => {
 
     const fila = await abrirBases()
     await expect(fila).toContainText('Sin cupo')
+  })
+
+  // Al guardar, solo la tarjeta del cupo se entera: la fila y la tarjeta de inscripción siguen con el cupo viejo hasta
+  // recargar (`useCupo` no refresca el panel). Quitar el fixme cuando la app lo arregle.
+  test.fixme('al guardar el cupo, el resto del panel se actualiza sin recargar', async () => {
+    const fila = await abrirBases()
+    await page.getByRole('button', { name: 'Fijar cupo' }).click()
+    await page.getByLabel('Cupo máximo').fill('4')
+    await page.getByRole('button', { name: 'Guardar' }).click()
+    await expect(page.getByText('Cupo máximo: 4 jugadores.')).toBeVisible({ timeout: 20_000 })
+    expect(await cupoEnBase()).toBe(4)
+    await expect(fila, 'la fila dice el cupo nuevo').toContainText('Cupo 4')
+    await expect(page.getByTestId('panel-v4'), 'la inscripción se cierra: 4 de 4').toContainText(/Inscripción cerrada\s*4 de 4/)
   })
 })
