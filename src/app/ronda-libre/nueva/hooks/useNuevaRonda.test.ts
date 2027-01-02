@@ -83,7 +83,7 @@ const toques = ({ v }: Montado, ...pasos: ((n: ReturnType<Montado['v']>) => void
 beforeEach(() => {
   red.creador = {
     userId: 'u1', nombre: 'Ana', indice: 12.4, genero: null, setIndice: vi.fn(), rondasRecientes: [], rondasLeidas: true,
-    ultimaCancha: null, cargado: true,
+    ultimaCancha: null, yaCreoUnaRonda: null, cargado: true,
   }
   red.permiso = 'si'
   red.loops = []
@@ -413,6 +413,13 @@ describe('useNuevaRonda — «Has jugado con»', () => {
       n => n.form.agregarRivales(n.frecuentes.map(f => ({ nombre: f.nombre, handicap: f.indice, tees: f.tee, profileId: f.perfilId, genero: f.genero }))))
     expect(p.v().jugadores).toHaveLength(2)
     expect(p.v().cta.problema).toMatchObject({ titulo: 'Falta un tee', detalle: 'Elige el tee de Diego.' })
+  })
+})
+
+describe('useNuevaRonda — ¿ya creó una ronda?', () => {
+  it.each([null, true, false])('pasa tal cual lo que se leyó (%s)', yaCreoUnaRonda => {
+    red.creador = { ...red.creador, yaCreoUnaRonda }
+    expect(montar().v().yaCreoUnaRonda).toBe(yaCreoUnaRonda)
   })
 })
 

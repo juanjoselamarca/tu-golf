@@ -7,6 +7,7 @@ import { captureError } from '@/lib/error-tracking'
 import {
   fetchPerfilCreador,
   fetchRondasRecientes,
+  fetchYaCreoUnaRonda,
   type RondaReciente,
 } from '@/lib/data/ronda-libre-nueva'
 import { loginUrl } from '@/lib/auth/login-url'
@@ -37,6 +38,8 @@ export interface CreadorDeRonda {
   rondasRecientes: RondaReciente[]
   /** Las rondas recientes se leyeron (aunque no tenga ninguna). `false` = todavía no llegan, o la lectura falló. */
   rondasLeidas: boolean
+  /** Ya creó alguna ronda libre, en cualquier estado. `null` = todavía no se sabe, o la lectura falló. No retrasa `cargado`. */
+  yaCreoUnaRonda: boolean | null
   /** Cancha de la ronda anterior, si el navegador la recuerda. */
   ultimaCancha: UltimaCancha | null
   /**
@@ -88,6 +91,7 @@ export function useCreadorDeRonda(): CreadorDeRonda {
   const [rondasRecientes, setRondasRecientes] = useState<RondaReciente[]>([])
   const [ultimaCancha, setUltimaCancha] = useState<UltimaCancha | null>(null)
   const [rondasLeidas, setRondasLeidas] = useState(false)
+  const [yaCreoUnaRonda, setYaCreoUnaRonda] = useState<boolean | null>(null)
   const [cargado, setCargado] = useState(false)
 
   useEffect(() => {
@@ -132,6 +136,11 @@ export function useCreadorDeRonda(): CreadorDeRonda {
       }
       if (cancelado) return
       setUserId(user.id)
+      const creadorId = user.id
+      // Sin esperarla: la pantalla no depende de esto para quedar usable.
+      fetchYaCreoUnaRonda(creadorId)
+        .then(ya => { if (!cancelado) setYaCreoUnaRonda(ya) })
+        .catch(err => captureError(err, { context: 'ronda-libre.nueva.ya-creo-una-ronda', userId: creadorId }))
 
       // TODO(nombre-sin-correo): no usar la parte local del correo como nombre del creador en la ronda (Fable PR A
       // scramble 25-nov: reaparece en el encabezado del scorer). Cambio de copy/producto: va en su propio PR.
@@ -163,5 +172,5 @@ export function useCreadorDeRonda(): CreadorDeRonda {
     return () => { cancelado = true; clearTimeout(plazo) }
   }, [router])
 
-  return { userId, nombre, indice, genero, setIndice, rondasRecientes, rondasLeidas, ultimaCancha, cargado }
+  return { userId, nombre, indice, genero, setIndice, rondasRecientes, rondasLeidas, yaCreoUnaRonda, ultimaCancha, cargado }
 }

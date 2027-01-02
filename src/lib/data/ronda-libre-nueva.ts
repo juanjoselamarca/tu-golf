@@ -189,6 +189,16 @@ export function courseIdParaRepetir(
 }
 
 /**
+ * ¿Ya creó alguna ronda libre, en cualquier estado? Distinto de «no tiene rondas recientes»: esas son solo las
+ * finalizadas. LANZA si la lectura falla: no saberlo no es «nunca creó una».
+ */
+export async function fetchYaCreoUnaRonda(userId: string): Promise<boolean> {
+  const { data, error } = await createClient().from('rondas_libres').select('id').eq('creador_id', userId).limit(1)
+  if (error) throw error
+  return (data ?? []).length > 0
+}
+
+/**
  * Últimas rondas finalizadas del creador, para el atajo "jugar como la última vez".
  */
 export async function fetchRondasRecientes(

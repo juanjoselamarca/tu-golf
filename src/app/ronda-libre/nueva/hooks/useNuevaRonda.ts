@@ -258,6 +258,8 @@ export function useNuevaRonda() {
     /** Los de rondas anteriores, para las sugerencias al escribir, con el tee que esta cancha ofrece. */
     recordados: jugadoresRecordados(creador.rondasRecientes, teeDeHoy),
     frecuentes: jugadoresFrecuentes(creador.rondasRecientes, teeDeHoy),
+    /** `null` = todavía no se sabe, o la lectura falló: quien decida con esto no lo trata como «nunca creó una». */
+    yaCreoUnaRonda: creador.yaCreoUnaRonda,
     diferenciaDelMatch: esMatchNeto ? { jugadorA: ladoDelMatch(jugadores[0]), jugadorB: ladoDelMatch(jugadores[1]) } : null,
 
     elegirCancha, elegirHoyos, cambiarTeeDelCreador,
