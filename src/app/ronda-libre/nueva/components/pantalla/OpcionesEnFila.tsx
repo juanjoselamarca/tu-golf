@@ -1,7 +1,7 @@
 'use client'
 
-import type { ReactNode } from 'react'
-import { opcionSueltaStyle } from '@/app/organizador/nuevo/pasos/estilos'
+import type { CSSProperties, ReactNode } from 'react'
+import { TEXTO_SOBRE_ORO, opcionSueltaStyle } from '@/app/organizador/nuevo/pasos/estilos'
 import { FONT_SIZE } from '@/lib/font-size'
 
 export interface OpcionEnFila<T extends string> {
@@ -13,9 +13,17 @@ export interface OpcionEnFila<T extends string> {
   deshabilitada?: boolean
   /** Marca a la derecha del texto (la insignia Pro). */
   marca?: ReactNode
+  /** Píldora de oro sobre la esquina: el orden de un nueve («1°»), «Plan Pro». */
+  insignia?: string
 }
 
 const GAP = 8
+
+const insigniaStyle: CSSProperties = {
+  position: 'absolute', top: -9, right: -6, minWidth: 26, height: 24, padding: '0 7px', borderRadius: 12,
+  display: 'grid', placeItems: 'center', whiteSpace: 'nowrap', background: 'var(--brand-gold)', color: TEXTO_SOBRE_ORO,
+  border: '2px solid var(--bg)', fontSize: FONT_SIZE.caption, fontWeight: 700, lineHeight: 1, fontVariantNumeric: 'tabular-nums',
+}
 
 interface Props<T extends string> {
   /** Id del título del grupo (`aria-labelledby`). */
@@ -27,6 +35,8 @@ interface Props<T extends string> {
   onDeshabilitada?: (valor: T) => void
   /** Cuántas por línea si caben; en una pantalla angosta bajan antes que salirse del borde. Sin esto, todas en una. */
   columnas?: number
+  /** 48 px de alto en vez de 56: el paso 1 de dos pasos entra completo en la pantalla. */
+  compacta?: boolean
 }
 
 /**
@@ -35,7 +45,7 @@ interface Props<T extends string> {
  * pero ninguna baja de su palabra más larga (DESIGN.md §14): en un celular de 360 px «Scramble» no cabía en un cuarto
  * de la fila y se partía en «Scrambl / e» (reporte del 30-dic). La que no cabe pasa a la línea siguiente.
  */
-export function OpcionesEnFila<T extends string>({ tituloId, opciones, valor, onElegir, onDeshabilitada, columnas }: Props<T>) {
+export function OpcionesEnFila<T extends string>({ tituloId, opciones, valor, onElegir, onDeshabilitada, columnas, compacta }: Props<T>) {
   // `maxWidth`: la última línea incompleta conserva las columnas (el `min-content` del botón le gana si no cabe).
   const ancho = columnas ? `calc((100% - ${GAP * (columnas - 1)}px) / ${columnas})` : null
   return (
@@ -55,6 +65,8 @@ export function OpcionesEnFila<T extends string>({ tituloId, opciones, valor, on
             onClick={() => (o.deshabilitada ? onDeshabilitada?.(o.valor) : onElegir(o.valor))}
             style={{
               ...opcionSueltaStyle(elegida, o.deshabilitada),
+              ...(compacta ? { minHeight: 48 } : {}),
+              ...(o.insignia ? { position: 'relative' } : {}),
               ...(ancho ? { flex: `1 1 ${ancho}`, maxWidth: ancho } : {}),
               padding: '6px 4px',
               fontSize: FONT_SIZE.body,
@@ -74,6 +86,7 @@ export function OpcionesEnFila<T extends string>({ tituloId, opciones, valor, on
             {o.detalle && (
               <span style={{ fontSize: FONT_SIZE.caption, fontWeight: 400, color: 'var(--text-2)' }}>{o.detalle}</span>
             )}
+            {o.insignia && <span style={insigniaStyle}>{o.insignia}</span>}
           </button>
         )
       })}

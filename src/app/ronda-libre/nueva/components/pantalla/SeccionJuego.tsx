@@ -1,35 +1,18 @@
 'use client'
 
 import { useState, type ReactNode } from 'react'
-import { FORMAT_META, type FormatoJuego, type ModoJuego } from '@/golf/core/rules'
-import { LIMITES_SKINS, type ConfigSkins } from '@/golf/formats/skins'
-import { LIMITES_JUEGO } from '@/golf/formats/personalizado'
-import { jugadoresMinimos, maxRivales } from '@/golf/ronda-libre/plantilla-de-jugadores'
+import type { FormatoJuego, ModoJuego } from '@/golf/core/rules'
+import type { ConfigSkins } from '@/golf/formats/skins'
 import type { TimbaDelFormulario } from '../../hooks/timba-del-formulario'
 import { MARCA_PROXIMAMENTE } from '../juego/BannerDeJuego'
 import { ArmarSkins } from '../skins/ArmarSkins'
 import { BannerSkins } from '../skins/BannerSkins'
-import { TITULO_SKINS } from '../skins/catalogo'
 import { BannerTimba } from '../timba/BannerTimba'
-import { TITULO_TIMBA, rotuloDeJugadores } from '../timba/catalogo'
 import { ElegirJuegoTimba } from '../timba/ElegirJuegoTimba'
+import { JUEGOS_A_LA_VISTA, JUEGOS_EN_MAS, jugadoresDelJuego, nombreDelJuego, type EleccionDeJuego } from './juegos'
 import { OpcionesEnFila, type OpcionEnFila } from './OpcionesEnFila'
 import { Seccion, botonDeTextoStyle } from './Seccion'
 import { FONT_SIZE } from '@/lib/font-size'
-
-/** Lo que se elige en «Juego»: un formato del motor o uno de los juegos (Timba libre, Skins), que van sobre stroke play. */
-export type EleccionDeJuego = FormatoJuego | 'timba' | 'skins'
-
-/** A la vista siempre: lo que juega casi todo el mundo. */
-export const JUEGOS_A_LA_VISTA: readonly FormatoJuego[] = ['stroke_play', 'match_play', 'scramble']
-/** Detrás de «Más»: el resto de los formatos y los juegos. */
-export const JUEGOS_EN_MAS: readonly EleccionDeJuego[] = ['stableford', 'best_ball', 'foursome', 'timba', 'skins']
-
-function nombreDe(e: EleccionDeJuego): string {
-  if (e === 'timba') return TITULO_TIMBA
-  if (e === 'skins') return TITULO_SKINS
-  return FORMAT_META[e].label
-}
 
 interface Props {
   formato: FormatoJuego
@@ -53,12 +36,10 @@ export function SeccionJuego({ formato, juego, onFormato, modo, holes, timba, sk
   const [banner, setBanner] = useState<'timba' | 'skins' | null>(null)
 
   const opcion = (e: EleccionDeJuego): OpcionEnFila<EleccionDeJuego> => {
-    if (e === 'timba' || e === 'skins') {
-      const puede = e === 'timba' ? timba.puedeElegir : skins.puedeElegir
-      const { min, max } = e === 'timba' ? LIMITES_JUEGO.jugadores : { min: LIMITES_SKINS.jugadores.min, max: maxRivales('stroke_play') + 1 }
-      return { valor: e, texto: nombreDe(e), detalle: puede ? rotuloDeJugadores(min, max) : MARCA_PROXIMAMENTE, deshabilitada: !puede }
-    }
-    return { valor: e, texto: nombreDe(e), detalle: rotuloDeJugadores(jugadoresMinimos(e), maxRivales(e) + 1) }
+    const base = { valor: e, texto: nombreDelJuego(e), detalle: jugadoresDelJuego(e) }
+    if (e !== 'timba' && e !== 'skins') return base
+    const puede = e === 'timba' ? timba.puedeElegir : skins.puedeElegir
+    return { ...base, detalle: puede ? base.detalle : MARCA_PROXIMAMENTE, deshabilitada: !puede }
   }
 
   const elegir = (e: EleccionDeJuego) => {

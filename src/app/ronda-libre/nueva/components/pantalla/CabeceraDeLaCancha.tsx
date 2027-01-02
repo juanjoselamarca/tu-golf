@@ -3,13 +3,11 @@
 import { useRef, useState } from 'react'
 import CourseSelector from '@/components/CourseSelector'
 import { EscudoDelClub } from '@/components/mi-golf/resumen/piezas'
-import { clubOficial, monogramaDelClub, nombreConRecorrido } from '@/golf/courses/club-oficial'
-import { logoDelClub } from '@/golf/courses/logos-de-clubes'
 import type { RondaReciente } from '@/lib/data/ronda-libre-nueva'
 import type { EstadoDeCancha } from '../../hooks/useSetupDeCancha'
-import { BotonReintentar } from '../BotonReintentar'
-import { avisoQueFalta, avisoQueFrena } from '../estilos'
 import { RondasRecientes } from '../RondasRecientes'
+import { AvisosDeLaCancha } from './AvisosDeLaCancha'
+import { identidadDelClub } from './identidad-del-club'
 import { botonDeTextoStyle } from './Seccion'
 import { FONT_SIZE } from '@/lib/font-size'
 
@@ -77,35 +75,23 @@ export function CabeceraDeLaCancha({ cancha, cargando, setup, onElegirCancha, ro
         <TarjetaDelClub nombre={cancha} onCambiar={() => setBuscando(true)} />
       )}
 
-      {cancha && setup.error && (
-        // Sin los tees de la cancha no hay HCP ni tee que elegir: la ronda no sigue hasta cargarlos.
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div role="alert" style={{ ...avisoQueFrena, fontWeight: 600 }}>No pudimos cargar los tees.</div>
-          <BotonReintentar onReintentar={setup.reintentar} />
-        </div>
-      )}
-      {cancha && setup.details && !setup.details.has_holes && (
-        <div role="note" style={avisoQueFalta}>Datos parciales: el scoring puede no ser exacto.</div>
-      )}
+      {cancha && <AvisosDeLaCancha setup={setup} />}
     </div>
   )
 }
 
 function TarjetaDelClub({ nombre, onCambiar }: { nombre: string; onCambiar: () => void }) {
-  // Nombre oficial FedeGolf del club (nunca recortado) y su escudo; sin logo cargado, el monograma.
-  const club = clubOficial(nombre)
-  // «Club (recorrido)», como en todo texto que lee un jugador (`nombreConRecorrido`).
-  const titulo = nombreConRecorrido(club.nombre, club.recorrido)
+  const { titulo, escudo } = identidadDelClub(nombre)
   return (
     <div data-testid="nueva-ronda-club" style={{
       display: 'flex', alignItems: 'center', gap: 12, minHeight: 64, padding: '8px 4px 8px 12px', borderRadius: 16,
       border: '1px solid var(--campo, var(--border-md))', background: 'var(--input-bg, var(--bg-surface))',
     }}>
-      <EscudoDelClub club={{ logo: logoDelClub(club), monograma: monogramaDelClub(club.nombre) }} />
+      <EscudoDelClub club={escudo} />
       <span style={{ flex: 1, minWidth: 0, fontSize: FONT_SIZE.h2, fontWeight: 600, color: 'var(--text)', overflowWrap: 'anywhere' }}>
-        {titulo || nombre}
+        {titulo}
       </span>
-      <button type="button" style={botonDeTextoStyle} onClick={onCambiar} aria-label={`Cambiar la cancha (${titulo || nombre})`}>
+      <button type="button" style={botonDeTextoStyle} onClick={onCambiar} aria-label={`Cambiar la cancha (${titulo})`}>
         Cambiar
       </button>
     </div>

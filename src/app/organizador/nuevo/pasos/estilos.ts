@@ -81,7 +81,7 @@ export const segmentoStyle = (elegido: boolean): React.CSSProperties => ({
 })
 
 /** El texto sobre el oro del botón principal (oscuro en ambos temas: el oro no cambia con el tema). */
-const TEXTO_SOBRE_ORO = '#0a1419'
+export const TEXTO_SOBRE_ORO = '#0a1419'
 
 // El botón de oro a todo el ancho (pie de las pantallas 1 a 3, «Listo» de la hoja «Ver ejemplo»). Deshabilitado sin gris claro fijo (se veía blanco en oscuro):
 // transparente, con el borde de los campos y el texto en --text-2 (4,5:1 en ambos temas).

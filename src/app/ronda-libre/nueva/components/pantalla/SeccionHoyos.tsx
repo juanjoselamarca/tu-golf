@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { BottomSheet } from '@/components/ui/BottomSheet'
 import { botonDeOroStyle, opcionSueltaStyle, tituloDeGrupoStyle } from '@/app/organizador/nuevo/pasos/estilos'
 import type { CourseLoop } from '@/lib/data/ronda-libre-nueva'
-import { recorridosDeLaRonda, tocarNueve, type MitadDeCancha } from '@/golf/ronda-libre/forma-de-la-ronda'
+import { recorridosDeLaRonda, rotuloDelTramo, tocarNueve, tramosDeLaRonda, type MitadDeCancha } from '@/golf/ronda-libre/forma-de-la-ronda'
 import { OpcionesEnFila } from './OpcionesEnFila'
 import { LineaConCambiar, Seccion } from './Seccion'
 import { FONT_SIZE } from '@/lib/font-size'
@@ -28,12 +28,9 @@ interface Props {
  * La segunda línea de cada nueve con 18 hoyos: qué hoyos de la ronda es («1 al 9», «10 al 18»), según el orden en
  * que se tocaron. Sin línea mientras no está elegido, y con 9 hoyos (es el único).
  */
-function hoyosDelNueve(loops: CourseLoop[], elegidos: readonly string[], recorrido: string): string | undefined {
-  const idx = elegidos.indexOf(recorrido)
-  if (idx < 0) return undefined
-  const hoyosDe = (r: string) => loops.find(l => l.recorrido === r)?.holes ?? 9
-  const desde = elegidos.slice(0, idx).reduce((suma, r) => suma + hoyosDe(r), 0) + 1
-  return `${desde} al ${desde + hoyosDe(recorrido) - 1}`
+export function hoyosDelNueve(loops: CourseLoop[], elegidos: readonly string[], recorrido: string): string | undefined {
+  const tramo = tramosDeLaRonda(loops, elegidos, 18).find(t => t.recorrido === recorrido)
+  return tramo && rotuloDelTramo(tramo)
 }
 
 /**
