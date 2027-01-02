@@ -39,13 +39,9 @@ export function irALaPrimeraEntrada(): Promise<void> {
   const pasos = esVista(marca?.vista) ? pasosHasta({ vista: marca.vista, hoja: esHoja(marca.hoja) ? marca.hoja : null }, INICIO) : 0
   if (pasos === 0) return Promise.resolve()
   return new Promise(resolve => {
-    const seguir = () => {
-      clearTimeout(plazo)
-      window.removeEventListener('popstate', seguir)
-      resolve()
-    }
-    const plazo = setTimeout(seguir, ESPERA_AL_SALIR_MS)
-    window.addEventListener('popstate', seguir)
+    // El primero de los dos resuelve; el otro ya no cambia nada.
+    window.addEventListener('popstate', () => resolve(), { once: true })
+    setTimeout(resolve, ESPERA_AL_SALIR_MS)
     window.history.go(-pasos)
   })
 }
